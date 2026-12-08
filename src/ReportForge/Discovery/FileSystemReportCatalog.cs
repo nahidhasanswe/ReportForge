@@ -1,14 +1,17 @@
+using System.Reflection;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Components;
+using ReportForge.Rendering;
 using ReportForge.Security;
 
 namespace ReportForge.Discovery;
 
-/// <summary>Reads the directory on every call, so it can never be out of date.</summary>
-internal sealed partial class FileSystemReportCatalog(ReportPathResolver paths, ReportFileWatcher watcher) : IReportCatalog
+/// <summary>Registered components, plus the directory read on every call so that it can never be out of date.</summary>
+internal sealed partial class FileSystemReportCatalog(
+    ReportPathResolver paths, ReportFileWatcher watcher, ComponentReports components) : IReportCatalog
 {
     private const int LayoutSearchLines = 50;
     private const string TemplateExtension = ".cshtml";
-    private const string SampleSuffix = ".sample.json";
 
     public IReadOnlyList<ReportDescriptor> GetReports()
     {
@@ -16,20 +19,22 @@ internal sealed partial class FileSystemReportCatalog(ReportPathResolver paths, 
             throw new DirectoryNotFoundException($"ReportForge reports directory '{paths.Root}' does not exist.");
 
         var files = ReportDirectory.Scan(paths.Root);
-        return files.Keys
-            .Where(IsReport)
-            .Order(StringComparer.Ordinal)
-            .Select(path =>
-            {
-                var sample = path[..^TemplateExtension.Length] + SampleSuffix;
-                return new ReportDescriptor(
-                    path,
-                    Path.GetFileNameWithoutExtension(path),
-                    DeclaredLayout(path),
-                    files.ContainsKey(sample) && IsInsideRoot(sample) ? sample : null);
-            })
-            .ToList();
+        string? SampleOf(string report)
+        {
+            var sample = SamplePathOf(report);
+            return files.ContainsKey(sample) && IsInsideRoot(sample) ? sample : null;
+        }
+
+        var templates = files.Keys.Where(IsReport).Select(path =>
+            new ReportDescriptor(path, Path.GetFileNameWithoutExtension(path), DeclaredLayout(path), SampleOf(path)));
+        var compiled = components.All.Select(report => new ReportDescriptor(
+            report.Key, Path.GetFileNameWithoutExtension(report.Key),
+            report.Value.GetCustomAttribute<LayoutAttribute>()?.LayoutType.Name, SampleOf(report.Key)));
+        return templates.Concat(compiled).OrderBy(r => r.RelativePath, StringComparer.Ordinal).ToList();
     }
+
+    /// <summary>Where a report's sample data lives: beside it, whatever kind it is.</summary>
+    internal static string SamplePathOf(string reportPath) => reportPath[..reportPath.LastIndexOf('.')] + ".sample.json";
 
     public IAsyncEnumerable<ReportChangeSet> WatchAsync(CancellationToken cancellationToken = default) =>
         watcher.SubscribeAsync(cancellationToken);

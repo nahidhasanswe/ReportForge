@@ -1,0 +1,11 @@
+<p>@_text</p>
+
+@code {
+    private string _text = "loading";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Task.Delay(50);
+        _text = "<loaded>";
+    }
+}

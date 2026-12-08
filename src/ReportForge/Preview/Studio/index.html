@@ -194,6 +194,7 @@
 
   const folderOf = path => path.slice(0, path.lastIndexOf('/') + 1);
   const nameOf = path => path.slice(path.lastIndexOf('/') + 1);
+  const isComponent = path => /\.razor$/i.test(path);
   const isDirty = tab => tab.model.getValue() !== tab.saved;
 
   // Editing shows every editable file; otherwise just the reports.
@@ -203,6 +204,9 @@
     tree.replaceChildren();
     const entries = editing
       ? files.map(path => ({ path, label: nameOf(path), report: reports.find(r => r.relativePath === path) }))
+        // Compiled components are previewed here but edited in the project.
+        .concat(reports.filter(r => isComponent(r.relativePath))
+          .map(r => ({ path: r.relativePath, label: nameOf(r.relativePath), report: r })))
       : reports.map(r => ({ path: r.relativePath, label: r.displayName, report: r }));
     const shown = entries.filter(e => e.path.toLowerCase().includes(query))
       .sort((a, b) => folderOf(a.path).localeCompare(folderOf(b.path)) || a.label.localeCompare(b.label));
@@ -212,7 +216,7 @@
         folder = folderOf(entry.path);
         if (folder) tree.append(element('div', 'folder', folder.slice(0, -1)));
       }
-      const selected = editing ? entry.path === active : entry.path === current;
+      const selected = editing && !isComponent(entry.path) ? entry.path === active : entry.path === current;
       const button = element('button', 'report' + (selected ? ' on' : ''));
       button.dataset.path = entry.path;
       const dirty = (!editing && drafts.has(entry.path)) || (tabs.has(entry.path) && isDirty(tabs.get(entry.path)));
@@ -221,7 +225,7 @@
       if (editing && entry.path === current) button.append(element('span', 'badge', 'previewing'));
       button.onclick = async () => {
         if (entry.report) await select(entry.path);
-        if (editing) await openFile(entry.path);
+        if (editing && !isComponent(entry.path)) await openFile(entry.path);
       };
       tree.append(button);
     }
@@ -440,7 +444,7 @@
       const url = URL.createObjectURL(await response.blob());
       const link = element('a');
       link.href = url;
-      link.download = current.split('/').pop().replace(/\.cshtml$/i, '.pdf');
+      link.download = current.split('/').pop().replace(/\.(cshtml|razor)$/i, '.pdf');
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
       $('status').textContent = 'PDF downloaded';
@@ -789,7 +793,7 @@
     const first = reports.find(r => r.relativePath === wanted) ?? reports[0];
     if (first) {
       await select(first.relativePath);
-      if (editing) await openFile(first.relativePath);
+      if (editing && !isComponent(first.relativePath)) await openFile(first.relativePath);
     }
     if (editorFailure) $('fileNote').textContent = editorFailure.message ?? 'The editor could not be loaded.';
   }

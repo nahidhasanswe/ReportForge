@@ -1,5 +1,6 @@
 using ReportForge;
 using ReportForge.DemoApp;
+using ReportForge.DemoApp.Components;
 
 // One-off setup: dotnet run -- install-browser [--with-deps]   (--with-deps: Linux, as root)
 if (args is ["install-browser", ..]) return ReportForgeBrowser.Install(args.Contains("--with-deps"));
@@ -11,7 +12,9 @@ builder.Services.AddReportForge(options =>
     // Lets the studio change templates. Only honoured in Development: templates are executable C#.
     options.StudioAllowEditing = builder.Environment.IsDevelopment();
 })
-.AddPlaywrightPdfConverter();
+.AddPlaywrightPdfConverter()
+// A compiled component, rendered and listed like the .cshtml templates.
+.AddRazorReport<MonthlySummaryReport>("Monthly/Summary.razor");
 
 var app = builder.Build();
 
@@ -23,19 +26,20 @@ if (app.Environment.IsDevelopment()) app.MapReportForgeStudio();
 // A real application takes the tenant from the signed-in user, never from the address.
 var reports = new Dictionary<string, string>
 {
-    ["invoice"] = "Invoice/Invoice",
-    ["ticket"] = "Ticket/EventTicket",
-    ["receipt"] = "Receipt/Receipt",
+    ["invoice"] = "Invoice/Invoice.cshtml",
+    ["ticket"] = "Ticket/EventTicket.cshtml",
+    ["receipt"] = "Receipt/Receipt.cshtml",
+    ["summary"] = "Monthly/Summary.razor",
 };
 foreach (var (route, report) in reports)
 {
     app.MapGet($"/{route}", async (string? tenant, string? watermark, IReportEngine engine, IWebHostEnvironment env,
-        CancellationToken ct) => Results.Content(await engine.RenderHtmlFromJsonAsync($"{report}.cshtml",
+        CancellationToken ct) => Results.Content(await engine.RenderHtmlFromJsonAsync(report,
             await Sample(env, report, ct), new RenderOptions { Tenant = tenant, Watermark = watermark, InlineLocalAssets = true },
             ct), "text/html; charset=utf-8"));
 
     app.MapGet($"/{route}.pdf", async (string? tenant, string? watermark, IReportEngine engine, IWebHostEnvironment env,
-        CancellationToken ct) => Results.File(await engine.RenderPdfFromJsonAsync($"{report}.cshtml",
+        CancellationToken ct) => Results.File(await engine.RenderPdfFromJsonAsync(report,
             await Sample(env, report, ct), new PdfRenderOptions { Tenant = tenant, Watermark = watermark }, ct),
             "application/pdf"));
 }
@@ -59,7 +63,7 @@ app.MapGet("/bundle.pdf", async (IReportEngine engine, IWebHostEnvironment env, 
 {
     var parts = new List<ReportPart>();
     foreach (var report in reports.Values)
-        parts.Add(new ReportPart($"{report}.cshtml") { Json = await Sample(env, report, ct) });
+        parts.Add(new ReportPart(report) { Json = await Sample(env, report, ct) });
     return Results.File(await engine.RenderMergedPdfAsync(parts, ct), "application/pdf");
 });
 
@@ -81,4 +85,4 @@ app.Run();
 return 0;
 
 static Task<string> Sample(IWebHostEnvironment env, string report, CancellationToken ct) =>
-    File.ReadAllTextAsync(Path.Combine(env.ContentRootPath, "Reports", report + ".sample.json"), ct);
+    File.ReadAllTextAsync(Path.Combine(env.ContentRootPath, "Reports", Path.ChangeExtension(report, ".sample.json")), ct);

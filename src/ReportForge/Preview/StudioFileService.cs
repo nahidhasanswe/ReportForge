@@ -75,6 +75,8 @@ internal sealed class StudioFileService(ReportPathResolver paths)
     public Task<StudioFile> SaveSampleAsync(string path, string content, CancellationToken cancellationToken)
     {
         var (relative, full) = Locate(path, ".sample.json");
+        // A component report may have no folder in the reports directory yet.
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         return WriteAsync(relative, full, content, expectedVersion: null, checkVersion: false, cancellationToken);
     }
 

@@ -1,0 +1,5 @@
+@inject ReportRazorHelper Report
+@inject Stamp Stamp
+<p>@Stamp.Text|@(Report.Tenant ?? "none")</p>
+<img src="@Report.ImageBase64("logo.png")">
+@Report.QrCodeMarkup("hello", 50)

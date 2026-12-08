@@ -1,28 +1,27 @@
 using System.Collections;
 using System.Globalization;
 using System.Text;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Html;
-using Microsoft.AspNetCore.Mvc.Rendering;
-using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using QRCoder;
-using ReportForge.Compilation;
+using ReportForge.Rendering;
 
 namespace ReportForge;
 
 /// <summary>
-/// Helpers for templates. Add <c>@inject ReportForge.ReportRazorHelper Report</c> to the reports folder's
-/// <c>_ViewImports.cshtml</c>.
+/// Helpers for templates and components. Add <c>@inject ReportForge.ReportRazorHelper Report</c> to the reports
+/// folder's <c>_ViewImports.cshtml</c>, or to a component's <c>_Imports.razor</c>.
 /// </summary>
-public sealed class ReportRazorHelper(IReportAssetProvider assets) : IViewContextAware
+public sealed class ReportRazorHelper
 {
-    private string? _tenant;
+    private readonly IReportAssetProvider _assets;
+    private readonly ReportRenderContext _context;
 
-    /// <summary>Called by Razor.</summary>
-    public void Contextualize(ViewContext viewContext)
-    {
-        ArgumentNullException.ThrowIfNull(viewContext);
-        _tenant = viewContext.HttpContext.Items[ReportViewLocationExpander.TenantKey] as string;
-    }
+    internal ReportRazorHelper(IReportAssetProvider assets, ReportRenderContext context) =>
+        (_assets, _context) = (assets, context);
+
+    /// <summary>The tenant being rendered for, if any.</summary>
+    public string? Tenant => _context.Tenant;
 
     /// <summary>
     /// An image as a <c>data:</c> address, for <c>&lt;img src="@Report.ImageBase64("_Assets/logo.png")"&gt;</c>.
@@ -32,16 +31,21 @@ public sealed class ReportRazorHelper(IReportAssetProvider assets) : IViewContex
     public string ImageBase64(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        var asset = assets.Find(path.TrimStart('/'), _tenant);
+        var asset = _assets.Find(path.TrimStart('/'), Tenant);
         if (asset is null || !asset.ContentType.StartsWith("image/", StringComparison.Ordinal))
             throw new InvalidOperationException($"No image '{path}' in the reports directory.");
         return $"data:{asset.ContentType};base64,{Convert.ToBase64String(File.ReadAllBytes(asset.FullPath))}";
     }
 
-    /// <summary>A QR code as inline SVG, including the white margin scanners need.</summary>
+    /// <summary>A QR code as inline SVG, including the white margin scanners need. For <c>.cshtml</c>.</summary>
     /// <param name="text">What the code holds.</param>
     /// <param name="size">Width and height in CSS pixels.</param>
-    public IHtmlContent QrCode(string text, int size = 110)
+    public IHtmlContent QrCode(string text, int size = 110) => new HtmlString(QrSvg(text, size));
+
+    /// <summary>The same as <see cref="QrCode"/>, for <c>.razor</c> components.</summary>
+    public MarkupString QrCodeMarkup(string text, int size = 110) => new(QrSvg(text, size));
+
+    private static string QrSvg(string text, int size)
     {
         ArgumentException.ThrowIfNullOrEmpty(text);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size);
@@ -63,9 +67,9 @@ public sealed class ReportRazorHelper(IReportAssetProvider assets) : IViewContex
         }
 
         var count = modules.Count;
-        return new HtmlString(string.Create(CultureInfo.InvariantCulture,
+        return string.Create(CultureInfo.InvariantCulture,
             $"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{size}\" height=\"{size}\" viewBox=\"0 0 {count} {count}\" " +
             $"shape-rendering=\"crispEdges\" role=\"img\" aria-label=\"QR code\"><path fill=\"#fff\" d=\"M0 0h{count}v{count}H0z\"/>" +
-            $"<path fill=\"#000\" d=\"{path}\"/></svg>"));
+            $"<path fill=\"#000\" d=\"{path}\"/></svg>");
     }
 }

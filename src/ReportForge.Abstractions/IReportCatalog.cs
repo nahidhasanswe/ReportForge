@@ -1,13 +1,13 @@
 namespace ReportForge;
 
-/// <summary>A report found in the reports directory. Paths are relative to it and use '/'.</summary>
+/// <summary>A report: a template in the reports directory, or a registered component. Paths use '/'.</summary>
 /// <param name="RelativePath">Path to pass to <see cref="IReportEngine"/>.</param>
 /// <param name="DisplayName">File name without extension.</param>
 /// <param name="Layout">
 /// The layout written in the template, for information only. Layouts set by <c>_ViewStart</c> or chosen
 /// by code are not detected.
 /// </param>
-/// <param name="SampleJsonPath">The <c>{name}.sample.json</c> file beside the template, if present.</param>
+/// <param name="SampleJsonPath">The <c>{name}.sample.json</c> file for this path in the reports directory, if present.</param>
 public sealed record ReportDescriptor(string RelativePath, string DisplayName, string? Layout, string? SampleJsonPath);
 
 /// <summary>Files that changed since the previous notification. A rename is a deletion plus an addition.</summary>
@@ -18,8 +18,8 @@ public sealed record ReportChangeSet(
 public interface IReportCatalog
 {
     /// <summary>
-    /// The reports on disk now, ordered by path. Files and folders starting with '_' (layouts, partials)
-    /// or '.' are not reports.
+    /// Registered component reports and the templates on disk now, ordered by path. Files and folders starting
+    /// with '_' (layouts, partials) or '.' are not reports.
     /// </summary>
     IReadOnlyList<ReportDescriptor> GetReports();
 

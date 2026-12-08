@@ -1,0 +1,6 @@
+h1 { color: #005aa0; }
+table { width: 100%; border-collapse: collapse; }
+th { background: #005aa0; color: #fff; text-align: left; }
+th, td { padding: 4px 8px; border-bottom: 1px solid #ccc; }
+.total { font-weight: bold; }
+.badge { margin: 12px 0 0; width: 90px; text-align: center; font-size: 10px; }

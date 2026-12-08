@@ -40,6 +40,27 @@ Without a PDF converter the PDF methods throw. To use another one, register your
 - **JavaScript** is off unless `PdfRenderOptions.EnableJavaScript` is set.
 - **Limits:** `MaxConcurrentPdfRenders` (default 4) and `PdfTimeout` (default 30s).
 
+## Razor components
+Compiled `.razor` components can be reports too, with compile-time checks and reusable parts.
+
+```csharp
+builder.Services.AddReportForge()
+    .AddPlaywrightPdfConverter()
+    .AddRazorReport<MonthlySummaryReport>("Monthly/Summary.razor");
+
+byte[] pdf = await engine.RenderPdfAsync("Monthly/Summary.razor", summary);
+```
+- The model arrives in a `[Parameter]` property named `Model`. `@layout` and child components work, and
+  components can `@inject` services.
+- Keep components in the project, not in `Reports/`: they are compiled by the build, so changes need a rebuild
+  or `dotnet watch`.
+- Relative addresses and `{name}.sample.json` are looked up in the matching folder of `Reports/`
+  (`Reports/Monthly/` here). Scoped `.razor.css` files are not applied; link a stylesheet instead.
+- With `@inject ReportRazorHelper Report`, use `@Report.QrCodeMarkup(...)` instead of `QrCode`.
+- Tenants replace a component's stylesheets and images, not the component; read `Report.Tenant` to vary content.
+- The studio previews components; it does not edit them.
+- Native AOT is not supported: the library depends on MVC.
+
 ## Tenants
 ```csharp
 await engine.RenderPdfAsync("Invoice/Invoice.cshtml", model, new PdfRenderOptions { Tenant = user.TenantKey });

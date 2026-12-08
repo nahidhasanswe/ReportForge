@@ -1,0 +1,8 @@
+@layout Frame
+
+<h1>@Model.Number @Model.Status</h1>
+<ul>@foreach (var line in Model.Lines) { <Row Text="@($"{line.Item} x {line.Qty}")" /> }</ul>
+
+@code {
+    [Parameter] public Invoice Model { get; set; } = default!;
+}

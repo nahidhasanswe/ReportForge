@@ -17,7 +17,7 @@ procedures, background jobs, streaming and merging, tenants, helpers and AI tool
 | 1 | `ReportForge.Abstractions` package | Done | Step B |
 | 1 | `ReportForge.Playwright` package | Done | Step B; namespaces are `ReportForge` and `ReportForge.Pdf` |
 | 1, 2 | `.cshtml` rendering: layouts, sections, partials, typed and dynamic models | Done | |
-| 1, 2 | `IReportRenderer` strategy and `.razor` component renderer | Partial | Interface done (step B); component renderer is step E |
+| 1, 2 | `IReportRenderer` strategy and `.razor` component renderer | Done | Steps B and E; components are registered by name |
 | 1, 2 | Tenant overrides (`_Tenants/`) | Done | Step D: templates, layouts, partials and assets |
 | 1 | Catalog, debounced watcher, live reload | Done | |
 | 1 | Source-generated JSON context | Missing | |
@@ -73,7 +73,7 @@ Size: S, M, L (relative).
 | **B. Package split** | `Abstractions`, core, `Playwright`; builder API; `IReportRenderer`; public asset access for converters | M | Core has no Playwright dependency; existing tests pass. **Done** |
 | **C. Streaming and merge** | Spike first; `RenderPdfToStreamAsync`, `RenderMergedPdfAsync` | M | 200-page PDF streams; memory measured and recorded. **Done** (section 7) |
 | **D. Authoring features** | Tenant overrides, `@Report` (images, QR), watermarks, asset inlining, `ReloadMode`, studio tenant switcher, demo receipt layout and Bengali font | L | Each shown in the demo with tests; tenant keys cannot traverse paths. **Done** |
-| **E. Razor components** | `RazorComponentRenderer`, registration, studio listing | M | A `.razor` report renders to PDF with CSS and sample data |
+| **E. Razor components** | `RazorComponentRenderer`, registration, studio listing | M | A `.razor` report renders to PDF with CSS and sample data. **Done**; AOT not claimed |
 | **F. EF Core** | New package: executor, mapper, parameter conversion, `*.sp.json`, schema inspector, **Run SP** | L | Single and multi-result procedures render, tested on a real SQL Server |
 | **G. Background queue** | Queue, worker, endpoints, local blob store, authorization | M | Enqueue, status, download, ownership and restart behaviour tested |
 | **H. Gotenberg** | New package, asset handling, PDF/A | M | Same sample reports pass on both providers |

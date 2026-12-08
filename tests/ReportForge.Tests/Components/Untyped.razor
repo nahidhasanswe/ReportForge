@@ -1,0 +1,6 @@
+@using System.Dynamic
+<p>@(((IDictionary<string, object?>)Model!)["title"])</p>
+
+@code {
+    [Parameter] public object? Model { get; set; }
+}

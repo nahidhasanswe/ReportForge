@@ -1,0 +1,9 @@
+{
+  "month": "November 2026",
+  "verifyUrl": "https://example.com/summaries/2026-11",
+  "regions": [
+    { "region": "Dhaka", "orders": 128, "amount": 45210.50 },
+    { "region": "Chattogram", "orders": 74, "amount": 23980.00 },
+    { "region": "Sylhet", "orders": 31, "amount": 9120.75 }
+  ]
+}

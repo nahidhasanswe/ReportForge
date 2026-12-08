@@ -61,10 +61,18 @@ public abstract class WatcherTests(bool polling) : IAsyncLifetime
     {
         Directory.Move(FullPath("Invoice"), FullPath("Bill"));
 
-        var change = await NextChangeAsync();
+        // A scan running during the move can see the old files gone before it sees the new ones.
+        var added = new SortedSet<string>(StringComparer.Ordinal);
+        var deleted = new SortedSet<string>(StringComparer.Ordinal);
+        while (added.Count < 2 || deleted.Count < 2)
+        {
+            var change = await NextChangeAsync();
+            added.UnionWith(change.Added);
+            deleted.UnionWith(change.Deleted);
+        }
 
-        Assert.Equal(["Bill/Invoice.cshtml", "Bill/_Local.cshtml"], change.Added);
-        Assert.Equal(["Invoice/Invoice.cshtml", "Invoice/_Local.cshtml"], change.Deleted);
+        Assert.Equal(["Bill/Invoice.cshtml", "Bill/_Local.cshtml"], added);
+        Assert.Equal(["Invoice/Invoice.cshtml", "Invoice/_Local.cshtml"], deleted);
     }
 
     [Fact]

@@ -1,0 +1,18 @@
+@layout SummaryLayout
+
+<h1>Sales summary, @Model.Month</h1>
+<table>
+  <thead><tr><th>Region</th><th>Orders</th><th>Amount</th></tr></thead>
+  <tbody>
+  @foreach (var region in Model.Regions)
+  {
+    <tr><td>@region.Region</td><td>@region.Orders</td><td>@region.Amount.ToString("N2", CultureInfo.InvariantCulture)</td></tr>
+  }
+  </tbody>
+</table>
+<p class="total">Total: @Model.Total.ToString("N2", CultureInfo.InvariantCulture)</p>
+<QrBadge Url="@Model.VerifyUrl" Caption="Scan to verify" />
+
+@code {
+    [Parameter, EditorRequired] public MonthlySummary Model { get; set; } = default!;
+}

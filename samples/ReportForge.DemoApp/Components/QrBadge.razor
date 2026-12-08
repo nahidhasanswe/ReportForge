@@ -1,0 +1,9 @@
+<figure class="badge">
+  @Report.QrCodeMarkup(Url, 90)
+  <figcaption>@Caption</figcaption>
+</figure>
+
+@code {
+    [Parameter, EditorRequired] public string Url { get; set; } = "";
+    [Parameter] public string Caption { get; set; } = "";
+}

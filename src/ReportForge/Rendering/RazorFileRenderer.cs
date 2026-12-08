@@ -40,6 +40,7 @@ internal sealed class RazorFileRenderer(IServiceScopeFactory scopes, ITemplateCo
         cancellationToken.ThrowIfCancellationRequested();
 
         await using var scope = scopes.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ReportRenderContext>().Tenant = tenant;
         var http = new DefaultHttpContext { RequestServices = scope.ServiceProvider, RequestAborted = cancellationToken };
         http.Items[ReportViewLocationExpander.FolderKey] = FolderOf(relativePath);
         http.Items[ReportViewLocationExpander.TenantKey] = tenant;

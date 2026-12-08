@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using ReportForge.Compilation;
+using ReportForge.Discovery;
 using ReportForge.Rendering;
 using ReportForge.Security;
 
@@ -84,7 +85,7 @@ internal static class StudioEndpoints
     private static IResult NotAReport(string? report) => Results.Json(
         new StudioError("not-found", $"'{report}' is not a report."), statusCode: StatusCodes.Status404NotFound);
 
-    private static string SamplePathOf(ReportDescriptor report) => report.RelativePath[..^".cshtml".Length] + ".sample.json";
+    private static string SamplePathOf(ReportDescriptor report) => FileSystemReportCatalog.SamplePathOf(report.RelativePath);
 
     private static async Task<IResult> SampleAsync(
         string report, IReportCatalog catalog, ReportPathResolver paths, CancellationToken cancellationToken)
