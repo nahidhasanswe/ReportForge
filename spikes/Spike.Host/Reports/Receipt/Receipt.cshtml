@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><style>@@page { size: 80mm 200mm; margin: 4mm; }</style></head>
+<body>
+  <h1>@Model.shop</h1>
+  <ul>
+  @foreach (var item in Model.items)
+  {
+    <li>@item</li>
+  }
+  </ul>
+  <p>Total: @Model.total</p>
+</body>
+</html>

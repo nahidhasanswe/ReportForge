@@ -1,0 +1,5 @@
+@page { size: A4; margin: 15mm; }
+@font-face { font-family: SpikeFont; src: url("spike-font.ttf"); }
+body { font-family: SpikeFont, sans-serif; }
+thead { display: table-header-group; }
+tr { break-inside: avoid; }

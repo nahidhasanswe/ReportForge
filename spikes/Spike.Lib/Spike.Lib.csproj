@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PackageId>Spike.Lib</PackageId>
+    <Version>0.0.1</Version>
+    <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation" Version="10.0.*" />
+    <PackageReference Include="Microsoft.Playwright" Version="1.*" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="build/Spike.Lib.targets" Pack="true" PackagePath="build/" />
+  </ItemGroup>
+</Project>

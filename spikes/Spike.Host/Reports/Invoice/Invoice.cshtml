@@ -1,0 +1,18 @@
+@model InvoiceDto
+@{ Layout = "../_Layouts/_A4.cshtml"; }
+@section Styles { <link rel="stylesheet" href="Invoice.css"> }
+
+<img src="/_Assets/logo.svg" alt="logo">
+<div style="background-image:url(https://example.com/tracker.png);width:1px;height:1px"></div>
+<h1>Invoice @Model.Number</h1>
+<p>@Model.Customer</p>
+<table>
+  <thead><tr><th>Item</th><th>Qty</th><th>Price</th></tr></thead>
+  <tbody>
+  @foreach (var line in Model.Lines)
+  {
+    <tr><td>@line.Item</td><td>@line.Qty</td><td>@line.Price</td></tr>
+  }
+  </tbody>
+</table>
+<p>Total: @Model.Lines.Sum(l => l.Qty * l.Price)</p>

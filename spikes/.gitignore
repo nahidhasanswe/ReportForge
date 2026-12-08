@@ -1,0 +1,6 @@
+bin/
+obj/
+out/
+feed/
+.packages/
+Spike.Host/Reports/_Assets/spike-font.ttf
