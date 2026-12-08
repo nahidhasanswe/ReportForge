@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Playwright;
@@ -9,7 +10,7 @@ namespace AspNet.Core.ReportForge.Pdf;
 /// Prints HTML with Chromium. The document and its assets are served from a virtual origin by
 /// intercepting requests, so nothing listens on the network and no file:// access is needed.
 /// </summary>
-internal sealed class PlaywrightPdfConverter(
+internal sealed partial class PlaywrightPdfConverter(
     ChromiumBrowserProvider browsers,
     IReportAssetProvider assets,
     IOptions<ReportForgeOptions> options,
@@ -246,7 +247,7 @@ internal sealed class PlaywrightPdfConverter(
             if (response.Status is not (301 or 302 or 303 or 307 or 308) ||
                 !response.Headers.TryGetValue("location", out var location))
             {
-                await route.FulfillAsync(new() { Response = response });
+                await FulfillAsync(route, response, url, redirected: redirects > 0);
                 return;
             }
             url = new Uri(url, location);
@@ -256,6 +257,29 @@ internal sealed class PlaywrightPdfConverter(
             request.ReportPath, url.GetLeftPart(UriPartial.Path));
         await route.AbortAsync();
     }
+
+    /// <summary>
+    /// The page takes a redirected resource to be where it first asked. A stylesheet's own references are therefore
+    /// made complete, from where it was really found.
+    /// </summary>
+    private static async Task FulfillAsync(IRoute route, IAPIResponse response, Uri url, bool redirected)
+    {
+        if (!redirected || !response.Headers.TryGetValue("content-type", out var type)
+            || !type.StartsWith("text/css", StringComparison.OrdinalIgnoreCase))
+        {
+            await route.FulfillAsync(new() { Response = response });
+            return;
+        }
+
+        var css = CssReference().Replace(await response.TextAsync(), m =>
+            m.Groups["url"].Value is var reference && reference[0] != '#' && Uri.TryCreate(url, reference, out var absolute)
+                ? m.Groups["start"].Value + absolute.AbsoluteUri
+                : m.Value);
+        await route.FulfillAsync(new() { Response = response, Body = css });
+    }
+
+    [GeneratedRegex(@"(?<start>url\(\s*[""']?|@import\s+[""'])(?<url>[^""')\s]+)", RegexOptions.IgnoreCase)]
+    private static partial Regex CssReference();
 
     public void Dispose() => _slots.Dispose();
 }

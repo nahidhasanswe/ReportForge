@@ -42,6 +42,20 @@ public sealed class VerifierTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_file_of_a_type_that_is_not_served_is_not_called_missing()
+    {
+        Write("Pic.cshtml", "<img src=\"logo.bmp\"><img src=\"gone.png\">");
+        Write("Pic.sample.json", "{}");
+        Write("logo.bmp", "bmp");
+
+        var result = await Verify();
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(["gone.png"], result.Reports[0].MissingAssets);
+        Assert.Contains("logo.bmp", result.ToString());
+    }
+
+    [Fact]
     public async Task No_reports_is_a_failure_not_a_pass()
     {
         var result = await Verify();

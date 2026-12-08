@@ -153,7 +153,7 @@ Endpoints: `POST enqueue`, `GET jobs/{id}`, `GET jobs/{id}/events`, `GET jobs/{i
 ```csharp
 (await ReportVerifier.VerifyAsync(app.Services, new() { RenderPdf = true })).EnsureSucceeded();
 ```
-(`using AspNet.Core.ReportForge.Testing;`) It fails on render errors, missing sample data or local files, and when no reports
+(`using AspNet.Core.ReportForge.Testing;`) It fails on render errors, missing sample data or local files, files of a type reports cannot load, and when no reports
 are found. It does not judge how a page looks.
 
 ## AI coding assistants

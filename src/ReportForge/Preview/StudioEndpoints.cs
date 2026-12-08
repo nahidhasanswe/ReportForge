@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
 using Microsoft.AspNetCore.Builder;
@@ -98,9 +99,16 @@ internal static class StudioEndpoints
         if (found.SampleJsonPath is { } sample)
         {
             var bytes = await File.ReadAllBytesAsync(Path.Combine(paths.Root, paths.Resolve(sample, ".sample.json")), cancellationToken);
-            // Read as text the way any editor would, so a byte order mark is not part of it.
-            using var reader = new StreamReader(new MemoryStream(bytes));
-            json = await reader.ReadToEndAsync(cancellationToken);
+            try
+            {
+                json = StudioFileService.Decode(bytes);
+            }
+            catch (DecoderFallbackException)
+            {
+                // Saving would silently replace what could not be read.
+                return Results.Json(new StudioError("sample", $"'{sample}' is not UTF-8 text."),
+                    statusCode: StatusCodes.Status422UnprocessableEntity);
+            }
             version = StudioFileService.VersionOf(bytes);
         }
         return Results.Json(new { json, path = SamplePathOf(found), version });

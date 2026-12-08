@@ -276,12 +276,7 @@
     location.hash = encodeURIComponent(path);
     drawTree();
     if (shown !== path) holdSample(null);
-    try {
-      await loadSample();
-    } catch (error) {
-      if (path === current) showError(error);
-      return;
-    }
+    await loadSample();
     render();
   }
 
@@ -328,7 +323,16 @@
   async function loadSample() {
     const path = current;
     loadProcedure(path).catch(showError);
-    const sample = await (await api('api/sample?report=' + encodeURIComponent(path))).json();
+    let sample;
+    try {
+      sample = await (await api('api/sample?report=' + encodeURIComponent(path))).json();
+    } catch (error) {
+      if (path !== current) return;
+      holdSample(null);   // what cannot be read must not be written over
+      showError(error);
+      $('status').textContent = 'Failed';
+      return;
+    }
     if (path !== current) return;
     diskJson = sample.json ?? '{}';
     $('samplePath').textContent = sample.path + (sample.json === null ? ' (not saved yet)' : '');
@@ -495,12 +499,14 @@
 
   async function save() {
     if (!current || shown !== current || !checkJson()) return;
-    const path = current, json = $('json').value.trim() ? $('json').value : '{}\n';
+    const path = current, text = $('json').value, json = text.trim() ? text : '{}\n';
     try {
       const saved = await (await api('api/save-sample', { report: path, json, version: versions.get(path) })).json();
       versions.set(path, saved.version);
       if (conflicted === path) conflicted = null;
-      drafts.delete(path);
+      // Whatever was typed while the file was being written is still unsaved.
+      const typed = path === shown ? $('json').value : drafts.get(path) ?? text;
+      if (typed === text) drafts.delete(path); else drafts.set(path, typed);
       savedSample = path;
       await loadReports();
       if (path === current) await loadSample();

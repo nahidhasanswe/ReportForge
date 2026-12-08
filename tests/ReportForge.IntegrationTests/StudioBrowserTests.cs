@@ -73,6 +73,26 @@ public sealed class StudioBrowserTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Typing_while_a_sample_is_being_saved_is_kept()
+    {
+        var arrive = new TaskCompletionSource();
+        await _page.RouteAsync("**/api/save-sample", async route =>
+        {
+            await arrive.Task;
+            await route.ContinueAsync();
+        });
+        await _page.FillAsync("#json", """{"number":"FIRST"}""");
+        await _page.ClickAsync("#save");
+        await _page.FillAsync("#json", """{"number":"SECOND"}""");
+        arrive.SetResult();
+
+        await Assertions.Expect(_page.Locator("#jsonNote")).ToContainTextAsync("unsaved changes", Soon);
+        await Task.Delay(1000);
+        await Assertions.Expect(_page.Locator("#json")).ToHaveValueAsync("""{"number":"SECOND"}""");
+        Assert.Contains("FIRST", File.ReadAllText(Path.Combine(_host.Root, "Sales", "Order.sample.json")));
+    }
+
+    [Fact]
     public async Task Saving_while_another_report_is_loading_writes_nothing()
     {
         var arrive = new TaskCompletionSource();

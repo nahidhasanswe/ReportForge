@@ -34,6 +34,8 @@ builder.Services.AddReportForge().AddGotenbergPdfConverter("http://gotenberg:300
 ```
 - `--api-timeout` (default 30s) must cover `PdfTimeout`, and 5 minutes if you use background reports.
 - With `--chromium-deny-private-ips`, an internal host in `AllowedHosts` also needs `--chromium-allow-list`.
+- Host names in `AllowedHosts` may use only letters, digits, `-` and `.`. Chromium cannot express others, such as
+  names with `_`, in the policy applied to the document: they stay blocked and a warning is logged.
 
 ## JavaScript
 Renders that set `EnableJavaScript` are **refused** unless you opt in:

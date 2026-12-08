@@ -71,10 +71,26 @@ internal sealed class ReportFileWatcher(
             throw new DirectoryNotFoundException($"ReportForge reports directory '{paths.Root}' does not exist.");
 
         var polling = _options.UsePollingWatcher || !TryStartNative();
-        var baseline = ReportDirectory.Scan(paths.Root);
+        var baseline = Scan();
         var stopping = _stopping.Token;
         _ = Task.Run(() => RunAsync(baseline, polling, stopping), CancellationToken.None);
         _started = true;
+    }
+
+    // Reports in a linked folder can be rendered if it leads to somewhere inside, so changes there matter too.
+    private Dictionary<string, FileStamp> Scan() => ReportDirectory.Scan(paths.Root, IsInside);
+
+    private bool IsInside(string folder)
+    {
+        try
+        {
+            paths.Resolve(folder);
+            return true;
+        }
+        catch (ReportPathException)
+        {
+            return false;
+        }
     }
 
     private bool TryStartNative()
@@ -128,7 +144,7 @@ internal sealed class ReportFileWatcher(
                     wait = Timeout.InfiniteTimeSpan;
                 }
 
-                var current = ReportDirectory.Scan(paths.Root);
+                var current = Scan();
                 var change = Compare(snapshot, current);
                 snapshot = current;
                 if (change is not null) Publish(change);

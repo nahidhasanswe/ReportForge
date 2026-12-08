@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Data;
 using System.Data.Common;
 using System.Reflection;
@@ -16,7 +17,10 @@ internal static class ProcedureParameters
         {
             IEnumerable<KeyValuePair<string, object?>> dictionary => dictionary,
             JsonElement json => FromJson(json),
-            string or ValueType => throw new ArgumentException(
+            IDictionary dictionary => Entries(dictionary),
+            IEnumerable<KeyValuePair<string, string>> text => text.Select(p => KeyValuePair.Create(p.Key, (object?)p.Value)),
+            // Its properties, such as Count, are not parameters.
+            string or ValueType or IEnumerable => throw new ArgumentException(
                 "Pass parameters as an object with a property for each, or as a dictionary.", nameof(parameters)),
             _ => parameters.GetType().GetProperties(BindingFlags.Instance | BindingFlags.Public)
                 .Where(p => p.GetIndexParameters().Length == 0)
@@ -37,6 +41,14 @@ internal static class ProcedureParameters
             if (parameter.Value is DateTime) parameter.DbType = DbType.DateTime2;
             command.Parameters.Add(parameter);
         }
+    }
+
+    private static IEnumerable<KeyValuePair<string, object?>> Entries(IDictionary dictionary)
+    {
+        foreach (DictionaryEntry entry in dictionary)
+            yield return entry.Key is string name
+                ? KeyValuePair.Create(name, entry.Value)
+                : throw new ArgumentException("A dictionary of parameters must have their names as keys.");
     }
 
     /// <summary>A JSON object of scalar values.</summary>

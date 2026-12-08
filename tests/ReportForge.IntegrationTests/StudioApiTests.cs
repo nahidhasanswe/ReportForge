@@ -119,6 +119,34 @@ public sealed class StudioApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Saving_keeps_characters_that_only_look_like_line_breaks()
+    {
+        var file = Path.Combine(_host.Root, "Plain.sample.json");
+        File.WriteAllText(file, "{\n}\n");
+        var read = await Client.GetFromJsonAsync<JsonElement>("api/sample?report=Plain.cshtml");
+        const string text = "{\n  \"a\": \"one\u2028two\u0085three\u000C\"\n}\n";
+
+        await _host.PostAsync("api/save-sample", new { report = "Plain.cshtml", json = text.Replace("\u000C", ""),
+            version = read.GetProperty("version").GetString() });
+
+        Assert.Equal(text.Replace("\u000C", ""), File.ReadAllText(file));
+    }
+
+    [Fact]
+    public async Task A_sample_that_is_not_utf8_is_not_opened_for_editing()
+    {
+        var file = Path.Combine(_host.Root, "Plain.sample.json");
+        byte[] latin1 = [.. "{\"a\":\"caf"u8, 0xE9, .. "\"}"u8];
+        File.WriteAllBytes(file, latin1);
+
+        var response = await Client.GetAsync("api/sample?report=Plain.cshtml");
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Contains("UTF-8", await response.Content.ReadAsStringAsync());
+        Assert.Equal(latin1, File.ReadAllBytes(file));
+    }
+
+    [Fact]
     public async Task Invalid_json_is_not_saved()
     {
         var response = await _host.PostAsync("api/save-sample", new { report = "Sales/Order.cshtml", json = "{ nope" });

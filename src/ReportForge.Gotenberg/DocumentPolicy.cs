@@ -12,7 +12,7 @@ internal static partial class DocumentPolicy
     public static string Apply(string html, bool enableJavaScript, IEnumerable<string> allowedHosts)
     {
         var hosts = string.Concat(allowedHosts
-            .Where(host => HostName().IsMatch(host)) // nothing that could add a directive of its own
+            .Where(CanAllow)
             .Select(host => $" http://{host}:* https://{host}:*"));
 
         // file: is the document's own upload folder; Gotenberg refuses other files.
@@ -26,6 +26,12 @@ internal static partial class DocumentPolicy
         var doctype = LeadingDoctype().Match(html);
         return html.Insert(doctype.Success ? doctype.Length : 0, markup);
     }
+
+    /// <summary>
+    /// Whether a policy can name the host. Chromium ignores names with other characters, such as '_', and anything
+    /// else could add a directive of its own.
+    /// </summary>
+    public static bool CanAllow(string host) => HostName().IsMatch(host);
 
     [GeneratedRegex(@"\A(?:\s|﻿|<!--.*?-->)*<!doctype[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
     private static partial Regex LeadingDoctype();

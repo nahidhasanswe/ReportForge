@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using AspNet.Core.ReportForge.Assets;
 using AspNet.Core.ReportForge.Rendering;
@@ -17,7 +18,8 @@ internal sealed class GotenbergPdfConverter(
     AssetInliner assets,
     IOptions<ReportForgeOptions> options,
     IOptions<GotenbergPdfOptions> gotenberg,
-    SemaphoreSlim slots) : IPdfConverter
+    SemaphoreSlim slots,
+    ILogger<GotenbergPdfConverter> logger) : IPdfConverter
 {
     private const string Route = "forms/chromium/convert/html";
     private const int MaxErrorLength = 300;
@@ -99,6 +101,11 @@ internal sealed class GotenbergPdfConverter(
                 uploads[asset.FullPath] = name = $"asset{uploads.Count + 1}{Path.GetExtension(asset.FullPath).ToLowerInvariant()}";
             return name;
         });
+        foreach (var host in options.Value.AllowedHosts.Where(host => !DocumentPolicy.CanAllow(host)))
+        {
+            logger.LogWarning("{Report}: Gotenberg cannot allow the host {Host}; only letters, digits, '-' and '.' work. " +
+                "What the report loads from it is blocked.", request.ReportPath, host);
+        }
         html = DocumentPolicy.Apply(html, settings.EnableJavaScript, options.Value.AllowedHosts);
 
         var form = new MultipartFormDataContent();

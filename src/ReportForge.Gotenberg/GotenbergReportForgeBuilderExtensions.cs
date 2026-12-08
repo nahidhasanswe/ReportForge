@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using AspNet.Core.ReportForge;
 using AspNet.Core.ReportForge.Assets;
@@ -42,7 +43,8 @@ public static class GotenbergReportForgeBuilderExtensions
             sp.GetRequiredService<AssetInliner>(),
             sp.GetRequiredService<IOptions<ReportForgeOptions>>(),
             sp.GetRequiredService<IOptions<GotenbergPdfOptions>>(),
-            new SemaphoreSlim(sp.GetRequiredService<IOptions<ReportForgeOptions>>().Value.MaxConcurrentPdfRenders))));
+            new SemaphoreSlim(sp.GetRequiredService<IOptions<ReportForgeOptions>>().Value.MaxConcurrentPdfRenders),
+            sp.GetRequiredService<ILogger<GotenbergPdfConverter>>())));
         return builder;
     }
 }

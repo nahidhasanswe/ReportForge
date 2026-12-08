@@ -53,6 +53,10 @@ namespace AspNet.Core.ReportForge.Mcp
     {
         public static readonly object Passed = new();
 
+        // What proxies and tunnels add. Behind one on this machine, every caller would look local.
+        private static readonly string[] ProxyHeaders =
+            ["Forwarded", "Via", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-IP"];
+
         public static RequestDelegate Wrap(RequestDelegate next) => http =>
         {
             if (!Allowed(http))
@@ -68,6 +72,7 @@ namespace AspNet.Core.ReportForge.Mcp
         {
             if (!http.RequestServices.GetRequiredService<IHostEnvironment>().IsDevelopment()) return false;
             if (http.Connection.RemoteIpAddress is not { } remote || !IPAddress.IsLoopback(remote)) return false;
+            if (ProxyHeaders.Any(http.Request.Headers.ContainsKey)) return false;
             // The names too: a web page can point its own host name at 127.0.0.1.
             if (!IsLocalName(http.Request.Host.Host)) return false;
 

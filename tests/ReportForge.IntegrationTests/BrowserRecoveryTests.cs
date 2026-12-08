@@ -19,6 +19,19 @@ public sealed class BrowserRecoveryTests
     }
 
     [Fact]
+    public async Task Waiting_for_the_browser_to_start_can_be_cancelled()
+    {
+        await using var host = new PdfHost();
+        var provider = host.Services.GetRequiredService<ChromiumBrowserProvider>();
+        using var soon = new CancellationTokenSource(TimeSpan.FromMilliseconds(20));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provider.GetAsync(soon.Token));
+
+        // The start carries on, and the next caller gets that browser.
+        Assert.True((await provider.GetAsync(default)).IsConnected);
+    }
+
+    [Fact]
     public async Task A_new_browser_replaces_a_crashed_one()
     {
         await using var host = new PdfHost();

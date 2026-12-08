@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace AspNet.Core.ReportForge.Queue;
 
 /// <summary>PDFs as files that only the application's user can read.</summary>
@@ -5,6 +7,9 @@ internal sealed class FileReportBlobStore(string directory) : IReportBlobStore
 {
     private const string Extension = ".pdf";
     private const string Partial = ".partial";
+
+    // Files being written now. A slow report may not have touched its file for longer than the retention.
+    private readonly ConcurrentDictionary<string, bool> _writing = new(StringComparer.Ordinal);
 
     public async Task<long> WriteAsync(
         string name, Func<Stream, CancellationToken, Task> write, CancellationToken cancellationToken = default)
@@ -23,6 +28,7 @@ internal sealed class FileReportBlobStore(string directory) : IReportBlobStore
 
         // Written beside the final name, so a half-written file is never offered for download.
         var temporary = path + Partial;
+        _writing[Path.GetFileName(temporary)] = true;
         try
         {
             long length;
@@ -39,6 +45,10 @@ internal sealed class FileReportBlobStore(string directory) : IReportBlobStore
         {
             File.Delete(temporary);
             throw;
+        }
+        finally
+        {
+            _writing.TryRemove(Path.GetFileName(temporary), out _);
         }
     }
 
@@ -71,7 +81,7 @@ internal sealed class FileReportBlobStore(string directory) : IReportBlobStore
         {
             var name = file.Name.EndsWith(Partial, StringComparison.Ordinal) ? file.Name[..^Partial.Length] : file.Name;
             if (name.EndsWith(Extension, StringComparison.Ordinal) && IsName(name[..^Extension.Length])
-                && file.LastWriteTimeUtc < olderThan.UtcDateTime)
+                && file.LastWriteTimeUtc < olderThan.UtcDateTime && !_writing.ContainsKey(file.Name))
             {
                 try { file.Delete(); }
                 catch (IOException) { /* in use; the next pass gets it */ }

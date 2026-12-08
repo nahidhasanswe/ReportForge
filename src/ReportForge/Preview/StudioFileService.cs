@@ -82,14 +82,21 @@ internal sealed class StudioFileService(
         var bytes = await File.ReadAllBytesAsync(full, cancellationToken);
         try
         {
-            var start = bytes.AsSpan().StartsWith(Bom) ? Bom.Length : 0;
-            return new StudioFile(relative, StrictUtf8.GetString(bytes, start, bytes.Length - start), VersionOf(bytes));
+            return new StudioFile(relative, Decode(bytes), VersionOf(bytes));
         }
         catch (DecoderFallbackException)
         {
             // Saving would silently corrupt it.
             throw new StudioFileException(422, $"'{relative}' is not UTF-8 text.");
         }
+    }
+
+    /// <summary>The text of a UTF-8 file, without its byte order mark.</summary>
+    /// <exception cref="DecoderFallbackException">It is not UTF-8.</exception>
+    internal static string Decode(byte[] bytes)
+    {
+        var start = bytes.AsSpan().StartsWith(Bom) ? Bom.Length : 0;
+        return StrictUtf8.GetString(bytes, start, bytes.Length - start);
     }
 
     /// <param name="path">File relative to the reports directory.</param>
@@ -149,8 +156,18 @@ internal sealed class StudioFileService(
         }
         finally
         {
-            if (File.Exists(temporary)) File.Delete(temporary);
-            _writes.Release();
+            try
+            {
+                if (File.Exists(temporary)) File.Delete(temporary);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // A scanner may be holding it. A leftover file is better than no more saving.
+            }
+            finally
+            {
+                _writes.Release();
+            }
         }
     }
 
@@ -158,7 +175,11 @@ internal sealed class StudioFileService(
     {
         var firstNewLine = existing is null ? -1 : Array.IndexOf(existing, (byte)'\n');
         if (firstNewLine >= 0)
-            content = content.ReplaceLineEndings(firstNewLine > 0 && existing![firstNewLine - 1] == '\r' ? "\r\n" : "\n");
+        {
+            // Only the two usual endings: other separator characters are part of the text.
+            content = content.Replace("\r\n", "\n");
+            if (firstNewLine > 0 && existing![firstNewLine - 1] == '\r') content = content.Replace("\n", "\r\n");
+        }
 
         var bytes = Encoding.UTF8.GetBytes(content);
         return existing is not null && existing.AsSpan().StartsWith(Bom) ? [.. Bom, .. bytes] : bytes;

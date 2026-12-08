@@ -22,6 +22,9 @@ internal sealed class ReportAssetProvider(ReportPathResolver paths) : IReportAss
         [".otf"] = "font/otf",
     };
 
+    /// <summary>Whether files with this name's extension are ever handed to a report.</summary>
+    public static bool Serves(string path) => ContentTypes.ContainsKey(Path.GetExtension(path));
+
     public ReportAsset? Find(string relativePath, string? tenant = null)
     {
         if (!ContentTypes.TryGetValue(Path.GetExtension(relativePath), out var contentType)) return null;

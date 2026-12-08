@@ -7,15 +7,16 @@ internal readonly record struct FileStamp(long Length, DateTime LastWriteUtc);
 internal static class ReportDirectory
 {
     /// <summary>
-    /// All files by relative path. Skips hidden entries and does not descend into linked folders,
-    /// which could loop or lead outside the directory.
+    /// All files by relative path. Skips hidden entries. Linked folders could loop or lead outside the directory,
+    /// so they are entered only when <paramref name="follow"/> accepts them, and not a second link inside one.
     /// </summary>
-    public static Dictionary<string, FileStamp> Scan(string root)
+    public static Dictionary<string, FileStamp> Scan(string root, Func<string, bool>? follow = null)
     {
         var files = new Dictionary<string, FileStamp>(StringComparer.Ordinal);
-        var pending = new Stack<DirectoryInfo>([new DirectoryInfo(root)]);
-        while (pending.TryPop(out var directory))
+        var pending = new Stack<(DirectoryInfo Folder, bool Linked)>([(new DirectoryInfo(root), false)]);
+        while (pending.TryPop(out var next))
         {
+            var (directory, linked) = next;
             try
             {
                 foreach (var entry in directory.EnumerateFileSystemInfos())
@@ -23,11 +24,12 @@ internal static class ReportDirectory
                     if (entry.Name.StartsWith('.')) continue;
                     if (entry is DirectoryInfo folder)
                     {
-                        if (folder.LinkTarget is null) pending.Push(folder);
+                        if (folder.LinkTarget is null) pending.Push((folder, linked));
+                        else if (!linked && follow?.Invoke(Relative(root, folder)) == true) pending.Push((folder, true));
                     }
                     else if (Stamp((FileInfo)entry) is { } stamp)
                     {
-                        files[Path.GetRelativePath(root, entry.FullName).Replace(Path.DirectorySeparatorChar, '/')] = stamp;
+                        files[Relative(root, entry)] = stamp;
                     }
                 }
             }
@@ -38,6 +40,9 @@ internal static class ReportDirectory
         }
         return files;
     }
+
+    private static string Relative(string root, FileSystemInfo entry) =>
+        Path.GetRelativePath(root, entry.FullName).Replace(Path.DirectorySeparatorChar, '/');
 
     private static FileStamp? Stamp(FileInfo file)
     {

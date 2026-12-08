@@ -36,11 +36,14 @@ public sealed record ReportCheck(string ReportPath, string? Tenant)
     /// <summary>Referenced files that were not found.</summary>
     public IReadOnlyList<string> MissingAssets { get; init; } = [];
 
+    /// <summary>Referenced files that are there but are of a type reports cannot load.</summary>
+    public IReadOnlyList<string> UnservedAssets { get; init; } = [];
+
     /// <summary>It was not rendered, for lack of sample data.</summary>
     public bool Skipped { get; init; }
 
-    /// <summary>No error and nothing missing.</summary>
-    public bool Succeeded => Error is null && MissingAssets.Count == 0;
+    /// <summary>No error and every referenced file can be loaded.</summary>
+    public bool Succeeded => Error is null && MissingAssets.Count == 0 && UnservedAssets.Count == 0;
 }
 
 /// <summary>The outcome of a run.</summary>
@@ -71,6 +74,8 @@ public sealed record ReportVerificationResult(IReadOnlyList<ReportCheck> Reports
             if (check.Skipped) text.Append(": skipped, no sample data");
             if (check.Error is not null) text.Append(": ").Append(check.Error);
             if (check.MissingAssets.Count > 0) text.Append(": missing ").AppendJoin(", ", check.MissingAssets);
+            if (check.UnservedAssets.Count > 0)
+                text.Append(": file type not served ").AppendJoin(", ", check.UnservedAssets);
         }
         return text.ToString();
     }
@@ -119,7 +124,11 @@ public static class ReportVerifier
                         new RenderOptions { Tenant = tenant, InlineLocalAssets = false }, cancellationToken);
 
                     if (options.CheckAssets)
-                        check = check with { MissingAssets = Missing(assets, html, report.RelativePath, tenant) };
+                    {
+                        var notFound = NotLoaded(assets, html, report.RelativePath, tenant)
+                            .ToLookup(path => !ReportAssetProvider.Serves(path) && File.Exists(Path.Combine(paths.Root, path)));
+                        check = check with { MissingAssets = [.. notFound[false]], UnservedAssets = [.. notFound[true]] };
+                    }
                     if (options.RenderPdf)
                         await engine.RenderPdfFromJsonAsync(report.RelativePath, json,
                             new PdfRenderOptions { Tenant = tenant }, cancellationToken);
@@ -134,7 +143,7 @@ public static class ReportVerifier
         return new ReportVerificationResult(checks);
     }
 
-    private static List<string> Missing(IReportAssetProvider assets, string html, string reportPath, string? tenant)
+    private static List<string> NotLoaded(IReportAssetProvider assets, string html, string reportPath, string? tenant)
     {
         var recorder = new Recorder(assets);
         // The files are only looked up, not read into the document.

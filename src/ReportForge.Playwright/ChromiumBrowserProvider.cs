@@ -24,36 +24,52 @@ internal sealed class ChromiumBrowserProvider(IOptions<PlaywrightPdfOptions> opt
     private readonly SemaphoreSlim _gate = new(1, 1);
     private IPlaywright? _playwright;
     private IBrowser? _browser;
+    private Task<IBrowser>? _starting;
     private bool _disposed;
 
     public async Task<IBrowser> GetAsync(CancellationToken cancellationToken)
     {
         if (_browser is { IsConnected: true } current) return current;
 
+        Task<IBrowser> starting;
         await _gate.WaitAsync(cancellationToken);
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_browser is { IsConnected: true }) return _browser;
+            if (_starting is null or { IsCompleted: true })
+            {
+                _starting = StartAsync();
+                _ = _starting.ContinueWith(t => t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            }
+            starting = _starting;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+        // Playwright's start takes no token. A caller that gives up leaves it running for the next one.
+        return await starting.WaitAsync(cancellationToken);
+    }
 
+    private async Task<IBrowser> StartAsync()
+    {
+        try
+        {
             if (_browser is not null) logger.LogWarning("Chromium disconnected; starting a new one.");
             await CloseAsync();
 
             _playwright = await Playwright.CreateAsync();
-            _browser = await _playwright.Chromium.LaunchAsync(new() { Args = [.. Contained, .. options.Value.BrowserArguments] });
-            return _browser;
+            return _browser = await _playwright.Chromium.LaunchAsync(
+                new() { Args = [.. Contained, .. options.Value.BrowserArguments] });
         }
-        catch (PlaywrightException ex)
+        catch (Exception ex) when (ex is PlaywrightException or System.TimeoutException)
         {
             await CloseAsync();
             var hint = ex.Message.Contains("Executable doesn't exist", StringComparison.Ordinal)
                 ? $" Chromium is not installed: call {nameof(ReportForgeBrowser)}.{nameof(ReportForgeBrowser.Install)}() once on this machine."
                 : "";
             throw new ReportPdfException("Chromium could not be started." + hint, ex);
-        }
-        finally
-        {
-            _gate.Release();
         }
     }
 
@@ -110,6 +126,8 @@ internal sealed class ChromiumBrowserProvider(IOptions<PlaywrightPdfOptions> opt
         {
             if (_disposed) return;
             _disposed = true;
+            // A browser still starting must be closed too, not left running.
+            if (_starting is not null) await _starting.ContinueWith(_ => { }, TaskScheduler.Default);
             await CloseAsync();
         }
         finally

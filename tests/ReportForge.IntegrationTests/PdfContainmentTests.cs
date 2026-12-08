@@ -4,7 +4,13 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using AspNet.Core.ReportForge.Pdf;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace AspNet.Core.ReportForge.IntegrationTests;
 
@@ -91,6 +97,26 @@ public sealed class PdfContainmentTests
 
         Assert.Contains("text", Pdf.Read(pdf)[0].Text);
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(15), $"took {clock.Elapsed}");
+    }
+
+    [Fact]
+    public async Task A_redirected_stylesheet_finds_its_files_beside_where_it_ended_up()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var server = builder.Build();
+        server.MapGet("/old.css", () => Results.Redirect("/new/place/style.css"));
+        server.MapGet("/new/place/style.css", () => Results.Text("@import \"more.css\";", "text/css"));
+        server.MapGet("/new/place/more.css", () => Results.Text("#x::after { content: 'FOUND-BESIDE' }", "text/css"));
+        await server.StartAsync();
+        var address = server.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+        await using var host = new PdfHost(o => o.AllowedHosts.Add("127.0.0.1"));
+        host.Write("R.cshtml", $"<link rel=\"stylesheet\" href=\"{address}/old.css\"><p id=\"x\">text</p>");
+
+        var pdf = await host.Engine.RenderPdfAsync("R.cshtml");
+
+        Assert.Contains("FOUND-BESIDE", Pdf.Read(pdf)[0].Text);
     }
 
     [Fact]

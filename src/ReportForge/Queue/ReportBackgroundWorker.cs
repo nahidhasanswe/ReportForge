@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -12,6 +13,8 @@ internal sealed class ReportBackgroundWorker(
 {
     private const string Interrupted = "The application stopped before the report finished.";
     private readonly ReportQueueOptions _options = settings.Value;
+    // Jobs whose state the store would not take. Left alone they would look unfinished for good.
+    private readonly ConcurrentDictionary<string, ReportJob> _unrecorded = new(StringComparer.Ordinal);
 
     public override async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -57,6 +60,7 @@ internal sealed class ReportBackgroundWorker(
                 {
                     // The job store failed. One job must not end the worker.
                     logger.LogError(ex, "Report job {Job} could not be recorded.", item.Job.Id);
+                    _unrecorded[item.Job.Id] = item.Job;
                 }
             }
         }
@@ -94,6 +98,16 @@ internal sealed class ReportBackgroundWorker(
     private Task FailAsync(ReportJob job, string error) => queue.UpdateAsync(
         job with { State = ReportJobState.Failed, FinishedAt = DateTimeOffset.UtcNow, Error = error });
 
+    private async Task RecordFailuresAsync(CancellationToken stoppingToken)
+    {
+        foreach (var (id, job) in _unrecorded)
+        {
+            if (await jobs.FindAsync(id, stoppingToken) is { IsFinished: false })
+                await FailAsync(job, "The report's progress could not be recorded.");
+            _unrecorded.TryRemove(id, out _);
+        }
+    }
+
     private async Task CleanAsync(CancellationToken stoppingToken)
     {
         var interval = TimeSpan.FromTicks(Math.Clamp(
@@ -105,6 +119,7 @@ internal sealed class ReportBackgroundWorker(
             {
                 try
                 {
+                    await RecordFailuresAsync(stoppingToken);
                     var limit = DateTimeOffset.UtcNow - _options.Retention;
                     foreach (var job in await jobs.ListAsync(stoppingToken))
                         if (job.IsFinished && job.FinishedAt < limit) await queue.RemoveAsync(job, stoppingToken);

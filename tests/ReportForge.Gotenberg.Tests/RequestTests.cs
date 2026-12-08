@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using AspNet.Core.ReportForge.Pdf;
 
 namespace AspNet.Core.ReportForge.Gotenberg.Tests;
@@ -85,6 +86,43 @@ public sealed class RequestTests
         Assert.Contains("<img src=\"asset1.svg\">", server.Body);
         Assert.Contains("poster=\"asset", server.Body);
         Assert.Contains("alt=\"not src=c.svg here\"", server.Body);
+    }
+
+    private sealed class Warnings : ILoggerProvider, ILogger
+    {
+        public List<string> Messages { get; } = [];
+        public ILogger CreateLogger(string categoryName) => this;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+        public void Log<TState>(LogLevel level, EventId id, TState state, Exception? ex, Func<TState, Exception?, string> format)
+        {
+            if (IsEnabled(level)) Messages.Add(format(state, ex));
+        }
+        public void Dispose() { }
+    }
+
+    [Fact]
+    public async Task A_host_the_policy_cannot_express_is_reported_not_silently_dropped()
+    {
+        var server = new FakeServer();
+        var warnings = new Warnings();
+        await using var host = await ReportHost.StartAsync(null, o =>
+        {
+            o.AllowedHosts.Add("my_files.internal");
+            o.AllowedHosts.Add("cdn.example");
+        }, forge =>
+        {
+            forge.AddGotenbergPdfConverter("http://gotenberg.invalid:3000");
+            forge.Services.AddHttpClient("GotenbergPdfConverter").ConfigurePrimaryHttpMessageHandler(() => server);
+            forge.Services.AddLogging(logging => logging.AddProvider(warnings));
+        });
+        host.Write("H.cshtml", "<p>h</p>");
+
+        await host.Engine.RenderPdfAsync("H.cshtml");
+
+        Assert.Contains(warnings.Messages, m => m.Contains("my_files.internal"));
+        Assert.Contains("https://cdn.example:*", server.Body);
+        Assert.DoesNotContain("my_files", server.Body);
     }
 
     [Fact]

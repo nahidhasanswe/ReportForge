@@ -41,7 +41,7 @@ No tool writes files; the assistant edits them itself. Pages are returned as tex
 ## Security
 It answers only in Development and only to this machine; there is no setting to open it further.
 **There is no sign-in:** any program or user on the machine can use it and render reports with data they choose.
-Behind a reverse proxy on the same machine every request looks local, so never run Development mode on a shared or
+Requests carrying proxy headers are refused, but behind a proxy that adds none every request looks local, so never run Development mode on a shared or
 public server. If your application has its own MCP server, these tools are listed there too but refuse to run.
 
 ## Licence
