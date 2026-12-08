@@ -25,6 +25,20 @@ foreach (var (route, report) in reports)
             "application/pdf"));
 }
 
+// Whatever is in the folder right now, including files added after startup.
+app.MapGet("/reports", (IReportCatalog catalog) => catalog.GetReports());
+
+app.MapGet("/render.pdf", async (string report, IReportCatalog catalog, IReportEngine engine, IWebHostEnvironment env,
+    CancellationToken ct) =>
+{
+    if (catalog.GetReports().FirstOrDefault(r => r.RelativePath == report) is not { } found) return Results.NotFound();
+
+    var json = found.SampleJsonPath is { } sample
+        ? await File.ReadAllTextAsync(Path.Combine(env.ContentRootPath, "Reports", sample), ct)
+        : "{}";
+    return Results.File(await engine.RenderPdfFromJsonAsync(found.RelativePath, json, cancellationToken: ct), "application/pdf");
+});
+
 // A typed model posted by the caller.
 app.MapPost("/invoice.pdf", async (InvoiceDto model, IReportEngine engine, CancellationToken ct) =>
     Results.File(await engine.RenderPdfAsync("Invoice/Invoice.cshtml", model, cancellationToken: ct),

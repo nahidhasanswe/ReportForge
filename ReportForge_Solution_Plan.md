@@ -106,7 +106,7 @@ tests/
 | **0. Spikes (done)** | Prove (a) runtime compilation from an external folder on .NET 10, including from a packed NuGet in a fresh app, and (b) CSS, image and font loading through request routing | Both passed; see `docs/PHASE0_RESULTS.md` |
 | **1. Core engine (done)** | Solution skeleton, options, path resolver, compiler, renderer, model binder, `RenderHtmlAsync` | Tests pass for typed and dynamic models, layouts, sections, partials; traversal tests are rejected |
 | **2. PDF pipeline (done)** | Browser lifecycle, converter, asset provider, print defaults, headers and footers | 20 concurrent renders succeed; A4 and 80mm samples have correct page sizes; recovery after a killed browser |
-| **3. Catalog and watcher** | Discovery, sample pairing, debounced watcher | Adding, editing, renaming and deleting files is reflected without restart |
+| **3. Catalog and watcher (done)** | Discovery, sample pairing, debounced watcher | Adding, editing, renaming and deleting files is reflected without restart |
 | **4. Preview Studio** | Endpoints, SSE, embedded UI, error overlay, security controls | Preview refreshes in about 1s; sample JSON saves; unauthorised access is refused |
 | **5. Packaging** | Targets file, embedded manifest, README, Dockerfile, CI | A fresh app installs the `.nupkg` and renders a PDF, locally and in a Linux container |
 

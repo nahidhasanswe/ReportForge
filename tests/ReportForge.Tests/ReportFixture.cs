@@ -17,6 +17,8 @@ public sealed class ReportFixture : IAsyncLifetime
 
     public string Root => Path.Combine(_temp.FullName, "Reports");
     public IReportEngine Engine => _app.Services.GetRequiredService<IReportEngine>();
+    public IServiceProvider Services => _app.Services;
+    public Action<ReportForgeOptions>? Configure { get; init; }
 
     public void Write(string relativePath, string content)
     {
@@ -57,7 +59,7 @@ public sealed class ReportFixture : IAsyncLifetime
             ContentRootPath = _temp.FullName
         });
         builder.Logging.ClearProviders();
-        builder.Services.AddReportForge();
+        builder.Services.AddReportForge(Configure);
         _app = builder.Build();
         return Task.CompletedTask;
     }

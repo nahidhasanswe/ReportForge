@@ -3,8 +3,11 @@ using Microsoft.Extensions.Primitives;
 
 namespace ReportForge.Compilation;
 
-/// <summary>Mounts the reports directory under a virtual prefix so it cannot collide with host views.</summary>
-internal sealed class PrefixedFileProvider(string prefix, IFileProvider inner) : IFileProvider
+/// <summary>
+/// Mounts the reports directory under a virtual prefix so it cannot collide with host views.
+/// Change tokens come from the report watcher, so recompilation and change notifications agree.
+/// </summary>
+internal sealed class PrefixedFileProvider(string prefix, IFileProvider inner, Func<string, IChangeToken> watch) : IFileProvider
 {
     private string? Strip(string path)
     {
@@ -19,5 +22,5 @@ internal sealed class PrefixedFileProvider(string prefix, IFileProvider inner) :
         Strip(subpath) is { } path ? inner.GetDirectoryContents(path) : NotFoundDirectoryContents.Singleton;
 
     public IChangeToken Watch(string filter) =>
-        Strip(filter) is { } path ? inner.Watch(path.TrimStart('/')) : NullChangeToken.Singleton;
+        Strip(filter) is { } path ? watch(path) : NullChangeToken.Singleton;
 }

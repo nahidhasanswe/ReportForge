@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.FileProviders;
+using ReportForge.Discovery;
 using ReportForge.Security;
 
 namespace ReportForge.Compilation;
@@ -27,11 +28,12 @@ internal sealed class RuntimeRazorTemplateCompiler(IRazorViewEngine viewEngine) 
 
 #pragma warning disable ASPDEPR003
         mvc.AddRazorRuntimeCompilation();
-        services.AddOptions<MvcRazorRuntimeCompilationOptions>().Configure<ReportPathResolver>((options, paths) =>
+        services.AddOptions<MvcRazorRuntimeCompilationOptions>().Configure<ReportPathResolver, ReportFileWatcher>(
+            (options, paths, watcher) =>
         {
             if (!Directory.Exists(paths.Root))
                 throw new DirectoryNotFoundException($"ReportForge reports directory '{paths.Root}' does not exist.");
-            options.FileProviders.Add(new PrefixedFileProvider(Prefix, new PhysicalFileProvider(paths.Root)));
+            options.FileProviders.Add(new PrefixedFileProvider(Prefix, new PhysicalFileProvider(paths.Root), watcher.Watch));
         });
 #pragma warning restore ASPDEPR003
     }

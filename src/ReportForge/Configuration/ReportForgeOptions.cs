@@ -9,6 +9,18 @@ public sealed class ReportForgeOptions
     /// </summary>
     public string ReportsDirectory { get; set; } = "Reports";
 
+    /// <summary>
+    /// Check for file changes on a timer instead of relying on operating system events. Needed where events
+    /// do not arrive, such as many Docker bind mounts and network shares.
+    /// </summary>
+    public bool UsePollingWatcher { get; set; }
+
+    /// <summary>How often to check when <see cref="UsePollingWatcher"/> is on.</summary>
+    public TimeSpan PollingInterval { get; set; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>Quiet time after a file event before changes are processed.</summary>
+    public TimeSpan WatcherDebounce { get; set; } = TimeSpan.FromMilliseconds(250);
+
     /// <summary>Paper format used when neither the template's CSS nor the call specifies one.</summary>
     public string DefaultPdfFormat { get; set; } = "A4";
 
