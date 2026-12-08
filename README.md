@@ -362,7 +362,7 @@ Run the tests in a Linux container (the stored procedure and Gotenberg server te
 
 CI (`.github/workflows/ci.yml`) builds and tests on Linux, Windows and macOS.
 
-See `ReportForge_Solution_Plan.md` and `docs/FINAL_PLAN_ALIGNMENT.md` for the roadmap.
+See [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md) for where things are and what is still open.
 
 ## Licence
 [MIT](LICENSE). Copyright (c) 2026 Nahid Hasan.

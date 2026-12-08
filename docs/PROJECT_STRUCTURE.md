@@ -1,0 +1,138 @@
+# ReportForge Project Structure
+
+ReportForge renders Razor reports to HTML and PDF in ASP.NET Core. How to **use** it is in the
+[main README](../README.md) and the README of each package. This document says where things are.
+
+## Repository
+
+```text
+ReportForge/
+├── src/                      the six packages
+├── tests/                    five test projects
+├── samples/ReportForge.DemoApp/
+├── docs/                     this document
+├── tools/update-monaco.sh    rebuilds the bundled code editor
+├── .github/workflows/ci.yml  build, test and pack on Linux, Windows and macOS
+├── Dockerfile.tests          runs the tests on Linux
+├── docker-compose.sqlserver.yml   SQL Server for stored procedure tests
+├── docker-compose.gotenberg.yml   Gotenberg for its tests
+├── Directory.Build.props     settings shared by all projects: version of C#, warnings, package details
+├── global.json               pinned .NET SDK
+├── ReportForge.sln
+├── LICENSE                   MIT
+└── README.md
+```
+
+## Packages
+
+```text
+ReportForge.Playwright ───────────┐
+ReportForge.Gotenberg ────────────┤
+ReportForge.EntityFrameworkCore ──┼──► ReportForge ──► ReportForge.Abstractions
+ReportForge.Mcp ──────────────────┘
+```
+
+| Package | Purpose | Main third-party dependency |
+| :--- | :--- | :--- |
+| [`ReportForge.Abstractions`](../src/ReportForge.Abstractions/README.md) | Contracts and options | none beyond Microsoft.Extensions |
+| [`ReportForge`](../src/ReportForge/README.md) | Rendering, catalog, preview studio, queue, report checker | Razor runtime compilation, PdfPig, QRCoder |
+| [`ReportForge.Playwright`](../src/ReportForge.Playwright/README.md) | PDF with in-process Chromium | Microsoft.Playwright |
+| [`ReportForge.Gotenberg`](../src/ReportForge.Gotenberg/README.md) | PDF through a Gotenberg server | none |
+| [`ReportForge.EntityFrameworkCore`](../src/ReportForge.EntityFrameworkCore/README.md) | Reports from stored procedures | EF Core (relational) |
+| [`ReportForge.Mcp`](../src/ReportForge.Mcp/README.md) | Development-only tools for AI assistants | ModelContextProtocol.AspNetCore |
+
+## `src/ReportForge.Abstractions`
+
+| File | Contents |
+| :--- | :--- |
+| `IReportEngine.cs` | Render a report to HTML or PDF |
+| `IReportRenderer.cs` | A way of producing HTML (`.cshtml`, `.razor`) |
+| `IPdfConverter.cs` | Turns HTML into a PDF |
+| `IReportCatalog.cs` | The list of reports and their changes |
+| `IReportAssetProvider.cs` | Files a report may load |
+| `IReportForgeBuilder.cs` | What add-on packages extend |
+| `ReportForgeOptions.cs` | All settings |
+| `RenderOptions.cs`, `PdfRenderOptions.cs` | Settings for one render |
+| `PdfPageFields.cs` | Page number placeholders for headers and footers |
+| `ReportPart.cs` | One report inside a merged PDF |
+| `ReportQueue.cs` | Background job, job store and blob store contracts |
+| `ReportExceptions.cs` | Error types |
+
+## `src/ReportForge`
+
+| Folder or file | Contents |
+| :--- | :--- |
+| `Configuration/` | `AddReportForge`, `AddRazorReport`, `AddBackgroundReportQueue` |
+| `Rendering/` | `ReportEngine`; the `.cshtml` and `.razor` renderers; JSON to model; print CSS, paper sizes, watermark |
+| `Compilation/` | Runtime compilation of templates. All use of the obsolete Razor API is in `RuntimeRazorTemplateCompiler.cs` |
+| `Discovery/` | Report catalog and file watcher (events or polling) |
+| `Assets/` | Serving and inlining local CSS, images and fonts |
+| `Security/` | `ReportPathResolver` (keeps paths inside the reports directory) and tenant folders |
+| `Preview/` | Studio endpoints, access rules, file editing, hot reload signal |
+| `Preview/Studio/` | The studio page (`index.html`) and the bundled Monaco editor |
+| `Queue/` | Background worker, job endpoints, in-memory job store, file blob store |
+| `Testing/ReportVerifier.cs` | Renders every report as a check, for CI |
+| `ReportRazorHelper.cs` | The `@Report` helper: images, QR codes |
+| `build/ReportForge.targets` | Keeps `Reports/` out of the host build and copies it to the output |
+| `skill/SKILL.md` | Report writing guide for AI assistants |
+
+## Other packages
+
+| Project | Files |
+| :--- | :--- |
+| `ReportForge.Playwright` | `ChromiumBrowserProvider` (one browser, replaced if it dies), `PlaywrightPdfConverter`, `PrintParameters` (streams the PDF), `ReportForgeBrowser` (installs Chromium) |
+| `ReportForge.Gotenberg` | `GotenbergPdfConverter`, `DocumentPolicy` (scripts and outside hosts, per document), options and registration |
+| `ReportForge.EntityFrameworkCore` | `EfStoredProcedureExecutor`, `DbDataReaderMapper`, `ProcedureParameters`, `ReportProcedure` (`.sp.json`), `SpPreviewHandler` (studio **Run SP**), `SpSchemaInspector` |
+| `ReportForge.Mcp` | `ReportTools` (the tools), `ReportForgeMcpExtensions` (endpoint and its access guard) |
+
+## `samples/ReportForge.DemoApp`
+
+| Folder or file | Contents |
+| :--- | :--- |
+| `Program.cs` | Registration and sample endpoints; also `install-browser` and `verify` commands |
+| `Reports/Invoice`, `Receipt`, `Ticket` | `.cshtml` reports with CSS and sample data |
+| `Reports/Sales` | Report fed by a stored procedure |
+| `Reports/Monthly` | CSS and sample data of the component report |
+| `Reports/_Layouts`, `_Assets`, `_Fonts`, `_Tenants` | Shared layouts, files, Bengali font, tenant override |
+| `Components/` | `.razor` report components |
+| `Data/` | Demo `DbContext` and `setup.sql` |
+
+## `tests`
+
+| Project | Covers | Needs |
+| :--- | :--- | :--- |
+| `ReportForge.Tests` | Rendering, catalog, watcher, path safety, verifier | nothing |
+| `ReportForge.IntegrationTests` | PDF output, studio and editor, queue, browser recovery | Chromium |
+| `ReportForge.EntityFrameworkCore.Tests` | Result mapping; stored procedures | Chromium; SQL Server through `REPORTFORGE_TEST_SQL` |
+| `ReportForge.Gotenberg.Tests` | Requests; comparison with Chromium | Chromium; server through `REPORTFORGE_TEST_GOTENBERG` |
+| `ReportForge.Mcp.Tests` | Tools and endpoint guard | Chromium |
+
+Tests that need a server are skipped, visibly, when its variable is not set.
+
+## A report folder in your application
+
+```text
+Reports/
+├── _ViewImports.cshtml
+├── _Layouts/               not listed as reports
+├── _Assets/                shared CSS, images
+├── _Tenants/{key}/...      replaces files for one tenant
+└── Invoice/
+    ├── Invoice.cshtml
+    ├── Invoice.css
+    ├── Invoice.sample.json  preview and test data
+    └── Invoice.sp.json      optional stored procedure
+```
+
+## Open items
+
+- Nothing is published to NuGet. CI is written but has never run: there is no remote.
+- Linux was last tested before the package split; later features are untested there.
+- PDF output can be streamed, but memory still grows with the size of the HTML and assets going into Chromium.
+- No source-generated JSON context. Native AOT is not claimed: MVC Razor does not support it.
+- Background jobs are held in memory and lost on restart. There is no S3 or Azure blob store.
+- Stored procedures are tested on SQL Server 2025 only. PDF/A output has not been validated for conformance.
+- Razor runtime compilation is obsolete in .NET 10 and will need a replacement.
+
+The original planning documents were removed from the working tree; they remain in git history up to commit
+`e2a624b`.
