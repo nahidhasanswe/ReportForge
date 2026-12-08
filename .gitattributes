@@ -1,0 +1,5 @@
+# Same line endings on every platform; tests compare file contents byte for byte.
+* text=auto eol=lf
+*.gz binary
+*.ttf binary
+*.png binary

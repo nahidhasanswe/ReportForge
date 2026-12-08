@@ -1,0 +1,16 @@
+# Builds the solution and runs every test on Linux.
+#   docker build -f Dockerfile.tests -t reportforge-tests .
+#   docker run --rm --init --ipc=host reportforge-tests
+FROM mcr.microsoft.com/dotnet/sdk:10.0
+
+# A known TrueType font for the web font test.
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core
+
+WORKDIR /src
+COPY . .
+RUN dotnet build ReportForge.sln -c Release
+
+# Chromium plus the system libraries it needs, installed the way a deployment would.
+RUN dotnet samples/ReportForge.DemoApp/bin/Release/net10.0/ReportForge.DemoApp.dll install-browser --with-deps
+
+CMD ["dotnet", "test", "ReportForge.sln", "-c", "Release", "--no-build"]

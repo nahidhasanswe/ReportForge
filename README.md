@@ -84,4 +84,15 @@ The editor is [Monaco](https://github.com/microsoft/monaco-editor) (MIT), bundle
 The demo also has /reports, /invoice.pdf and /ticket.pdf. Its plain HTML routes (`/invoice`) show no styles
 or images, because only the studio and the PDF converter serve report assets.
 
-See `ReportForge_Solution_Plan.md` for the roadmap.
+## Linux and containers
+Run every test in a Linux container:
+
+    docker build -f Dockerfile.tests -t reportforge-tests .
+    docker run --rm --init --ipc=host reportforge-tests
+
+`Dockerfile.tests` also shows what a deployment image needs: Chromium and its system libraries, installed with
+`ReportForgeBrowser.Install(withSystemDependencies: true)` as root, plus the fonts your reports use.
+
+CI (`.github/workflows/ci.yml`) builds and tests on Linux, Windows and macOS.
+
+See `ReportForge_Solution_Plan.md` and `docs/FINAL_PLAN_ALIGNMENT.md` for the roadmap.

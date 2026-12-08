@@ -1,8 +1,8 @@
 using ReportForge;
 using ReportForge.DemoApp;
 
-// One-off setup: dotnet run -- install-browser
-if (args is ["install-browser"]) return ReportForgeBrowser.Install();
+// One-off setup: dotnet run -- install-browser [--with-deps]   (--with-deps: Linux, as root)
+if (args is ["install-browser", ..]) return ReportForgeBrowser.Install(args.Contains("--with-deps"));
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddReportForge(options =>

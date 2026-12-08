@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using UglyToad.PdfPig;
 
 namespace ReportForge.IntegrationTests;
@@ -48,7 +49,9 @@ public sealed class PdfHost : IAsyncDisposable
     private sealed class LogCollector : ILoggerProvider, ILogger
     {
         public ConcurrentQueue<string> Messages { get; } = new();
-        public ILogger CreateLogger(string categoryName) => this;
+        // Only the library's own messages: the framework warns about unrelated things, e.g. in containers.
+        public ILogger CreateLogger(string categoryName) =>
+            categoryName.StartsWith("ReportForge.", StringComparison.Ordinal) ? this : NullLogger.Instance;
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
         public void Log<TState>(LogLevel level, EventId id, TState state, Exception? ex, Func<TState, Exception?, string> format)

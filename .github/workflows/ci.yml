@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: dotnet build ReportForge.sln -c Release
+
+      - name: Install Chromium
+        # System libraries are only needed (and only installable this way) on Linux.
+        run: >-
+          dotnet samples/ReportForge.DemoApp/bin/Release/net10.0/ReportForge.DemoApp.dll
+          install-browser ${{ runner.os == 'Linux' && '--with-deps' || '' }}
+
+      - name: Test
+        run: dotnet test ReportForge.sln -c Release --no-build --logger trx
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-${{ matrix.os }}
+          path: tests/**/TestResults/*.trx
+
+      - name: Pack
+        if: runner.os == 'Linux'
+        run: dotnet pack src/ReportForge -c Release --no-build -o artifacts
+
+      - name: Upload package
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: artifacts/*.nupkg

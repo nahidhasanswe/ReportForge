@@ -69,7 +69,7 @@ Size: S, M, L (relative).
 
 | Step | Work | Size | Done when |
 | :--- | :--- | :--- | :--- |
-| **A. Baseline** | CI, Linux container run of the existing tests | S | All tests pass on Linux |
+| **A. Baseline** | CI, Linux container run of the existing tests | S | All tests pass on Linux. **Done for Linux (arm64 container); CI not yet run, no remote** |
 | **B. Package split** | `Abstractions`, core, `Playwright`; builder API; `IReportRenderer`; public asset access for converters | M | Core has no Playwright dependency; existing tests pass |
 | **C. Streaming and merge** | Spike first; `RenderPdfToStreamAsync`, `RenderMergedPdfAsync` | M | 200-page PDF streams; memory measured and recorded |
 | **D. Authoring features** | Tenant overrides, `@Report` (images, QR), watermarks, asset inlining, `ReloadMode`, studio tenant switcher, demo receipt layout and Bengali font | L | Each shown in the demo with tests; tenant keys cannot traverse paths |
