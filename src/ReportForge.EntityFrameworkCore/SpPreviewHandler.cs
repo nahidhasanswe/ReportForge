@@ -1,0 +1,67 @@
+using System.Data.Common;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+namespace ReportForge.Data;
+
+/// <summary>The studio's <b>Run SP</b>. Only the procedure named by the report can be run.</summary>
+internal sealed class SpPreviewHandler<TContext>(
+    TContext db, IStoredProcedureExecutor executor, bool enabled, ILogger logger) : ISpPreviewHandler
+    where TContext : DbContext
+{
+    public bool Enabled => enabled;
+
+    public async Task<SpPreview?> DescribeAsync(string reportPath, CancellationToken cancellationToken = default)
+    {
+        if (await executor.FindReportProcedureAsync(reportPath, cancellationToken) is not { } procedure) return null;
+
+        var parameters = procedure.SampleParameters is { } sample ? JsonSerializer.Serialize(sample, ReadableJson.Compact) : "{}";
+        return new SpPreview(procedure.Name, parameters);
+    }
+
+    public async Task<string> RunAsync(string reportPath, string? parametersJson, CancellationToken cancellationToken = default)
+    {
+        if (!enabled) throw new InvalidOperationException("Running procedures from the studio is turned off.");
+        var procedure = await executor.FindReportProcedureAsync(reportPath, cancellationToken)
+            ?? throw new ReportDataException($"'{reportPath}' has no procedure.");
+
+        object? parameters = procedure.SampleParameters;
+        if (!string.IsNullOrWhiteSpace(parametersJson))
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(parametersJson);
+                parameters = ProcedureParameters.FromJson(document.RootElement);
+            }
+            catch (JsonException ex)
+            {
+                throw new ReportDataException($"The parameters are not valid JSON: {ex.Message}", ex);
+            }
+        }
+
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            // A preview must not change data. This undoes ordinary changes; it cannot undo a COMMIT inside the
+            // procedure or effects outside the database.
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            try
+            {
+                var model = await executor.ExecuteAsync(procedure.Name, parameters, procedure.ResultSets, cancellationToken);
+                return JsonSerializer.Serialize(model, ReadableJson.Indented);
+            }
+            finally
+            {
+                try
+                {
+                    await transaction.RollbackAsync(CancellationToken.None);
+                }
+                catch (Exception ex) when (ex is DbException or InvalidOperationException)
+                {
+                    logger.LogWarning(ex, "{Procedure} ended the preview transaction itself; its changes may remain.", procedure.Name);
+                }
+            }
+        });
+    }
+}

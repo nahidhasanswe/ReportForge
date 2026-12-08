@@ -1,0 +1,8 @@
+{
+  "storedProcedure": "dbo.usp_RegionSales",
+  "parameters": { "Year": 2026 },
+  "resultSets": [
+    { "name": "Header", "singleRow": true },
+    { "name": "Regions" }
+  ]
+}

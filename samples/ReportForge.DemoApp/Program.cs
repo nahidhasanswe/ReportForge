@@ -1,6 +1,8 @@
+using Microsoft.EntityFrameworkCore;
 using ReportForge;
 using ReportForge.DemoApp;
 using ReportForge.DemoApp.Components;
+using ReportForge.DemoApp.Data;
 
 // One-off setup: dotnet run -- install-browser [--with-deps]   (--with-deps: Linux, as root)
 if (args is ["install-browser", ..]) return ReportForgeBrowser.Install(args.Contains("--with-deps"));
@@ -16,6 +18,15 @@ builder.Services.AddReportForge(options =>
 // A compiled component, rendered and listed like the .cshtml templates.
 .AddRazorReport<MonthlySummaryReport>("Monthly/Summary.razor");
 
+// Optional: with a connection string (after running Data/setup.sql) the Sales report can read from SQL Server.
+//   ConnectionStrings__ReportForge="Server=...;Database=ReportForgeDemo;..." dotnet run
+var connectionString = builder.Configuration.GetConnectionString("ReportForge");
+if (connectionString is not null)
+{
+    builder.Services.AddDbContext<DemoDb>(o => o.UseSqlServer(connectionString));
+    builder.Services.AddReportForgeEfCore<DemoDb>(allowSpExecutionInPreview: builder.Environment.IsDevelopment());
+}
+
 var app = builder.Build();
 
 // http://localhost:5199/report-studio
@@ -30,6 +41,7 @@ var reports = new Dictionary<string, string>
     ["ticket"] = "Ticket/EventTicket.cshtml",
     ["receipt"] = "Receipt/Receipt.cshtml",
     ["summary"] = "Monthly/Summary.razor",
+    ["sales"] = "Sales/RegionSales.cshtml",
 };
 foreach (var (route, report) in reports)
 {
@@ -75,6 +87,13 @@ app.MapGet("/invoice-stream.pdf", async (IReportEngine engine, IWebHostEnvironme
         body => engine.RenderPdfFromJsonToStreamAsync("Invoice/Invoice.cshtml", json, body, cancellationToken: ct),
         "application/pdf");
 });
+
+// Data straight from the stored procedure named in RegionSales.sp.json.
+if (connectionString is not null)
+    app.MapGet("/sales-live.pdf", async (int? year, IReportEngine engine, IStoredProcedureExecutor procedures,
+        CancellationToken ct) => Results.File(await engine.RenderPdfFromSpAsync(
+            procedures, "Sales/RegionSales.cshtml", new { Year = year ?? DateTime.Today.Year }, cancellationToken: ct),
+            "application/pdf"));
 
 // A typed model posted by the caller.
 app.MapPost("/invoice.pdf", async (InvoiceDto model, IReportEngine engine, CancellationToken ct) =>

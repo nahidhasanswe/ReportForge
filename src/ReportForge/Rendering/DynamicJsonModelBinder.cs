@@ -48,6 +48,10 @@ internal static class DynamicJsonModelBinder
             return null;
         }
 
+        // Data built at run time, such as stored procedure results, fills a typed model by property name.
+        if (model is ExpandoObject && !modelType.IsInstanceOfType(model))
+            return FromJson(modelType, JsonSerializer.Serialize(model, SerializerOptions));
+
         return modelType.IsInstanceOfType(model)
             ? model
             : throw new ReportModelException(

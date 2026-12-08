@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.*" />
+    <ProjectReference Include="../../src/ReportForge.EntityFrameworkCore/ReportForge.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../src/ReportForge/ReportForge.csproj" />
     <ProjectReference Include="../../src/ReportForge.Playwright/ReportForge.Playwright.csproj" />
   </ItemGroup>

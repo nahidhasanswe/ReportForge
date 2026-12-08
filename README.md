@@ -7,6 +7,7 @@ Renders Razor report templates from a folder. Renders to HTML and to PDF (headle
 | `ReportForge.Abstractions` | Interfaces and options, trim and AOT safe | A library only needs the contracts |
 | `ReportForge` | Razor rendering, report catalog, preview studio | You render HTML |
 | `ReportForge.Playwright` | PDF output with headless Chromium (includes `ReportForge`) | You render PDF |
+| `ReportForge.EntityFrameworkCore` | Data from stored procedures (includes `ReportForge`) | Your reports read from a database |
 
 ```csharp
 builder.Services.AddReportForge(o => o.ReportsDirectory = "Reports")
@@ -60,6 +61,43 @@ byte[] pdf = await engine.RenderPdfAsync("Monthly/Summary.razor", summary);
 - Tenants replace a component's stylesheets and images, not the component; read `Report.Tenant` to vary content.
 - The studio previews components; it does not edit them.
 - Native AOT is not supported: the library depends on MVC.
+
+## Stored procedures
+```csharp
+builder.Services.AddDbContext<AppDb>(o => o.UseSqlServer(connectionString));
+builder.Services.AddReportForgeEfCore<AppDb>(allowSpExecutionInPreview: builder.Environment.IsDevelopment());
+
+// procedures is an injected IStoredProcedureExecutor
+byte[] pdf = await engine.RenderPdfFromSpAsync(procedures, "Invoice/Invoice.cshtml", new { InvoiceId = id });
+```
+`Invoice/Invoice.sp.json`, beside the report:
+```json
+{
+  "storedProcedure": "dbo.usp_GetInvoiceReport",
+  "parameters": { "InvoiceId": 1042 },
+  "resultSets": [ { "name": "Header", "singleRow": true }, { "name": "Items" } ]
+}
+```
+- Without `resultSets` the model has `Rows` and `RowCount`. With it, `Header` is one object or null and `Items`
+  is always a list. A different number of result sets, or two rows for a single one, is an error.
+- Property names are the column names, case-sensitive in dynamic templates. Nulls are null, `date` columns are
+  `DateOnly`, a repeated name becomes `Id_1`.
+- A template with `@model` gets its type filled by name.
+- **Dates in dynamic templates:** the database gives real dates, but the studio and `.sample.json` give text, so
+  `@Model.Header.IssuedOn.ToString("d")` fails there. Use a typed model for reports that format dates.
+- The `parameters` in the file are **only for previews**. `RenderPdfFromSpAsync` sends what you pass and nothing else.
+- **Check access yourself.** The library does not know who may see which invoice, and does not tell the
+  procedure the tenant.
+- The procedure runs on your context's connection and inside its current transaction. Output parameters are not
+  returned. All rows are held in memory.
+- `ISpSchemaInspector.ScaffoldAsync("dbo.usp_X")` returns a starting `.sp.json` (SQL Server only).
+- Tested with SQL Server only.
+
+**Run SP in the studio** fills the sample data from the database. It needs `allowSpExecutionInPreview` and the
+Development environment. Only the report's own procedure can be run, but with any parameter values, so anyone who
+can use the studio can read what those procedures return. Changes are rolled back, except what a procedure commits
+itself or does outside the database; use a read-only login where you can. **Save sample to disk** afterwards would
+write real data into your repository.
 
 ## Tenants
 ```csharp
@@ -165,8 +203,15 @@ The editor is [Monaco](https://github.com/microsoft/monaco-editor) (MIT), bundle
 The demo also has /reports, /invoice.pdf and /ticket.pdf. Its plain HTML routes (`/invoice`) show no styles
 or images, because only the studio and the PDF converter serve report assets.
 
+To try stored procedures, run `samples/ReportForge.DemoApp/Data/setup.sql` on a SQL Server you can use, then
+start the demo with `ConnectionStrings__ReportForge` pointing at the `ReportForgeDemo` database. The
+**Sales** report then has **Run SP**, and `/sales-live.pdf?year=2025` reads from the database.
+
+The stored procedure tests are skipped unless `REPORTFORGE_TEST_SQL` names a server;
+`docker-compose.sqlserver.yml` starts a throwaway one (instructions inside).
+
 ## Linux and containers
-Run every test in a Linux container:
+Run the tests in a Linux container (the stored procedure tests are skipped):
 
     docker build -f Dockerfile.tests -t reportforge-tests .
     docker run --rm --init --ipc=host reportforge-tests

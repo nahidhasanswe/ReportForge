@@ -38,6 +38,7 @@ internal static class StudioEndpoints
         group.MapGet("/", (HttpContext http, IHostEnvironment environment, IOptions<ReportForgeOptions> options) =>
             Index(http, BasePath(http), EditorEndpoints.IsEnabled(environment, options.Value)));
         EditorEndpoints.Map(group);
+        ProcedureEndpoints.Map(group);
         group.MapGet("/api/reports", (IReportCatalog catalog) => Results.Json(catalog.GetReports()));
         group.MapGet("/api/sample", SampleAsync);
         group.MapGet("/api/tenants", (ReportPathResolver paths) => Results.Json(TenantsOf(paths.Root)));

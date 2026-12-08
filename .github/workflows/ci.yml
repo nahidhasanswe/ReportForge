@@ -35,6 +35,15 @@ jobs:
           dotnet samples/ReportForge.DemoApp/bin/Release/net10.0/ReportForge.DemoApp.dll
           install-browser ${{ runner.os == 'Linux' && '--with-deps' || '' }}
 
+      # Stored procedure tests. Only Linux runners can run the SQL Server container; elsewhere they are skipped.
+      - name: Start SQL Server
+        if: runner.os == 'Linux'
+        run: |
+          export REPORTFORGE_SQL_PASSWORD="Rf-$(openssl rand -hex 12)-A1"
+          echo "::add-mask::$REPORTFORGE_SQL_PASSWORD"
+          docker compose -f docker-compose.sqlserver.yml up -d --wait
+          echo "REPORTFORGE_TEST_SQL=Server=127.0.0.1,14333;User Id=sa;Password=$REPORTFORGE_SQL_PASSWORD;TrustServerCertificate=true" >> "$GITHUB_ENV"
+
       - name: Test
         run: dotnet test ReportForge.sln -c Release --no-build --logger trx
 

@@ -1,0 +1,56 @@
+using System.Data.Common;
+using System.Reflection;
+using System.Text.Json;
+
+namespace ReportForge.Data;
+
+/// <summary>Turns the caller's parameter object, or JSON from a preview, into command parameters.</summary>
+internal static class ProcedureParameters
+{
+    public static void Add(DbCommand command, object? parameters)
+    {
+        if (parameters is null) return;
+
+        var values = parameters switch
+        {
+            IEnumerable<KeyValuePair<string, object?>> dictionary => dictionary,
+            JsonElement json => FromJson(json),
+            string or ValueType => throw new ArgumentException(
+                "Pass parameters as an object with a property for each, or as a dictionary.", nameof(parameters)),
+            _ => parameters.GetType().GetProperties(BindingFlags.Instance | BindingFlags.Public)
+                .Where(p => p.GetIndexParameters().Length == 0)
+                .Select(p => KeyValuePair.Create(p.Name, p.GetValue(parameters))),
+        };
+
+        foreach (var (name, value) in values)
+        {
+            if (value is DbParameter ready)
+            {
+                command.Parameters.Add(ready);
+                continue;
+            }
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = name.StartsWith('@') ? name : "@" + name;
+            parameter.Value = (value is JsonElement element ? Scalar(name, element) : value) ?? DBNull.Value;
+            command.Parameters.Add(parameter);
+        }
+    }
+
+    /// <summary>A JSON object of scalar values.</summary>
+    public static Dictionary<string, object?> FromJson(JsonElement json) => json.ValueKind == JsonValueKind.Object
+        ? json.EnumerateObject().ToDictionary(p => p.Name, p => Scalar(p.Name, p.Value))
+        : throw new ReportDataException("Procedure parameters must be a JSON object.");
+
+    private static object? Scalar(string name, JsonElement value) => value.ValueKind switch
+    {
+        // Text is left as text; the database converts it to dates, identifiers and so on.
+        JsonValueKind.String => value.GetString(),
+        JsonValueKind.Number when value.TryGetInt32(out var i) => i,
+        JsonValueKind.Number when value.TryGetInt64(out var l) => l,
+        JsonValueKind.Number => value.GetDecimal(),
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        JsonValueKind.Null => null,
+        _ => throw new ReportDataException($"Parameter '{name}' must be a single value, not a list or an object."),
+    };
+}

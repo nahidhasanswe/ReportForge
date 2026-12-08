@@ -1,0 +1,21 @@
+@* Fed by dbo.usp_RegionSales (see RegionSales.sp.json); also renders from its sample data without a database. *@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <link rel="stylesheet" href="RegionSales.css">
+</head>
+<body>
+    <h1>@Model.Header.Title</h1>
+    <p>Year @Model.Header.Year</p>
+    <table>
+        <thead><tr><th>Region</th><th>Orders</th><th>Total</th></tr></thead>
+        <tbody>
+        @foreach (var row in Model.Regions)
+        {
+            <tr><td>@row.Region</td><td>@row.Orders</td><td>@row.Total.ToString("N2")</td></tr>
+        }
+        </tbody>
+    </table>
+</body>
+</html>

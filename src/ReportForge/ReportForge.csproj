@@ -21,6 +21,8 @@
     <None Include="Preview/Studio/monaco/LICENSE;Preview/Studio/monaco/ThirdPartyNotices.txt" Pack="true" PackagePath="third-party/monaco-editor/" />
     <InternalsVisibleTo Include="ReportForge.Tests" />
     <InternalsVisibleTo Include="ReportForge.IntegrationTests" />
+    <!-- Shares the path and tenant checks. -->
+    <InternalsVisibleTo Include="ReportForge.EntityFrameworkCore" />
     <None Include="build/ReportForge.targets" Pack="true" PackagePath="build/;buildTransitive/" />
   </ItemGroup>
 </Project>

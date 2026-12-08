@@ -1,0 +1,7 @@
+{
+  "Header": { "Title": "Sales by region", "Year": 2026 },
+  "Regions": [
+    { "Region": "Dhaka", "Orders": 128, "Total": 45210.50 },
+    { "Region": "Chattogram", "Orders": 77, "Total": 28100.00 }
+  ]
+}

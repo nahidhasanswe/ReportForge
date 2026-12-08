@@ -1,0 +1,25 @@
+# A throwaway SQL Server for the stored procedure tests. Nothing is kept: removing it removes the data.
+#   export REPORTFORGE_SQL_PASSWORD="Rf-$(openssl rand -hex 12)-A1"
+#   docker compose -f docker-compose.sqlserver.yml up -d --wait
+#   export REPORTFORGE_TEST_SQL="Server=127.0.0.1,14333;User Id=sa;Password=$REPORTFORGE_SQL_PASSWORD;TrustServerCertificate=true"
+#   dotnet test
+#   docker compose -f docker-compose.sqlserver.yml down
+# Starting it accepts Microsoft's SQL Server licence terms (Developer edition: development and testing only).
+# The port is open to this machine only. No password is stored in this file.
+name: reportforge-test
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2025-latest
+    platform: linux/amd64
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: "${REPORTFORGE_SQL_PASSWORD:?set REPORTFORGE_SQL_PASSWORD first}"
+      MSSQL_MEMORY_LIMIT_MB: "2048"
+    ports:
+      - "127.0.0.1:14333:1433"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'select 1' || exit 1"]
+      interval: 5s
+      timeout: 10s
+      retries: 36

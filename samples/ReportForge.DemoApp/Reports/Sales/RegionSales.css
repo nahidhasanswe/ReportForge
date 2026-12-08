@@ -1,0 +1,5 @@
+@page { size: A4; margin: 18mm; }
+body { font-family: sans-serif; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid #ccc; }
+td + td, th + th { text-align: right; }

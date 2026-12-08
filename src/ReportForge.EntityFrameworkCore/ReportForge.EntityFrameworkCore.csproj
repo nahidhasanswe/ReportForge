@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ReportForge.Data</RootNamespace>
+    <PackageId>ReportForge.EntityFrameworkCore</PackageId>
+    <Description>Renders ReportForge reports from stored procedures, using an Entity Framework Core DbContext.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- Relational only: the application chooses the database provider. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.*" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ReportForge/ReportForge.csproj" />
+    <InternalsVisibleTo Include="ReportForge.EntityFrameworkCore.Tests" />
+  </ItemGroup>
+</Project>

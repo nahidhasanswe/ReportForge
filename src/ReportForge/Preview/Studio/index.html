@@ -102,6 +102,11 @@
     <button id="format">Format JSON</button>
     <button id="save">Save sample to disk</button>
   </div>
+  <div class="bar" id="spBar" hidden>
+    <strong id="spName" style="overflow-wrap:anywhere"></strong>
+    <input id="spParams" style="flex:1; min-width:80px" spellcheck="false" aria-label="Procedure parameters as JSON">
+    <button id="spRun" title="Fill the sample data from the database. Changes are rolled back. Saving the sample would put real data in the file.">Run SP</button>
+  </div>
   <textarea id="json" spellcheck="false" aria-label="Sample JSON"></textarea>
   <div id="jsonNote" class="note" role="status"></div>
   </div>
@@ -262,8 +267,39 @@
     render();
   }
 
+  const parameterDrafts = new Map();
+
+  async function loadProcedure(path) {
+    $('spBar').hidden = true;
+    const sp = await (await api('api/sp?report=' + encodeURIComponent(path))).json();
+    if (path !== current) return;
+    $('spBar').hidden = !sp.available;
+    if (!sp.available) return;
+    $('spName').textContent = sp.procedure;
+    $('spParams').value = parameterDrafts.get(path) ?? sp.parameters;
+  }
+
+  async function runProcedure() {
+    const path = current;
+    $('spRun').disabled = true;
+    $('status').textContent = 'Running procedure…';
+    try {
+      const result = await (await api('api/sp/run', { report: path, parameters: $('spParams').value })).json();
+      drafts.set(path, result.json);
+      if (path !== current) return;
+      $('json').value = result.json;
+      $('json').oninput();
+    } catch (error) {
+      showError(error);
+      $('status').textContent = 'Failed';
+    } finally {
+      $('spRun').disabled = false;
+    }
+  }
+
   async function loadSample() {
     const path = current;
+    loadProcedure(path).catch(showError);
     const sample = await (await api('api/sample?report=' + encodeURIComponent(path))).json();
     if (path !== current) return;
     diskJson = sample.json ?? '{}';
@@ -757,6 +793,8 @@
   $('refresh').onclick = render;
   $('tenant').onchange = render;
   $('download').onclick = download;
+  $('spRun').onclick = runProcedure;
+  $('spParams').oninput = () => parameterDrafts.set(current, $('spParams').value);
   $('modeHtml').onclick = () => setMode('html');
   $('modePdf').onclick = () => setMode('pdf');
   $('paper').onchange = $('zoom').onchange = applyPaper;
