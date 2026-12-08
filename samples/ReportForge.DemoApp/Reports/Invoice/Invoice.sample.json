@@ -3,7 +3,15 @@
   "date": "2026-12-08",
   "customer": "Northwind Traders",
   "lines": [
-    { "description": "Widget", "quantity": 3, "unitPrice": 19.99 },
-    { "description": "Gadget", "quantity": 1, "unitPrice": 5.00 }
+    {
+      "description": "Widget",
+      "quantity": 3,
+      "unitPrice": 19.99
+    },
+    {
+      "description": "Gadget",
+      "quantity": 1,
+      "unitPrice": 5
+    }
   ]
 }
