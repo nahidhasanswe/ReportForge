@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using ReportForge.Assets;
 using ReportForge.Compilation;
 using ReportForge.Rendering;
 using ReportForge.Security;
@@ -47,7 +46,7 @@ internal static class StudioEndpoints
         group.MapPost("/api/save-sample", SaveSampleAsync);
         group.MapGet("/api/watch", (IReportCatalog catalog, IHostApplicationLifetime lifetime) =>
             new ChangeStream(catalog, lifetime));
-        group.MapGet("/assets/{**file}", (string file, HttpContext http, ReportAssetProvider assets) =>
+        group.MapGet("/assets/{**file}", (string file, HttpContext http, IReportAssetProvider assets) =>
             Asset(file, http, assets, BasePath(http) + "assets/"));
     }
 
@@ -164,7 +163,7 @@ internal static class StudioEndpoints
             Results.Json(new StudioError("save", message), statusCode: StatusCodes.Status422UnprocessableEntity);
     }
 
-    private static IResult Asset(string file, HttpContext http, ReportAssetProvider assets, string assetsBase)
+    private static IResult Asset(string file, HttpContext http, IReportAssetProvider assets, string assetsBase)
     {
         if (assets.Find(file) is not { } asset) return Results.NotFound();
 

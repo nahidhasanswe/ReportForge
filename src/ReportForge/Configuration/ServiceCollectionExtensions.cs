@@ -5,7 +5,6 @@ using ReportForge;
 using ReportForge.Assets;
 using ReportForge.Compilation;
 using ReportForge.Discovery;
-using ReportForge.Pdf;
 using ReportForge.Preview;
 using ReportForge.Rendering;
 using ReportForge.Security;
@@ -15,8 +14,11 @@ namespace Microsoft.Extensions.DependencyInjection;
 /// <summary>Registers ReportForge.</summary>
 public static class ReportForgeServiceCollectionExtensions
 {
-    /// <summary>Adds the report engine. Requires an ASP.NET Core host.</summary>
-    public static IServiceCollection AddReportForge(
+    /// <summary>
+    /// Adds the report engine. Requires an ASP.NET Core host. For PDF output also add a converter, for example
+    /// <c>AddPlaywrightPdfConverter()</c> from the ReportForge.Playwright package.
+    /// </summary>
+    public static IReportForgeBuilder AddReportForge(
         this IServiceCollection services, Action<ReportForgeOptions>? configure = null)
     {
         var options = services.AddOptions<ReportForgeOptions>()
@@ -35,12 +37,10 @@ public static class ReportForgeServiceCollectionExtensions
         services.TryAddSingleton<IReportCatalog, FileSystemReportCatalog>();
         RuntimeRazorTemplateCompiler.Register(services);
 
-        services.TryAddSingleton<RazorFileRenderer>();
-        services.TryAddSingleton<ReportAssetProvider>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IReportRenderer, RazorFileRenderer>());
+        services.TryAddSingleton<IReportAssetProvider, ReportAssetProvider>();
         services.TryAddSingleton<StudioFileService>();
-        services.TryAddSingleton<ChromiumBrowserProvider>();
-        services.TryAddSingleton<IPdfConverter, PlaywrightPdfConverter>();
         services.TryAddSingleton<IReportEngine, ReportEngine>();
-        return services;
+        return new ReportForgeBuilder(services);
     }
 }

@@ -47,11 +47,14 @@ jobs:
 
       - name: Pack
         if: runner.os == 'Linux'
-        run: dotnet pack src/ReportForge -c Release --no-build -o artifacts
+        run: |
+          for project in src/*/*.csproj; do
+            dotnet pack "$project" -c Release --no-build -o artifacts
+          done
 
       - name: Upload package
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@v7
         with:
-          name: package
+          name: packages
           path: artifacts/*.nupkg

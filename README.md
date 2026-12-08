@@ -2,8 +2,15 @@
 
 Renders Razor report templates from a folder. Renders to HTML and to PDF (headless Chromium). Includes a live preview studio.
 
+| Package | Contains | Add it when |
+| :--- | :--- | :--- |
+| `ReportForge.Abstractions` | Interfaces and options, trim and AOT safe | A library only needs the contracts |
+| `ReportForge` | Razor rendering, report catalog, preview studio | You render HTML |
+| `ReportForge.Playwright` | PDF output with headless Chromium (includes `ReportForge`) | You render PDF |
+
 ```csharp
-builder.Services.AddReportForge(o => o.ReportsDirectory = "Reports");
+builder.Services.AddReportForge(o => o.ReportsDirectory = "Reports")
+    .AddPlaywrightPdfConverter();   // extra Chromium arguments: o => o.BrowserArguments.Add("...")
 
 string html = await engine.RenderHtmlAsync("Invoice/Invoice.cshtml", model);
 byte[] pdf  = await engine.RenderPdfAsync("Invoice/Invoice.cshtml", model);
@@ -14,6 +21,9 @@ Chromium must be installed once per machine: call `ReportForgeBrowser.Install()`
 (on Linux, `Install(withSystemDependencies: true)` as root).
 
 **Templates are executable C#. Only trusted developers may write to the reports directory.**
+
+Without a PDF converter the PDF methods throw. To use another one, register your own `IPdfConverter`
+(it can load report files through `IReportAssetProvider`). Other report formats can be added with `IReportRenderer`.
 
 ## Templates
 - A template with `@model T` gets a `T`; without it, `Model` is dynamic.

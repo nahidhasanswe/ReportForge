@@ -4,5 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- All packages are released together. -->
+    <Version>0.1.0</Version>
   </PropertyGroup>
 </Project>

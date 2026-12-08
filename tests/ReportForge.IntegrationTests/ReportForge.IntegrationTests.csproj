@@ -11,7 +11,7 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/ReportForge/ReportForge.csproj" />
+    <ProjectReference Include="../../src/ReportForge.Playwright/ReportForge.Playwright.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

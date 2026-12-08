@@ -10,7 +10,8 @@ builder.Services.AddReportForge(options =>
     options.ReportsDirectory = "Reports";
     // Lets the studio change templates. Only honoured in Development: templates are executable C#.
     options.StudioAllowEditing = builder.Environment.IsDevelopment();
-});
+})
+.AddPlaywrightPdfConverter();
 
 var app = builder.Build();
 

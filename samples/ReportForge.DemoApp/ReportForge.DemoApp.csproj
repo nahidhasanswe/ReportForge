@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
     <ProjectReference Include="../../src/ReportForge/ReportForge.csproj" />
+    <ProjectReference Include="../../src/ReportForge.Playwright/ReportForge.Playwright.csproj" />
   </ItemGroup>
   <!-- A NuGet consumer gets this automatically; a project reference has to import it. -->
   <Import Project="../../src/ReportForge/build/ReportForge.targets" />

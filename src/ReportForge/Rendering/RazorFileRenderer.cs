@@ -8,18 +8,31 @@ using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using ReportForge.Compilation;
+using ReportForge.Security;
 
 namespace ReportForge.Rendering;
 
-/// <summary>Executes a compiled report outside of an HTTP request.</summary>
-internal sealed class RazorFileRenderer(IServiceScopeFactory scopes, ITemplateCompiler compiler)
+/// <summary>Renders <c>.cshtml</c> templates from the reports directory, outside of an HTTP request.</summary>
+internal sealed class RazorFileRenderer(IServiceScopeFactory scopes, ITemplateCompiler compiler, ReportPathResolver paths)
+    : IReportRenderer
 {
-    /// <param name="relativePath">A path already checked by the path resolver.</param>
+    private const string Extension = ".cshtml";
+
+    public bool CanRender(string reportPath) => reportPath.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
+
+    public Task<RenderedReport> RenderAsync(string reportPath, object? model, CancellationToken cancellationToken = default) =>
+        ExecuteAsync(reportPath, type => DynamicJsonModelBinder.FromObject(type, model), cancellationToken);
+
+    public Task<RenderedReport> RenderFromJsonAsync(string reportPath, string json, CancellationToken cancellationToken = default) =>
+        ExecuteAsync(reportPath, type => DynamicJsonModelBinder.FromJson(type, json), cancellationToken);
+
+    /// <param name="reportPath">As supplied by the caller; checked here.</param>
     /// <param name="bindModel">Creates the model once the template's model type is known.</param>
     /// <param name="cancellationToken">Cancels the render between its steps.</param>
-    public async Task<string> RenderAsync(
-        string relativePath, Func<Type, object?> bindModel, CancellationToken cancellationToken)
+    private async Task<RenderedReport> ExecuteAsync(
+        string reportPath, Func<Type, object?> bindModel, CancellationToken cancellationToken)
     {
+        var relativePath = paths.Resolve(reportPath, Extension);
         cancellationToken.ThrowIfCancellationRequested();
 
         await using var scope = scopes.CreateAsyncScope();
@@ -41,7 +54,7 @@ internal sealed class RazorFileRenderer(IServiceScopeFactory scopes, ITemplateCo
             await template.View.RenderAsync(
                 new ViewContext(actionContext, template.View, viewData, tempData, writer, new HtmlHelperOptions()));
             cancellationToken.ThrowIfCancellationRequested();
-            return writer.ToString();
+            return new RenderedReport(writer.ToString(), relativePath);
         }
         catch (Exception ex) when (ex is ICompilationException compilation)
         {

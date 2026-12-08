@@ -1,7 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Playwright;
-using ReportForge.Assets;
 
 namespace ReportForge.Pdf;
 
@@ -11,7 +10,7 @@ namespace ReportForge.Pdf;
 /// </summary>
 internal sealed class PlaywrightPdfConverter(
     ChromiumBrowserProvider browsers,
-    ReportAssetProvider assets,
+    IReportAssetProvider assets,
     IOptions<ReportForgeOptions> options,
     ILogger<PlaywrightPdfConverter> logger) : IPdfConverter, IDisposable
 {

@@ -2,10 +2,7 @@ using ReportForge.Security;
 
 namespace ReportForge.Assets;
 
-internal sealed record ReportAsset(string FullPath, string ContentType);
-
-/// <summary>Decides which files in the reports directory may be served to a rendered report.</summary>
-internal sealed class ReportAssetProvider(ReportPathResolver paths)
+internal sealed class ReportAssetProvider(ReportPathResolver paths) : IReportAssetProvider
 {
     // Templates and sample data are deliberately absent.
     private static readonly Dictionary<string, string> ContentTypes = new(StringComparer.OrdinalIgnoreCase)
@@ -25,7 +22,6 @@ internal sealed class ReportAssetProvider(ReportPathResolver paths)
         [".otf"] = "font/otf",
     };
 
-    /// <summary>Returns null when the file is missing, outside the directory, or of a type that is not served.</summary>
     public ReportAsset? Find(string relativePath)
     {
         if (!ContentTypes.TryGetValue(Path.GetExtension(relativePath), out var contentType)) return null;

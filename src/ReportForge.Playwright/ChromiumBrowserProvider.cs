@@ -5,7 +5,7 @@ using Microsoft.Playwright;
 namespace ReportForge.Pdf;
 
 /// <summary>Owns the single Chromium process. It starts on first use and is replaced if it dies.</summary>
-internal sealed class ChromiumBrowserProvider(IOptions<ReportForgeOptions> options, ILogger<ChromiumBrowserProvider> logger)
+internal sealed class ChromiumBrowserProvider(IOptions<PlaywrightPdfOptions> options, ILogger<ChromiumBrowserProvider> logger)
     : IAsyncDisposable, IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);

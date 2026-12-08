@@ -45,7 +45,7 @@ public sealed class StudioHost : IAsyncDisposable
         });
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.Services.AddReportForge(o => o.StudioAllowEditing = editing);
+        builder.Services.AddReportForge(o => o.StudioAllowEditing = editing).AddPlaywrightPdfConverter();
         builder.Services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions, TestAuthentication>("Test", null);
         builder.Services.AddAuthorizationBuilder().AddPolicy("Admins", p => p.RequireRole("admin"));
 

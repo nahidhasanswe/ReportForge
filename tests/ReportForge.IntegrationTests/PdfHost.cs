@@ -24,7 +24,7 @@ public sealed class PdfHost : IAsyncDisposable
             ContentRootPath = _temp.FullName
         });
         builder.Logging.ClearProviders().AddProvider(_logs);
-        builder.Services.AddReportForge(configure);
+        builder.Services.AddReportForge(configure).AddPlaywrightPdfConverter();
         _app = builder.Build();
     }
 

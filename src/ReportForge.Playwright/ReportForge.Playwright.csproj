@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Deliberately not "ReportForge.Playwright": that namespace would hide Microsoft.Playwright's Playwright class. -->
+    <RootNamespace>ReportForge.Pdf</RootNamespace>
+    <PackageId>ReportForge.Playwright</PackageId>
+    <Description>PDF output for ReportForge using headless Chromium through Playwright.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.Playwright" Version="1.65.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The core package supplies the engine and the build targets for the reports folder. -->
+    <ProjectReference Include="../ReportForge/ReportForge.csproj" />
+    <InternalsVisibleTo Include="ReportForge.IntegrationTests" />
+  </ItemGroup>
+</Project>

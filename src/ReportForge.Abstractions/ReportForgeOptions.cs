@@ -50,7 +50,4 @@ public sealed class ReportForgeOptions
     /// including redirect targets that are not listed.
     /// </summary>
     public ISet<string> AllowedHosts { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>Extra command line arguments for Chromium.</summary>
-    public IList<string> BrowserArguments { get; } = [];
 }

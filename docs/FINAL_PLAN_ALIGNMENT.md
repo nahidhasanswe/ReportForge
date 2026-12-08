@@ -1,6 +1,6 @@
 # Aligning the Code with `final_plan.md`
 
-Compared against `main` at commit `84209e5`. `final_plan.md` itself is unchanged.
+Compared against `main` at commit `84209e5`; rows changed by later steps are updated. `final_plan.md` itself is unchanged.
 
 ## 1. Summary
 
@@ -14,10 +14,10 @@ procedures, background jobs, streaming and merging, tenants, helpers and AI tool
 
 | § | Item | Status | Notes |
 | :--- | :--- | :--- | :--- |
-| 1 | `ReportForge.Abstractions` package | Missing | Interfaces live inside the core library |
-| 1 | `ReportForge.Playwright` package | Partial | Converter works but is part of the core |
+| 1 | `ReportForge.Abstractions` package | Done | Step B |
+| 1 | `ReportForge.Playwright` package | Done | Step B; namespaces are `ReportForge` and `ReportForge.Pdf` |
 | 1, 2 | `.cshtml` rendering: layouts, sections, partials, typed and dynamic models | Done | |
-| 1, 2 | `IReportRenderer` strategy and `.razor` component renderer | Missing | |
+| 1, 2 | `IReportRenderer` strategy and `.razor` component renderer | Partial | Interface done (step B); component renderer is step E |
 | 1, 2 | Tenant overrides (`_Tenants/`) | Missing | |
 | 1 | Catalog, debounced watcher, live reload | Done | |
 | 1 | Source-generated JSON context | Missing | |
@@ -33,7 +33,7 @@ procedures, background jobs, streaming and merging, tenants, helpers and AI tool
 | 7 | Studio: HTML/PDF, JSON editor, save sample, live reload | Done | |
 | 7 | Studio: tenant switcher, **Run SP** | Missing | |
 | 7 | `SKILL.md`, development MCP endpoint | Missing | |
-| 8 | `.AddPlaywrightPdfConverter()` builder style | Missing | `AddReportForge` returns `IServiceCollection` |
+| 8 | `.AddPlaywrightPdfConverter()` builder style | Done | Step B |
 | 8 | `ReloadMode` (`Watch` / `OnDemand`) | Missing | Always watches; polling is optional |
 | 9 | `ReportVerifier` CI helper | Missing | |
 | 9 | NuGet packaging | Partial | Packs and installs; no package README, licence, Dockerfile or CI |
@@ -70,7 +70,7 @@ Size: S, M, L (relative).
 | Step | Work | Size | Done when |
 | :--- | :--- | :--- | :--- |
 | **A. Baseline** | CI, Linux container run of the existing tests | S | All tests pass on Linux. **Done for Linux (arm64 container); CI not yet run, no remote** |
-| **B. Package split** | `Abstractions`, core, `Playwright`; builder API; `IReportRenderer`; public asset access for converters | M | Core has no Playwright dependency; existing tests pass |
+| **B. Package split** | `Abstractions`, core, `Playwright`; builder API; `IReportRenderer`; public asset access for converters | M | Core has no Playwright dependency; existing tests pass. **Done** |
 | **C. Streaming and merge** | Spike first; `RenderPdfToStreamAsync`, `RenderMergedPdfAsync` | M | 200-page PDF streams; memory measured and recorded |
 | **D. Authoring features** | Tenant overrides, `@Report` (images, QR), watermarks, asset inlining, `ReloadMode`, studio tenant switcher, demo receipt layout and Bengali font | L | Each shown in the demo with tests; tenant keys cannot traverse paths |
 | **E. Razor components** | `RazorComponentRenderer`, registration, studio listing | M | A `.razor` report renders to PDF with CSS and sample data |
