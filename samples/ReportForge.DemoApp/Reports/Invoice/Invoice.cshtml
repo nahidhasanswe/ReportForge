@@ -1,0 +1,16 @@
+@model InvoiceDto
+@{ Layout = "_A4InvoiceLayout"; }
+@section Styles { <link rel="stylesheet" href="Invoice.css"> }
+
+<h1>Invoice @Model.Number</h1>
+<p>@Model.Customer &middot; @Model.Date.ToString("yyyy-MM-dd")</p>
+<table>
+  <thead><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Amount</th></tr></thead>
+  <tbody>
+  @foreach (var line in Model.Lines)
+  {
+    <tr><td>@line.Description</td><td>@line.Quantity</td><td>@line.UnitPrice.ToString("N2")</td><td>@line.Amount.ToString("N2")</td></tr>
+  }
+  </tbody>
+</table>
+<p><strong>Total: @Model.Total.ToString("N2")</strong></p>

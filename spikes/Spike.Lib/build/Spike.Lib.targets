@@ -1,8 +1,0 @@
-<Project>
-  <!-- Keep report templates out of the host's Razor build and ship them as plain files. -->
-  <ItemGroup>
-    <Content Remove="Reports/**/*" />
-    <None Remove="Reports/**/*" />
-    <None Include="Reports/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-  </ItemGroup>
-</Project>

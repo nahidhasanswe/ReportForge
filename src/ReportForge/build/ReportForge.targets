@@ -1,0 +1,15 @@
+<Project>
+  <!--
+    Report templates are compiled at run time. Keep them out of the host's Razor build
+    (a template error must not break the build) and ship them as plain files.
+    Set ReportForgeReportsFolder in the host project if the folder is not "Reports".
+  -->
+  <PropertyGroup>
+    <ReportForgeReportsFolder Condition="'$(ReportForgeReportsFolder)' == ''">Reports</ReportForgeReportsFolder>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Remove="$(ReportForgeReportsFolder)/**/*" />
+    <None Remove="$(ReportForgeReportsFolder)/**/*" />
+    <None Include="$(ReportForgeReportsFolder)/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

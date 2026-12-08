@@ -1,0 +1,5 @@
+@page { size: A4; margin: 15mm; }
+* { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font-family: Helvetica, Arial, sans-serif; color: #222; }
+thead { display: table-header-group; }
+tr, .no-break { break-inside: avoid; }

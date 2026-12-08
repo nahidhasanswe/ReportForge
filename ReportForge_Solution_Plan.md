@@ -103,8 +103,8 @@ tests/
 
 | Phase | Work | Done when |
 | :--- | :--- | :--- |
-| **0. Spikes (done)** | Prove (a) runtime compilation from an external folder on .NET 10, including from a packed NuGet in a fresh app, and (b) CSS, image and font loading through request routing | Both passed; see `spikes/PHASE0_RESULTS.md` |
-| **1. Core engine** | Solution skeleton, options, path resolver, compiler, renderer, model binder, `RenderHtmlAsync` | Tests pass for typed and dynamic models, layouts, sections, partials; traversal tests are rejected |
+| **0. Spikes (done)** | Prove (a) runtime compilation from an external folder on .NET 10, including from a packed NuGet in a fresh app, and (b) CSS, image and font loading through request routing | Both passed; see `docs/PHASE0_RESULTS.md` |
+| **1. Core engine (done)** | Solution skeleton, options, path resolver, compiler, renderer, model binder, `RenderHtmlAsync` | Tests pass for typed and dynamic models, layouts, sections, partials; traversal tests are rejected |
 | **2. PDF pipeline** | Browser lifecycle, converter, asset provider, print defaults, headers and footers | 20 concurrent renders succeed; A4 and 80mm samples have correct page sizes; recovery after a killed browser |
 | **3. Catalog and watcher** | Discovery, sample pairing, debounced watcher | Adding, editing, renaming and deleting files is reflected without restart |
 | **4. Preview Studio** | Endpoints, SSE, embedded UI, error overlay, security controls | Preview refreshes in about 1s; sample JSON saves; unauthorised access is refused |
@@ -116,7 +116,7 @@ PDF comes before the catalog (swapped from the original) because it carries more
 
 ## 5. Local Environment
 
-Checked on this machine: .NET SDK 10.0.404 and 11.0.100, macOS arm64, Docker and git installed. PowerShell (`pwsh`) is not installed. Phase 0 installed Playwright's headless Chromium. The folder is not yet a git repository.
+Checked on this machine: .NET SDK 10.0.404 and 11.0.100, macOS arm64, Docker and git installed. PowerShell (`pwsh`) is not installed. Phase 0 installed Playwright's headless Chromium. The folder became a git repository at the start of Phase 1.
 
 ---
 

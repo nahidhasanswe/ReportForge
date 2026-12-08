@@ -1,0 +1,4 @@
+h1 { color: #005aa0; }
+table { width: 100%; border-collapse: collapse; }
+th { background: #005aa0; color: #fff; text-align: left; }
+th, td { padding: 4px 8px; border-bottom: 1px solid #ccc; }
