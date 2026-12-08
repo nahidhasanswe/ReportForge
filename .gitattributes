@@ -3,3 +3,9 @@
 *.gz binary
 *.ttf binary
 *.png binary
+*.woff binary
+*.woff2 binary
+*.otf binary
+*.jpg binary
+*.jpeg binary
+*.pdf binary

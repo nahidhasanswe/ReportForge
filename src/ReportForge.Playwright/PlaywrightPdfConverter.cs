@@ -170,7 +170,7 @@ internal sealed class PlaywrightPdfConverter(
             }
             else if (url.Host == Host)
             {
-                if (assets.Find(Uri.UnescapeDataString(url.AbsolutePath.TrimStart('/'))) is { } asset)
+                if (assets.Find(Uri.UnescapeDataString(url.AbsolutePath.TrimStart('/')), request.Options.Tenant) is { } asset)
                 {
                     await route.FulfillAsync(new() { Path = asset.FullPath, ContentType = asset.ContentType });
                 }

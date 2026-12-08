@@ -11,7 +11,7 @@ using ReportForge.Security;
 
 namespace ReportForge.Preview;
 
-internal sealed record RenderRequest(string Report, string? Json, string? Format, bool EnableJavaScript);
+internal sealed record RenderRequest(string Report, string? Json, string? Format, bool EnableJavaScript, string? Tenant = null);
 
 internal sealed record SaveSampleRequest(string Report, string Json);
 
@@ -39,15 +39,33 @@ internal static class StudioEndpoints
         EditorEndpoints.Map(group);
         group.MapGet("/api/reports", (IReportCatalog catalog) => Results.Json(catalog.GetReports()));
         group.MapGet("/api/sample", SampleAsync);
+        group.MapGet("/api/tenants", (ReportPathResolver paths) => Results.Json(TenantsOf(paths.Root)));
         group.MapPost("/api/render", (RenderRequest request, HttpContext http, IReportCatalog catalog, IReportEngine engine,
             IOptions<ReportForgeOptions> options, ReportPathResolver paths, ILoggerFactory logs) =>
-            RenderAsync(request, BasePath(http) + "assets/", catalog, engine, options.Value, paths,
+            RenderAsync(request, AssetsBase(BasePath(http), request.Tenant), catalog, engine, options.Value, paths,
                 logs.CreateLogger("ReportForge.Studio"), http.RequestAborted));
         group.MapPost("/api/save-sample", SaveSampleAsync);
         group.MapGet("/api/watch", (IReportCatalog catalog, IHostApplicationLifetime lifetime) =>
             new ChangeStream(catalog, lifetime));
         group.MapGet("/assets/{**file}", (string file, HttpContext http, IReportAssetProvider assets) =>
-            Asset(file, http, assets, BasePath(http) + "assets/"));
+            Asset(file, http, assets, AssetsBase(BasePath(http), null), null));
+        group.MapGet("/tenant-assets/{tenant}/{**file}",
+            (string tenant, string file, HttpContext http, IReportAssetProvider assets) => Tenants.IsKey(tenant)
+                ? Asset(file, http, assets, AssetsBase(BasePath(http), tenant), tenant)
+                : Results.NotFound());
+    }
+
+    // The tenant is part of the address, so that relative references from a stylesheet keep it.
+    private static string AssetsBase(string basePath, string? tenant) =>
+        string.IsNullOrEmpty(tenant) || !Tenants.IsKey(tenant) ? basePath + "assets/" : $"{basePath}tenant-assets/{tenant}/";
+
+    private static List<string> TenantsOf(string root)
+    {
+        var folder = Path.Combine(root, Tenants.Folder);
+        return Directory.Exists(folder)
+            ? Directory.EnumerateDirectories(folder).Select(d => Path.GetFileName(d)).Where(Tenants.IsKey)
+                .Order(StringComparer.OrdinalIgnoreCase).ToList()
+            : [];
     }
 
     private static IResult Index(HttpContext http, string basePath, bool editing)
@@ -91,11 +109,12 @@ internal static class StudioEndpoints
             if (request.Format == "pdf")
             {
                 var pdf = await engine.RenderPdfFromJsonAsync(report.RelativePath, json,
-                    new() { EnableJavaScript = request.EnableJavaScript }, cancellationToken);
+                    new() { EnableJavaScript = request.EnableJavaScript, Tenant = request.Tenant }, cancellationToken);
                 return Results.File(pdf, "application/pdf");
             }
 
-            var html = await engine.RenderHtmlFromJsonAsync(report.RelativePath, json, cancellationToken);
+            var html = await engine.RenderHtmlFromJsonAsync(
+                report.RelativePath, json, new RenderOptions { Tenant = request.Tenant }, cancellationToken);
             if (options.InjectPrintStyles) html = PrintStyles.Inject(html);
             return Results.Content(
                 PreviewHtml.Prepare(html, assetsBase, report.RelativePath, options.AllowedHosts), "text/html; charset=utf-8");
@@ -163,9 +182,10 @@ internal static class StudioEndpoints
             Results.Json(new StudioError("save", message), statusCode: StatusCodes.Status422UnprocessableEntity);
     }
 
-    private static IResult Asset(string file, HttpContext http, IReportAssetProvider assets, string assetsBase)
+    private static IResult Asset(
+        string file, HttpContext http, IReportAssetProvider assets, string assetsBase, string? tenant)
     {
-        if (assets.Find(file) is not { } asset) return Results.NotFound();
+        if (assets.Find(file, tenant) is not { } asset) return Results.NotFound();
 
         http.Response.Headers.CacheControl = "no-store";
         http.Response.Headers.XContentTypeOptions = "nosniff";

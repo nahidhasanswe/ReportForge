@@ -1,0 +1,15 @@
+@{ Layout = "_PosReceiptLayout"; }
+@section Styles { <link rel="stylesheet" href="Receipt.css"> }
+
+<img class="logo" src="@Report.ImageBase64("_Assets/company-logo.svg")" alt="Company logo">
+<h1>@Model.shop</h1>
+<p>রসিদ &middot; Receipt @Model.number</p>
+<table>
+  @foreach (var item in Model.items)
+  {
+    <tr><td>@item.name</td><td>@item.qty</td><td>৳ @item.amount.ToString("N2")</td></tr>
+  }
+</table>
+<p class="total">মোট (Total): ৳ @Model.total.ToString("N2")</p>
+@Report.QrCode((string)Model.verifyUrl, size: 110)
+<p>ধন্যবাদ</p>

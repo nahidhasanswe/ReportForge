@@ -19,6 +19,24 @@ internal sealed class ReportPathResolver
     }
 
     /// <summary>
+    /// Resolves a template for a tenant: <c>Path</c> is the one asked for, <c>File</c> the one to compile,
+    /// which is the tenant's replacement if there is one. Tenant folders cannot be asked for directly.
+    /// </summary>
+    public (string Path, string File) ResolveTemplate(string requested, string requiredSuffix, string? tenant)
+    {
+        var path = Resolve(requested, requiredSuffix);
+        if (Tenants.Contains(path))
+            throw new ReportPathException($"'{requested}' is in the tenant folder. Name the report and set the tenant instead.");
+
+        if (Tenants.Validate(tenant) is { } key)
+        {
+            var replacement = Resolve(Tenants.PathFor(key, path));
+            if (System.IO.File.Exists(System.IO.Path.Combine(Root, replacement))) return (path, replacement);
+        }
+        return (path, path);
+    }
+
+    /// <summary>
     /// Returns the normalised path relative to the root, using '/' separators.
     /// Rejects rooted paths, traversal and symlinks leading outside the root.
     /// </summary>

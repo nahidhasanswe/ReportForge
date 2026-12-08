@@ -10,7 +10,7 @@ public sealed record PdfMargins(string Top, string Right, string Bottom, string 
 /// <summary>
 /// Settings for one PDF. A page size or margin set by the template's CSS <c>@page</c> rule wins over these.
 /// </summary>
-public sealed record PdfRenderOptions
+public sealed record PdfRenderOptions : RenderOptions
 {
     /// <summary>Paper format such as <c>A4</c> or <c>Letter</c>. Defaults to <see cref="ReportForgeOptions.DefaultPdfFormat"/>.</summary>
     public string? PageFormat { get; init; }

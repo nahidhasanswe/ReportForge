@@ -20,29 +20,34 @@ internal sealed class RazorFileRenderer(IServiceScopeFactory scopes, ITemplateCo
 
     public bool CanRender(string reportPath) => reportPath.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
 
-    public Task<RenderedReport> RenderAsync(string reportPath, object? model, CancellationToken cancellationToken = default) =>
-        ExecuteAsync(reportPath, type => DynamicJsonModelBinder.FromObject(type, model), cancellationToken);
+    public Task<RenderedReport> RenderAsync(string reportPath, object? model, RenderOptions options,
+        CancellationToken cancellationToken = default) =>
+        ExecuteAsync(reportPath, options, type => DynamicJsonModelBinder.FromObject(type, model), cancellationToken);
 
-    public Task<RenderedReport> RenderFromJsonAsync(string reportPath, string json, CancellationToken cancellationToken = default) =>
-        ExecuteAsync(reportPath, type => DynamicJsonModelBinder.FromJson(type, json), cancellationToken);
+    public Task<RenderedReport> RenderFromJsonAsync(string reportPath, string json, RenderOptions options,
+        CancellationToken cancellationToken = default) =>
+        ExecuteAsync(reportPath, options, type => DynamicJsonModelBinder.FromJson(type, json), cancellationToken);
 
     /// <param name="reportPath">As supplied by the caller; checked here.</param>
+    /// <param name="options">Carries the tenant.</param>
     /// <param name="bindModel">Creates the model once the template's model type is known.</param>
     /// <param name="cancellationToken">Cancels the render between its steps.</param>
     private async Task<RenderedReport> ExecuteAsync(
-        string reportPath, Func<Type, object?> bindModel, CancellationToken cancellationToken)
+        string reportPath, RenderOptions options, Func<Type, object?> bindModel, CancellationToken cancellationToken)
     {
-        var relativePath = paths.Resolve(reportPath, Extension);
+        var tenant = Tenants.Validate(options.Tenant);
+        var (relativePath, file) = paths.ResolveTemplate(reportPath, Extension, tenant);
         cancellationToken.ThrowIfCancellationRequested();
 
         await using var scope = scopes.CreateAsyncScope();
         var http = new DefaultHttpContext { RequestServices = scope.ServiceProvider, RequestAborted = cancellationToken };
         http.Items[ReportViewLocationExpander.FolderKey] = FolderOf(relativePath);
+        http.Items[ReportViewLocationExpander.TenantKey] = tenant;
         var actionContext = new ActionContext(http, new RouteData(), new ActionDescriptor());
 
         try
         {
-            var template = compiler.Compile(relativePath, actionContext);
+            var template = compiler.Compile(file, actionContext);
             var viewData = new ViewDataDictionary(new EmptyModelMetadataProvider(), new ModelStateDictionary())
             {
                 Model = bindModel(template.ModelType)

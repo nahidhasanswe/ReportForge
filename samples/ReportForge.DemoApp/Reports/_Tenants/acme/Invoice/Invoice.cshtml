@@ -1,0 +1,18 @@
+@* Used instead of Invoice/Invoice.cshtml for the tenant "acme". The stylesheet and layout are still the shared ones. *@
+@model InvoiceDto
+@{ Layout = "_A4InvoiceLayout"; }
+@section Styles { <link rel="stylesheet" href="Invoice.css"> }
+
+<h1>Acme invoice @Model.Number</h1>
+<p>Billed to @Model.Customer on @Model.Date.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture)</p>
+<table>
+  <thead><tr><th>Item</th><th>Amount</th></tr></thead>
+  <tbody>
+  @foreach (var line in Model.Lines)
+  {
+    <tr><td>@line.Quantity &times; @line.Description</td><td>@line.Amount.ToString("N2")</td></tr>
+  }
+  </tbody>
+</table>
+<p><strong>Amount due: @Model.Total.ToString("N2")</strong></p>
+<p>Payment within 14 days. Thank you for choosing Acme.</p>

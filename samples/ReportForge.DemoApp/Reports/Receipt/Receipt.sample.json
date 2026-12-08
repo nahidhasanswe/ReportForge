@@ -1,0 +1,10 @@
+{
+  "shop": "Dhaka Corner Store",
+  "number": "R-2041",
+  "items": [
+    { "name": "চা (Tea)", "qty": 2, "amount": 60.00 },
+    { "name": "বিস্কুট (Biscuits)", "qty": 1, "amount": 45.50 }
+  ],
+  "total": 105.50,
+  "verifyUrl": "https://example.com/receipts/R-2041"
+}

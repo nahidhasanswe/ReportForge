@@ -50,10 +50,12 @@ public sealed class PackageSplitTests : IAsyncLifetime
     {
         public bool CanRender(string reportPath) => reportPath.EndsWith(".txt", StringComparison.Ordinal);
 
-        public Task<RenderedReport> RenderAsync(string reportPath, object? model, CancellationToken cancellationToken = default) =>
+        public Task<RenderedReport> RenderAsync(string reportPath, object? model, RenderOptions options,
+            CancellationToken cancellationToken = default) =>
             Task.FromResult(new RenderedReport("from the text renderer", reportPath));
 
-        public Task<RenderedReport> RenderFromJsonAsync(string reportPath, string json, CancellationToken cancellationToken = default) =>
-            RenderAsync(reportPath, json, cancellationToken);
+        public Task<RenderedReport> RenderFromJsonAsync(string reportPath, string json, RenderOptions options,
+            CancellationToken cancellationToken = default) =>
+            RenderAsync(reportPath, json, options, cancellationToken);
     }
 }

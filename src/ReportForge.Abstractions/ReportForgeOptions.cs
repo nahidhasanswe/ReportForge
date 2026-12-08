@@ -1,5 +1,18 @@
 namespace ReportForge;
 
+/// <summary>How changed template files are noticed.</summary>
+public enum TemplateReloadMode
+{
+    /// <summary>Watch the folder in the background, so a change takes effect at once.</summary>
+    Watch,
+
+    /// <summary>
+    /// No background watching: each render checks the time stamps of the files it uses. The report catalog's
+    /// change notifications, and so the studio's live reload, still watch while someone is subscribed.
+    /// </summary>
+    OnDemand,
+}
+
 /// <summary>Settings for ReportForge.</summary>
 public sealed class ReportForgeOptions
 {
@@ -8,6 +21,18 @@ public sealed class ReportForgeOptions
     /// Templates are executable C#: only trusted people may write to this folder.
     /// </summary>
     public string ReportsDirectory { get; set; } = "Reports";
+
+    /// <summary>How changed templates are noticed.</summary>
+    public TemplateReloadMode ReloadMode { get; set; } = TemplateReloadMode.Watch;
+
+    /// <summary>Watermark for every render that does not set its own, for example <c>TEST</c> on a staging server.</summary>
+    public string? Watermark { get; set; }
+
+    /// <summary>
+    /// Puts local stylesheets, images and fonts inside the HTML, so that it can be sent or stored on its own.
+    /// Not needed for PDF output with the built-in converter.
+    /// </summary>
+    public bool InlineLocalAssets { get; set; }
 
     /// <summary>
     /// Check for file changes on a timer instead of relying on operating system events. Needed where events

@@ -22,17 +22,28 @@ internal sealed class ReportAssetProvider(ReportPathResolver paths) : IReportAss
         [".otf"] = "font/otf",
     };
 
-    public ReportAsset? Find(string relativePath)
+    public ReportAsset? Find(string relativePath, string? tenant = null)
     {
         if (!ContentTypes.TryGetValue(Path.GetExtension(relativePath), out var contentType)) return null;
         try
         {
-            var fullPath = Path.Combine(paths.Root, paths.Resolve(relativePath));
-            return File.Exists(fullPath) ? new ReportAsset(fullPath, contentType) : null;
+            var path = paths.Resolve(relativePath);
+            // A tenant folder is reachable only through its own tenant, never by naming it.
+            if (Tenants.Contains(path)) return null;
+
+            if (Tenants.Validate(tenant) is { } key && Existing(paths.Resolve(Tenants.PathFor(key, path))) is { } own)
+                return new ReportAsset(own, contentType);
+            return Existing(path) is { } shared ? new ReportAsset(shared, contentType) : null;
         }
         catch (ReportPathException)
         {
             return null;
         }
+    }
+
+    private string? Existing(string path)
+    {
+        var fullPath = Path.Combine(paths.Root, path);
+        return File.Exists(fullPath) ? fullPath : null;
     }
 }

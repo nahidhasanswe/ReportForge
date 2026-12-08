@@ -1,0 +1,6 @@
+.logo { width: 40mm; }
+h1 { font-size: 15px; margin: 6px 0 2px; }
+table { width: 100%; border-collapse: collapse; text-align: left; }
+td { padding: 3px 0; border-bottom: 1px dashed #999; }
+td:last-child { text-align: right; padding-right: 1mm; }
+.total { font-size: 13px; font-weight: bold; text-align: right; padding-right: 1mm; }

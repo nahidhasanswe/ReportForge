@@ -19,19 +19,24 @@ var app = builder.Build();
 // Outside Development, map it only with a policy: app.MapReportForgeStudio().RequireAuthorization("Admins");
 if (app.Environment.IsDevelopment()) app.MapReportForgeStudio();
 
-// Each report rendered with its sample JSON, as HTML or PDF.
+// Each report rendered with its sample JSON, as HTML or PDF. Try ?tenant=acme or ?watermark=DRAFT.
+// A real application takes the tenant from the signed-in user, never from the address.
 var reports = new Dictionary<string, string>
 {
     ["invoice"] = "Invoice/Invoice",
     ["ticket"] = "Ticket/EventTicket",
+    ["receipt"] = "Receipt/Receipt",
 };
 foreach (var (route, report) in reports)
 {
-    app.MapGet($"/{route}", async (IReportEngine engine, IWebHostEnvironment env, CancellationToken ct) =>
-        Results.Content(await engine.RenderHtmlFromJsonAsync($"{report}.cshtml", await Sample(env, report, ct), ct), "text/html"));
+    app.MapGet($"/{route}", async (string? tenant, string? watermark, IReportEngine engine, IWebHostEnvironment env,
+        CancellationToken ct) => Results.Content(await engine.RenderHtmlFromJsonAsync($"{report}.cshtml",
+            await Sample(env, report, ct), new RenderOptions { Tenant = tenant, Watermark = watermark, InlineLocalAssets = true },
+            ct), "text/html; charset=utf-8"));
 
-    app.MapGet($"/{route}.pdf", async (IReportEngine engine, IWebHostEnvironment env, CancellationToken ct) =>
-        Results.File(await engine.RenderPdfFromJsonAsync($"{report}.cshtml", await Sample(env, report, ct), cancellationToken: ct),
+    app.MapGet($"/{route}.pdf", async (string? tenant, string? watermark, IReportEngine engine, IWebHostEnvironment env,
+        CancellationToken ct) => Results.File(await engine.RenderPdfFromJsonAsync($"{report}.cshtml",
+            await Sample(env, report, ct), new PdfRenderOptions { Tenant = tenant, Watermark = watermark }, ct),
             "application/pdf"));
 }
 

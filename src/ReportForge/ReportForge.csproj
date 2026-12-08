@@ -10,6 +10,8 @@
     <!-- Joins PDFs for RenderMergedPdfAsync. Apache 2.0. -->
     <PackageReference Include="PdfPig" Version="0.1.16" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation" Version="10.0.15" />
+    <!-- QR codes for @Report.QrCode. MIT. -->
+    <PackageReference Include="QRCoder" Version="1.9.0" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Preview/Studio/index.html" LogicalName="ReportForge.Studio.index.html" />

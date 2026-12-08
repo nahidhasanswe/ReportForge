@@ -39,6 +39,8 @@ public static class ReportForgeServiceCollectionExtensions
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IReportRenderer, RazorFileRenderer>());
         services.TryAddSingleton<IReportAssetProvider, ReportAssetProvider>();
+        services.TryAddSingleton<AssetInliner>();
+        services.TryAddTransient<ReportRazorHelper>();
         services.TryAddSingleton<StudioFileService>();
         services.TryAddSingleton<IReportEngine, ReportEngine>();
         return new ReportForgeBuilder(services);

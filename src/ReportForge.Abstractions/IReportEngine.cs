@@ -14,11 +14,21 @@ public interface IReportEngine
     Task<string> RenderHtmlAsync(string reportPath, object? model = null, CancellationToken cancellationToken = default);
 
     /// <summary>Renders a report to HTML using a JSON document as its model.</summary>
-    /// <inheritdoc cref="RenderHtmlAsync" path="/exception"/>
+    /// <inheritdoc cref="RenderHtmlAsync(string, object?, CancellationToken)" path="/exception"/>
     Task<string> RenderHtmlFromJsonAsync(string reportPath, string json, CancellationToken cancellationToken = default);
 
+    /// <summary>Renders a report to HTML for a tenant, with a watermark or with its assets inlined.</summary>
+    /// <inheritdoc cref="RenderHtmlAsync(string, object?, CancellationToken)" path="/exception"/>
+    Task<string> RenderHtmlAsync(string reportPath, object? model, RenderOptions options,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Like <see cref="RenderHtmlAsync(string, object?, RenderOptions, CancellationToken)"/>, from JSON.</summary>
+    /// <inheritdoc cref="RenderHtmlAsync(string, object?, CancellationToken)" path="/exception"/>
+    Task<string> RenderHtmlFromJsonAsync(string reportPath, string json, RenderOptions options,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Renders a report to PDF using a .NET object as its model.</summary>
-    /// <inheritdoc cref="RenderHtmlAsync" path="/exception"/>
+    /// <inheritdoc cref="RenderHtmlAsync(string, object?, CancellationToken)" path="/exception"/>
     /// <exception cref="ReportPdfException">The PDF could not be produced.</exception>
     Task<byte[]> RenderPdfAsync(string reportPath, object? model = null, PdfRenderOptions? options = null,
         CancellationToken cancellationToken = default);

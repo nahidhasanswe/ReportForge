@@ -1,27 +1,46 @@
 using Microsoft.Extensions.Options;
+using ReportForge.Assets;
+using ReportForge.Security;
 using UglyToad.PdfPig.Writer;
 
 namespace ReportForge.Rendering;
 
 /// <summary>Picks a renderer for the HTML and hands it to the PDF converter.</summary>
 internal sealed class ReportEngine(
-    IEnumerable<IReportRenderer> renderers, IEnumerable<IPdfConverter> converters, IOptions<ReportForgeOptions> settings)
+    IEnumerable<IReportRenderer> renderers, IEnumerable<IPdfConverter> converters, IOptions<ReportForgeOptions> settings,
+    AssetInliner inliner)
     : IReportEngine
 {
-    public async Task<string> RenderHtmlAsync(string reportPath, object? model = null, CancellationToken cancellationToken = default) =>
-        (await RendererFor(reportPath).RenderAsync(reportPath, model, cancellationToken)).Html;
+    private static readonly RenderOptions Defaults = new();
 
-    public async Task<string> RenderHtmlFromJsonAsync(string reportPath, string json, CancellationToken cancellationToken = default)
+    public Task<string> RenderHtmlAsync(string reportPath, object? model = null, CancellationToken cancellationToken = default) =>
+        RenderHtmlAsync(reportPath, model, Defaults, cancellationToken);
+
+    public Task<string> RenderHtmlFromJsonAsync(string reportPath, string json, CancellationToken cancellationToken = default) =>
+        RenderHtmlFromJsonAsync(reportPath, json, Defaults, cancellationToken);
+
+    public async Task<string> RenderHtmlAsync(string reportPath, object? model, RenderOptions options,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var report = await RenderModelAsync(reportPath, model, options, cancellationToken);
+        return Decorate(report, options);
+    }
+
+    public async Task<string> RenderHtmlFromJsonAsync(string reportPath, string json, RenderOptions options,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(json);
-        return (await RendererFor(reportPath).RenderFromJsonAsync(reportPath, json, cancellationToken)).Html;
+        ArgumentNullException.ThrowIfNull(options);
+        var report = await RenderJsonAsync(reportPath, json, options, cancellationToken);
+        return Decorate(report, options);
     }
 
     public async Task<byte[]> RenderPdfAsync(string reportPath, object? model = null, PdfRenderOptions? options = null,
         CancellationToken cancellationToken = default)
     {
         var converter = Converter();
-        var report = await RendererFor(reportPath).RenderAsync(reportPath, model, cancellationToken);
+        var report = await RenderModelAsync(reportPath, model, options, cancellationToken);
         return await ConvertAsync(converter, report, options, cancellationToken);
     }
 
@@ -30,7 +49,7 @@ internal sealed class ReportEngine(
     {
         ArgumentNullException.ThrowIfNull(json);
         var converter = Converter();
-        var report = await RendererFor(reportPath).RenderFromJsonAsync(reportPath, json, cancellationToken);
+        var report = await RenderJsonAsync(reportPath, json, options, cancellationToken);
         return await ConvertAsync(converter, report, options, cancellationToken);
     }
 
@@ -39,7 +58,7 @@ internal sealed class ReportEngine(
     {
         ThrowIfNotWritable(destination);
         var converter = Converter();
-        var report = await RendererFor(reportPath).RenderAsync(reportPath, model, cancellationToken);
+        var report = await RenderModelAsync(reportPath, model, options, cancellationToken);
         await converter.ConvertToStreamAsync(Request(report, options), destination, cancellationToken);
     }
 
@@ -49,7 +68,7 @@ internal sealed class ReportEngine(
         ArgumentNullException.ThrowIfNull(json);
         ThrowIfNotWritable(destination);
         var converter = Converter();
-        var report = await RendererFor(reportPath).RenderFromJsonAsync(reportPath, json, cancellationToken);
+        var report = await RenderJsonAsync(reportPath, json, options, cancellationToken);
         await converter.ConvertToStreamAsync(Request(report, options), destination, cancellationToken);
     }
 
@@ -66,10 +85,9 @@ internal sealed class ReportEngine(
         var requests = new List<PdfConversionRequest>(parts.Count);
         foreach (var part in parts)
         {
-            var renderer = RendererFor(part.ReportPath);
             var report = part.Json is { } json
-                ? await renderer.RenderFromJsonAsync(part.ReportPath, json, cancellationToken)
-                : await renderer.RenderAsync(part.ReportPath, part.Model, cancellationToken);
+                ? await RenderJsonAsync(part.ReportPath, json, part.Options, cancellationToken)
+                : await RenderModelAsync(part.ReportPath, part.Model, part.Options, cancellationToken);
             requests.Add(Request(report, part.Options));
         }
 
@@ -88,6 +106,31 @@ internal sealed class ReportEngine(
         {
             throw new ReportPdfException($"The {documents.Count} documents could not be merged: {ex.Message}", ex);
         }
+    }
+
+    private Task<RenderedReport> RenderModelAsync(
+        string reportPath, object? model, RenderOptions? options, CancellationToken cancellationToken)
+    {
+        // Checked here so that it holds for every renderer.
+        Tenants.Validate(options?.Tenant);
+        return RendererFor(reportPath).RenderAsync(reportPath, model, options ?? Defaults, cancellationToken);
+    }
+
+    private Task<RenderedReport> RenderJsonAsync(
+        string reportPath, string json, RenderOptions? options, CancellationToken cancellationToken)
+    {
+        Tenants.Validate(options?.Tenant);
+        return RendererFor(reportPath).RenderFromJsonAsync(reportPath, json, options ?? Defaults, cancellationToken);
+    }
+
+    /// <summary>What applies to HTML and PDF alike.</summary>
+    private string Decorate(RenderedReport report, RenderOptions? options)
+    {
+        var html = report.Html;
+        if (options?.InlineLocalAssets ?? settings.Value.InlineLocalAssets)
+            html = inliner.Inline(html, report.ReportPath, Tenants.Validate(options?.Tenant));
+        var watermark = options?.Watermark ?? settings.Value.Watermark;
+        return string.IsNullOrEmpty(watermark) ? html : Watermark.Inject(html, watermark);
     }
 
     private IReportRenderer RendererFor(string reportPath)
@@ -110,7 +153,8 @@ internal sealed class ReportEngine(
 
     private PdfConversionRequest Request(RenderedReport report, PdfRenderOptions? options)
     {
-        var html = settings.Value.InjectPrintStyles ? PrintStyles.Inject(report.Html) : report.Html;
+        var html = Decorate(report, options);
+        if (settings.Value.InjectPrintStyles) html = PrintStyles.Inject(html);
         return new PdfConversionRequest(html, report.ReportPath, options ?? new());
     }
 

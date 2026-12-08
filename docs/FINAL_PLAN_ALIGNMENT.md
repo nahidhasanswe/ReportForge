@@ -18,7 +18,7 @@ procedures, background jobs, streaming and merging, tenants, helpers and AI tool
 | 1 | `ReportForge.Playwright` package | Done | Step B; namespaces are `ReportForge` and `ReportForge.Pdf` |
 | 1, 2 | `.cshtml` rendering: layouts, sections, partials, typed and dynamic models | Done | |
 | 1, 2 | `IReportRenderer` strategy and `.razor` component renderer | Partial | Interface done (step B); component renderer is step E |
-| 1, 2 | Tenant overrides (`_Tenants/`) | Missing | |
+| 1, 2 | Tenant overrides (`_Tenants/`) | Done | Step D: templates, layouts, partials and assets |
 | 1 | Catalog, debounced watcher, live reload | Done | |
 | 1 | Source-generated JSON context | Missing | |
 | 3 | Gotenberg provider | Missing | |
@@ -26,15 +26,15 @@ procedures, background jobs, streaming and merging, tenants, helpers and AI tool
 | 3 | Playwright page pool, hosted lifecycle service | Different | Fresh context per document, lazy start, crash recovery |
 | 4 | EF Core stored procedure library | Missing | Entire package |
 | 5 | Background queue, job endpoints, blob store | Missing | |
-| 6 | Local CSS, fonts and images; `document.fonts.ready`; print defaults | Done | Complex scripts (Bangla, Arabic, CJK) not tested |
-| 6 | Base64 inlining (`InlineLocalAssets`) | Missing | |
-| 6 | Watermarks | Missing | |
-| 6 | `@Report` helper: images, QR codes, page numbers | Missing | Page numbers work through CSS and header/footer options |
+| 6 | Local CSS, fonts and images; `document.fonts.ready`; print defaults | Done | Bengali checked by eye on macOS with the bundled font; Arabic and CJK use system fonts |
+| 6 | Base64 inlining (`InlineLocalAssets`) | Done | Step D |
+| 6 | Watermarks | Done | Step D |
+| 6 | `@Report` helper: images, QR codes, page numbers | Done | Step D; page number placeholders are `PdfPageFields`, for header and footer only |
 | 7 | Studio: HTML/PDF, JSON editor, save sample, live reload | Done | |
-| 7 | Studio: tenant switcher, **Run SP** | Missing | |
+| 7 | Studio: tenant switcher, **Run SP** | Partial | Switcher done (step D); Run SP is step F |
 | 7 | `SKILL.md`, development MCP endpoint | Missing | |
 | 8 | `.AddPlaywrightPdfConverter()` builder style | Done | Step B |
-| 8 | `ReloadMode` (`Watch` / `OnDemand`) | Missing | Always watches; polling is optional |
+| 8 | `ReloadMode` (`Watch` / `OnDemand`) | Done | Step D |
 | 9 | `ReportVerifier` CI helper | Missing | |
 | 9 | NuGet packaging | Partial | Packs and installs; no package README, licence, Dockerfile or CI |
 
@@ -72,7 +72,7 @@ Size: S, M, L (relative).
 | **A. Baseline** | CI, Linux container run of the existing tests | S | All tests pass on Linux. **Done for Linux (arm64 container); CI not yet run, no remote** |
 | **B. Package split** | `Abstractions`, core, `Playwright`; builder API; `IReportRenderer`; public asset access for converters | M | Core has no Playwright dependency; existing tests pass. **Done** |
 | **C. Streaming and merge** | Spike first; `RenderPdfToStreamAsync`, `RenderMergedPdfAsync` | M | 200-page PDF streams; memory measured and recorded. **Done** (section 7) |
-| **D. Authoring features** | Tenant overrides, `@Report` (images, QR), watermarks, asset inlining, `ReloadMode`, studio tenant switcher, demo receipt layout and Bengali font | L | Each shown in the demo with tests; tenant keys cannot traverse paths |
+| **D. Authoring features** | Tenant overrides, `@Report` (images, QR), watermarks, asset inlining, `ReloadMode`, studio tenant switcher, demo receipt layout and Bengali font | L | Each shown in the demo with tests; tenant keys cannot traverse paths. **Done** |
 | **E. Razor components** | `RazorComponentRenderer`, registration, studio listing | M | A `.razor` report renders to PDF with CSS and sample data |
 | **F. EF Core** | New package: executor, mapper, parameter conversion, `*.sp.json`, schema inspector, **Run SP** | L | Single and multi-result procedures render, tested on a real SQL Server |
 | **G. Background queue** | Queue, worker, endpoints, local blob store, authorization | M | Enqueue, status, download, ownership and restart behaviour tested |

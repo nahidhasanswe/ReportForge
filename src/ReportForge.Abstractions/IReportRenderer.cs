@@ -16,8 +16,14 @@ public interface IReportRenderer
     bool CanRender(string reportPath);
 
     /// <summary>Renders with a .NET object as the model.</summary>
-    Task<RenderedReport> RenderAsync(string reportPath, object? model, CancellationToken cancellationToken = default);
+    /// <remarks>
+    /// Only <see cref="RenderOptions.Tenant"/> concerns a renderer; the engine applies watermarks and inlining.
+    /// <see cref="RenderedReport.ReportPath"/> is the path asked for, not that of a tenant's replacement.
+    /// </remarks>
+    Task<RenderedReport> RenderAsync(string reportPath, object? model, RenderOptions options,
+        CancellationToken cancellationToken = default);
 
     /// <summary>Renders with a JSON document as the model.</summary>
-    Task<RenderedReport> RenderFromJsonAsync(string reportPath, string json, CancellationToken cancellationToken = default);
+    Task<RenderedReport> RenderFromJsonAsync(string reportPath, string json, RenderOptions options,
+        CancellationToken cancellationToken = default);
 }

@@ -127,6 +127,9 @@
   <div class="bar">
     <button id="modeHtml" class="on">HTML</button>
     <button id="modePdf">PDF</button>
+    <label id="tenantLabel" hidden title="Use the files in _Tenants/ where they exist">Tenant
+      <select id="tenant"></select>
+    </label>
     <label>Paper
       <select id="paper">
         <option value="auto" selected>Auto (from CSS)</option>
@@ -225,8 +228,22 @@
     if (!shown.length) tree.append(element('div', 'folder', entries.length ? 'No match' : 'No reports found'));
   }
 
+  async function loadTenants() {
+    const names = await (await api('api/tenants')).json();
+    const chosen = names.includes($('tenant').value) ? $('tenant').value : '';
+    $('tenant').replaceChildren(...['', ...names].map(name => {
+      const option = element('option');
+      option.value = name;
+      option.textContent = name || 'None';
+      return option;
+    }));
+    $('tenant').value = chosen;
+    $('tenantLabel').hidden = !names.length;
+  }
+
   async function loadReports() {
     reports = await (await api('api/reports')).json();
+    await loadTenants();
     if (editing) files = await (await api('api/files')).json();
     drawTree();
   }
@@ -278,7 +295,7 @@
     const started = performance.now();
     try {
       const response = await api('api/render',
-        { report: current, json: $('json').value, format, enableJavaScript: $('scripts').checked }, controller.signal);
+        { report: current, json: $('json').value, format, enableJavaScript: $('scripts').checked, tenant: $('tenant').value || null }, controller.signal);
       if (format === 'pdf') {
         const blob = await response.blob();
         if (controller !== running) return;
@@ -418,7 +435,8 @@
     $('status').textContent = 'Creating PDF…';
     try {
       const response = await api('api/render',
-        { report: current, json: $('json').value, format: 'pdf', enableJavaScript: $('scripts').checked });
+        { report: current, json: $('json').value, format: 'pdf', enableJavaScript: $('scripts').checked,
+          tenant: $('tenant').value || null });
       const url = URL.createObjectURL(await response.blob());
       const link = element('a');
       link.href = url;
@@ -733,6 +751,7 @@
   $('reload').onclick = async () => { drafts.delete(current); await loadSample(); drawTree(); render(); };
   $('save').onclick = save;
   $('refresh').onclick = render;
+  $('tenant').onchange = render;
   $('download').onclick = download;
   $('modeHtml').onclick = () => setMode('html');
   $('modePdf').onclick = () => setMode('pdf');

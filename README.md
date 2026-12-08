@@ -40,6 +40,34 @@ Without a PDF converter the PDF methods throw. To use another one, register your
 - **JavaScript** is off unless `PdfRenderOptions.EnableJavaScript` is set.
 - **Limits:** `MaxConcurrentPdfRenders` (default 4) and `PdfTimeout` (default 30s).
 
+## Tenants
+```csharp
+await engine.RenderPdfAsync("Invoice/Invoice.cshtml", model, new PdfRenderOptions { Tenant = user.TenantKey });
+await engine.RenderHtmlAsync("Invoice/Invoice.cshtml", model, new RenderOptions { Tenant = user.TenantKey });
+```
+For tenant `acme`, a file in `_Tenants/acme/` replaces the shared file with the same path: templates, layouts,
+partials, stylesheets, images and fonts. Everything else comes from the shared folders.
+- **Take the tenant from the signed-in user.** The library keeps a render inside its own tenant's folder, but it
+  cannot know who may use which tenant.
+- To let a tenant replace a layout or partial, refer to it by name (`Layout = "_Frame"`, `PartialAsync("_Foot")`),
+  not by path.
+- Templates are still C#: tenants must not be able to write these files themselves.
+
+## Template helpers
+Add `@inject ReportForge.ReportRazorHelper Report` to `Reports/_ViewImports.cshtml`.
+- `<img src="@Report.ImageBase64("_Assets/logo.png")">` embeds an image; the path starts at the reports folder.
+- `@Report.QrCode(Model.Url, size: 110)` draws a QR code as inline SVG.
+- Page numbers: CSS counters in the report, or `PdfPageFields.PageNumber` / `TotalPages` inside
+  `PdfRenderOptions.HeaderHtml` / `FooterHtml`.
+
+## Watermarks, self-contained HTML, reloading
+- `RenderOptions.Watermark = "DRAFT"` prints it diagonally on every page; `ReportForgeOptions.Watermark` sets one
+  for all renders. It is a visual mark, not protection: it can be removed from a PDF.
+- `InlineLocalAssets` (option or per render) puts local CSS, images and fonts inside the HTML, for example for
+  email. It handles `<link rel="stylesheet">`, image `src`, and CSS `url()` and `@import`; scripts are not inlined.
+- `ReloadMode = TemplateReloadMode.OnDemand` stops the background file watching and checks files when they are
+  rendered. The default is `Watch`.
+
 ## Large and combined documents
 ```csharp
 // To a file or response body, without building a byte[] of the PDF.
