@@ -1,3 +1,4 @@
+using System.Data;
 using System.Data.Common;
 using System.Reflection;
 using System.Text.Json;
@@ -32,6 +33,8 @@ internal static class ProcedureParameters
             var parameter = command.CreateParameter();
             parameter.ParameterName = name.StartsWith('@') ? name : "@" + name;
             parameter.Value = (value is JsonElement element ? Scalar(name, element) : value) ?? DBNull.Value;
+            // SqlClient would send "datetime", which rounds to 3 ms and starts in 1753.
+            if (parameter.Value is DateTime) parameter.DbType = DbType.DateTime2;
             command.Parameters.Add(parameter);
         }
     }

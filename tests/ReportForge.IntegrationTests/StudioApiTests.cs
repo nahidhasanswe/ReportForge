@@ -101,6 +101,24 @@ public sealed class StudioApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_sample_changed_on_disk_is_not_overwritten_unseen()
+    {
+        var file = Path.Combine(_host.Root, "Sales", "Order.sample.json");
+        var read = await Client.GetFromJsonAsync<JsonElement>("api/sample?report=Sales%2FOrder.cshtml");
+        var version = read.TryGetProperty("version", out var v) ? v.GetString() : null;
+        File.WriteAllText(file, """{"number":"THEIRS"}""");
+
+        var stale = await _host.PostAsync("api/save-sample", new { report = "Sales/Order.cshtml", json = "{}", version });
+
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Equal("""{"number":"THEIRS"}""", File.ReadAllText(file));
+        var current = (await stale.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("version").GetString();
+        var again = await _host.PostAsync("api/save-sample", new { report = "Sales/Order.cshtml", json = "{}", version = current });
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        Assert.Equal("{}", File.ReadAllText(file));
+    }
+
+    [Fact]
     public async Task Invalid_json_is_not_saved()
     {
         var response = await _host.PostAsync("api/save-sample", new { report = "Sales/Order.cshtml", json = "{ nope" });

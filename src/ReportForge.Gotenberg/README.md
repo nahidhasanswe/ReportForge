@@ -55,7 +55,7 @@ a validator; use one such as veraPDF if you depend on it. PDF/A documents cannot
 
 ## What differs from in-process Chromium
 - Gotenberg keeps uploads in one flat folder, so referenced files are uploaded under new names: stylesheets,
-  `src` of images and scripts, and CSS `url()`. **`srcset`, `<object data>` and paths built by scripts are not found.**
+  `src` of images and scripts, video posters, SVG `use`, and CSS `url()`. **`srcset`, `<object data>` and paths built by scripts are not found.**
 - Script and site rules are applied by a Content Security Policy added to each document. With scripts off, frames
   and `<object>` are blocked too. A `<meta http-equiv="refresh">` is not stopped by it.
 - Fonts not shipped with your reports come from the server's image, so output can differ.

@@ -14,6 +14,10 @@ internal sealed class StudioAccessFilter(
     /// <summary>Browsers do not let another site add this header without a preflight we never approve.</summary>
     internal const string RequestHeader = "X-ReportForge";
 
+    // What proxies and tunnels add to the requests they pass on.
+    private static readonly string[] ProxyHeaders =
+        ["Forwarded", "Via", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-IP"];
+
     public ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         var http = context.HttpContext;
@@ -27,6 +31,9 @@ internal sealed class StudioAccessFilter(
                 return Refuse("The report studio needs an authorization policy outside the Development environment.");
             if (!options.Value.StudioAllowRemoteAccess && !IsLocal(http))
                 return Refuse("The report studio only accepts requests from this machine unless a policy is set.");
+            // A proxy or tunnel on this machine would otherwise make every caller look local.
+            if (!options.Value.StudioAllowRemoteAccess && ProxyHeaders.Any(http.Request.Headers.ContainsKey))
+                return Refuse("The request came through a proxy, so the caller may be on another machine. Set an authorization policy for the report studio.");
             if (options.Value.StudioAllowRemoteAccess && !IsKnownName(http.Request.Host.Host))
                 return Refuse("The report studio does not know this host name. Use an IP address or add the name to StudioHostNames.");
         }

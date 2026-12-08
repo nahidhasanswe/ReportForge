@@ -36,18 +36,25 @@ internal sealed class RazorFileRenderer(IServiceScopeFactory scopes, ITemplateCo
         string reportPath, RenderOptions options, Func<Type, object?> bindModel, CancellationToken cancellationToken)
     {
         var tenant = Tenants.Validate(options.Tenant);
-        var (relativePath, file) = paths.ResolveTemplate(reportPath, Extension, tenant);
+        var (requested, requestedFile) = paths.ResolveTemplate(reportPath, Extension, tenant);
         // Names can come from a request. The compiler and view lookup remember what they are asked for, even when
-        // there is nothing there, so only existing files and tenant folders may reach them.
-        if (!File.Exists(Path.Combine(paths.Root, file))) throw new ReportNotFoundException(relativePath);
+        // there is nothing there, so only existing files and tenant folders may reach them, in one spelling each.
+        var file = paths.AsOnDisk(requestedFile) is { } found && File.Exists(Path.Combine(paths.Root, found))
+            ? found
+            : throw new ReportNotFoundException(requested);
+        var relativePath = requestedFile == requested ? file
+            // A replacement is at _Tenants/{key}/{report}.
+            : paths.AsOnDisk(requested) ?? file.Split('/', 3)[2];
+        if (Tenants.Contains(relativePath)) throw new ReportNotFoundException(requested);
         cancellationToken.ThrowIfCancellationRequested();
 
         await using var scope = scopes.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<ReportRenderContext>().Tenant = tenant;
         var http = new DefaultHttpContext { RequestServices = scope.ServiceProvider, RequestAborted = cancellationToken };
         http.Items[ReportViewLocationExpander.FolderKey] = FolderOf(relativePath);
-        if (tenant is not null && Directory.Exists(Path.Combine(paths.Root, Tenants.Folder, tenant)))
-            http.Items[ReportViewLocationExpander.TenantKey] = tenant;
+        if (tenant is not null && paths.AsOnDisk($"{Tenants.Folder}/{tenant}") is { } folder
+            && Directory.Exists(Path.Combine(paths.Root, folder)))
+            http.Items[ReportViewLocationExpander.TenantKey] = folder[(folder.LastIndexOf('/') + 1)..];
         var actionContext = new ActionContext(http, new RouteData(), new ActionDescriptor());
 
         try

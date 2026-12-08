@@ -157,7 +157,10 @@ byte[] pdf = await engine.RenderPdfFromSpAsync(procedures, "Invoice/Invoice.csht
   is always a list. A different number of result sets, or two rows for a single one, is an error.
 - Property names are the column names, case-sensitive in dynamic templates. Nulls are null, `date` columns are
   `DateOnly`, a repeated name becomes `Id_1`.
-- A template with `@model` gets its type filled by name.
+- A template with `@model` gets its type filled by name, ignoring letter case. It is an error if there is no column for
+  a constructor parameter without a default, or for a property of a non-nullable value type such as `int`,
+  `decimal` or `DateTime`. Make it nullable, or give the parameter a default, if the column is optional.
+- `DateTime` parameters are sent as `datetime2`.
 - **Dates in dynamic templates:** the database gives real dates, but the studio and `.sample.json` give text, so
   `@Model.Header.IssuedOn.ToString("d")` fails there. Use a typed model for reports that format dates.
 - The `parameters` in the file are **only for previews**. `RenderPdfFromSpAsync` sends what you pass and nothing else.
@@ -198,7 +201,8 @@ Add `@inject AspNet.Core.ReportForge.ReportRazorHelper Report` to `Reports/_View
 - `RenderOptions.Watermark = "DRAFT"` prints it diagonally on every page; `ReportForgeOptions.Watermark` sets one
   for all renders. It is a visual mark, not protection: it can be removed from a PDF.
 - `InlineLocalAssets` (option or per render) puts local CSS, images and fonts inside the HTML, for example for
-  email. It handles `<link rel="stylesheet">`, image `src`, and CSS `url()` and `@import`; scripts are not inlined.
+  email. It handles `<link rel="stylesheet">`, image `src`, video posters, SVG `image` and `use`, and CSS `url()` and `@import`; scripts and `srcset` are not
+  inlined.
 - `ReloadMode = TemplateReloadMode.OnDemand` stops the background file watching and checks files when they are
   rendered. The default is `Watch`.
 
@@ -285,7 +289,8 @@ if (app.Environment.IsDevelopment()) app.MapReportForgeStudio();          // htt
 app.MapReportForgeStudio().RequireAuthorization("Admins");                // anywhere else
 ```
 Pick a report, edit its JSON, and watch the preview follow your saves to templates, CSS and data.
-Ctrl/Cmd+S writes `{name}.sample.json`.
+Ctrl/Cmd+S writes `{name}.sample.json`. If the file changed on disk since you started editing, nothing is written
+until you save a second time or reload it.
 
 **Access.** The studio runs templates with data you type and writes sample files.
 - Without a policy it answers only in Development, and only to requests from the same machine.
@@ -293,7 +298,10 @@ Ctrl/Cmd+S writes `{name}.sample.json`.
   Open it by `localhost` or IP address, or list the name in `StudioHostNames`. Other names are refused, because a
   website can point its own name at your machine (DNS rebinding).
 - With a policy, use a browser sign-in scheme (cookies, Windows). The page cannot attach bearer tokens.
-- Behind a reverse proxy, configure forwarded headers so the app sees the public host name, or saving and rendering are rejected as cross-site.
+- Behind a reverse proxy or tunnel, set an authorization policy. Without one the studio refuses requests that carry
+  `Forwarded`, `Via`, `X-Forwarded-*` or `X-Real-IP`, but a proxy that adds none of these makes every caller look like
+  this machine, and nothing in the app can tell. Also configure forwarded headers so the app sees the public host name,
+  or saving and rendering are rejected as cross-site.
 
 **HTML preview vs PDF.** HTML mode imitates the paper, taking its size from the CSS `@page` rule (or the size you
 pick). Expect no page breaks, page numbers or scripts. PDF mode is the real output.

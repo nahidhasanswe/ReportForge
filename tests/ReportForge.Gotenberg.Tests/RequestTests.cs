@@ -67,6 +67,27 @@ public sealed class RequestTests
     }
 
     [Fact]
+    public async Task Unquoted_addresses_and_posters_are_uploaded_too()
+    {
+        var server = new FakeServer();
+        await using var host = await Start(server);
+        host.Write("U/U.cshtml", """
+            <html><head><link rel=stylesheet href=U.css></head>
+            <body><img src=a.svg><video poster="b.svg"></video><img alt="not src=c.svg here" src='d.svg'></body></html>
+            """);
+        host.Write("U/U.css", "p { color: red }");
+        foreach (var name in new[] { "a", "b", "c", "d" }) host.Write($"U/{name}.svg", $"<svg id='{name}'/>");
+
+        await host.Engine.RenderPdfAsync("U/U.cshtml");
+
+        Assert.Equal(4, Files(server).Length); // the document and a, b, d
+        Assert.Contains("color: red", server.Body);
+        Assert.Contains("<img src=\"asset1.svg\">", server.Body);
+        Assert.Contains("poster=\"asset", server.Body);
+        Assert.Contains("alt=\"not src=c.svg here\"", server.Body);
+    }
+
+    [Fact]
     public async Task Scripts_are_refused_unless_the_server_is_set_up_for_them()
     {
         var server = new FakeServer();

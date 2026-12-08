@@ -3,6 +3,7 @@ using System.Dynamic;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace AspNet.Core.ReportForge.Rendering;
 
@@ -13,6 +14,22 @@ internal static class DynamicJsonModelBinder
 
     private static readonly JsonSerializerOptions SerializerOptions =
         new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
+
+    // For data nobody typed by hand: a column that does not match must not become a zero on the document.
+    private static readonly JsonSerializerOptions CompleteDataOptions = new(SerializerOptions)
+    {
+        RespectRequiredConstructorParameters = true,
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { RequireValues } },
+    };
+
+    private static void RequireValues(JsonTypeInfo type)
+    {
+        if (type.Kind != JsonTypeInfoKind.Object) return;
+        foreach (var property in type.Properties)
+            if (property is { Set: not null, AssociatedParameter: null, PropertyType.IsValueType: true }
+                && Nullable.GetUnderlyingType(property.PropertyType) is null)
+                property.IsRequired = true;
+    }
 
     /// <summary>Templates without <c>@model</c> compile to <c>object</c> and get an ExpandoObject.</summary>
     public static object? FromJson(Type modelType, string json)
@@ -50,12 +67,25 @@ internal static class DynamicJsonModelBinder
 
         // Data built at run time, such as stored procedure results, fills a typed model by property name.
         if (model is ExpandoObject && !modelType.IsInstanceOfType(model))
-            return FromJson(modelType, JsonSerializer.Serialize(model, SerializerOptions));
+            return FromData(modelType, model);
 
         return modelType.IsInstanceOfType(model)
             ? model
             : throw new ReportModelException(
                 $"The report expects a model of type {modelType.FullName} but received {model.GetType().FullName}.");
+    }
+
+    private static object? FromData(Type modelType, object model)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize(
+                JsonSerializer.SerializeToUtf8Bytes(model, SerializerOptions), modelType, CompleteDataOptions);
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
+        {
+            throw new ReportModelException($"The data does not fill {modelType.FullName}: {ex.Message}", ex);
+        }
     }
 
     private static object? ToDynamic(JsonElement element)

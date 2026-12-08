@@ -49,7 +49,7 @@ app.Run();
 ```
 **4. Run** and open `/hello.pdf`, or `/report-studio` to edit with a live preview.
 
-The package's build targets keep `Reports/` out of the host's Razor build and copy it to the output. For another
+The package's build targets keep `Reports/` out of the host's Razor build and copy it to the output (`.razor` files there compile as usual). For another
 folder name, set `<ReportForgeReportsFolder>` in the project file as well as `ReportsDirectory`.
 
 ## The reports folder
@@ -126,6 +126,10 @@ if (app.Environment.IsDevelopment()) app.MapReportForgeStudio();
 Without a policy it answers only in Development and only to this machine (`StudioAllowRemoteAccess`, with `StudioHostNames` for any host name, opens it to
 others, for containers). `StudioAllowEditing` adds a template editor, in Development only. **Anyone who can edit
 templates can run code on the server.**
+
+Saving sample data does not overwrite a change made on disk without asking. Behind a reverse proxy or tunnel, use an
+authorization policy: a proxy on this machine can make remote callers look local, and only those that add forwarding
+headers are noticed.
 
 ## Background reports
 ```csharp

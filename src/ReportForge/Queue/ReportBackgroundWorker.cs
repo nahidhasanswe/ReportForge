@@ -110,7 +110,8 @@ internal sealed class ReportBackgroundWorker(
                         if (job.IsFinished && job.FinishedAt < limit) await queue.RemoveAsync(job, stoppingToken);
                     await blobs.DeleteExpiredAsync(limit, stoppingToken);
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                // A timeout inside a store also surfaces as a cancellation, and must not end the cleaning.
+                catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
                 {
                     logger.LogWarning(ex, "Expired report jobs could not be removed.");
                 }

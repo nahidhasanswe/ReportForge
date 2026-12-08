@@ -56,6 +56,32 @@ internal sealed class ReportPathResolver
         return Path.GetRelativePath(Root, full).Replace(Path.DirectorySeparatorChar, '/');
     }
 
+    /// <summary>
+    /// A resolved path spelled as the entries on disk are, or null if there is nothing there. Where letter case is
+    /// ignored, every spelling would otherwise be compiled and kept separately.
+    /// </summary>
+    public string? AsOnDisk(string relative)
+    {
+        var parts = relative.Split('/');
+        var current = Root;
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (!Directory.Exists(current)) return null;
+            string? other = null, exact = null;
+            foreach (var entry in Directory.EnumerateFileSystemEntries(current))
+            {
+                var name = Path.GetFileName(entry);
+                if (name == parts[i]) { exact = name; break; }
+                if (name.Equals(parts[i], StringComparison.OrdinalIgnoreCase)) other = name;
+            }
+            // Another spelling counts only where the file system itself takes it for the same entry.
+            if ((exact ?? (Path.Exists(Path.Combine(current, parts[i])) ? other : null)) is not { } found) return null;
+            parts[i] = found;
+            current = Path.Combine(current, found);
+        }
+        return string.Join('/', parts);
+    }
+
     private static bool IsInside(string root, string path)
     {
         var relative = Path.GetRelativePath(root, path);

@@ -7,10 +7,12 @@
   <PropertyGroup>
     <ReportForgeReportsFolder Condition="'$(ReportForgeReportsFolder)' == ''">Reports</ReportForgeReportsFolder>
   </PropertyGroup>
+  <!-- .razor components are compiled with the application, wherever they are, so they are left as they are. -->
   <ItemGroup>
-    <Content Remove="$(ReportForgeReportsFolder)/**/*" />
-    <None Remove="$(ReportForgeReportsFolder)/**/*" />
-    <None Include="$(ReportForgeReportsFolder)/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <_ReportForgeFiles Include="$(ReportForgeReportsFolder)/**/*" Exclude="$(ReportForgeReportsFolder)/**/*.razor" />
+    <Content Remove="@(_ReportForgeFiles)" />
+    <None Remove="@(_ReportForgeFiles)" />
+    <None Include="@(_ReportForgeFiles)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!--

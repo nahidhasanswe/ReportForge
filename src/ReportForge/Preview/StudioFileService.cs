@@ -99,7 +99,7 @@ internal sealed class StudioFileService(
     public Task<StudioFile> SaveAsync(string path, string content, string? expectedVersion, CancellationToken cancellationToken)
     {
         var (relative, full) = Locate(path);
-        return WriteAsync(relative, full, content, expectedVersion, checkVersion: true, cancellationToken);
+        return WriteAsync(relative, full, content, expectedVersion, cancellationToken);
     }
 
     /// <summary>Creates a file with starter content. Fails if it exists.</summary>
@@ -107,20 +107,20 @@ internal sealed class StudioFileService(
     {
         var (relative, full) = Locate(path);
         if (File.Exists(full) || Directory.Exists(full)) throw new StudioFileException(409, $"'{relative}' already exists.");
-        return WriteAsync(relative, full, Starter(relative), expectedVersion: null, checkVersion: true, cancellationToken);
+        return WriteAsync(relative, full, Starter(relative), expectedVersion: null, cancellationToken);
     }
 
-    /// <summary>Writes a sample data file, which the studio always overwrites.</summary>
-    public Task<StudioFile> SaveSampleAsync(string path, string content, CancellationToken cancellationToken)
+    /// <summary>Writes a sample data file. As <see cref="SaveAsync"/>, it overwrites only the version it was given.</summary>
+    public Task<StudioFile> SaveSampleAsync(string path, string content, string? expectedVersion, CancellationToken cancellationToken)
     {
         var (relative, full) = Locate(path, ".sample.json");
         // A component report may have no folder in the reports directory yet.
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-        return WriteAsync(relative, full, content, expectedVersion: null, checkVersion: false, cancellationToken);
+        return WriteAsync(relative, full, content, expectedVersion, cancellationToken);
     }
 
     private async Task<StudioFile> WriteAsync(string relative, string full, string content, string? expectedVersion,
-        bool checkVersion, CancellationToken cancellationToken)
+        CancellationToken cancellationToken)
     {
         if (Encoding.UTF8.GetByteCount(content) > MaxBytes) throw new StudioFileException(422, "The file is too large.");
 
@@ -130,7 +130,7 @@ internal sealed class StudioFileService(
         {
             var existing = File.Exists(full) ? await File.ReadAllBytesAsync(full, cancellationToken) : null;
             var current = existing is null ? null : VersionOf(existing);
-            if (checkVersion && current != expectedVersion)
+            if (current != expectedVersion)
                 throw new StudioFileException(409, current is null
                     ? $"'{relative}' was deleted on disk."
                     : $"'{relative}' changed on disk.", current);
@@ -164,7 +164,7 @@ internal sealed class StudioFileService(
         return existing is not null && existing.AsSpan().StartsWith(Bom) ? [.. Bom, .. bytes] : bytes;
     }
 
-    private static string VersionOf(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
+    internal static string VersionOf(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 
     private static bool HasExtension(string path, string[] extensions) =>
         extensions.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase));

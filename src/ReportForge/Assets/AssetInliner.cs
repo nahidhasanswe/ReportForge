@@ -7,7 +7,7 @@ namespace AspNet.Core.ReportForge.Assets;
 
 /// <summary>
 /// Replaces references to local files with their content. Handles stylesheet links, <c>src</c> of images and
-/// sources, SVG <c>image</c>, and <c>url()</c> and <c>@import</c> in CSS. Scripts are left alone unless files are
+/// sources, video posters, SVG <c>image</c> and <c>use</c>, and <c>url()</c> and <c>@import</c> in CSS. Scripts are left alone unless files are
 /// referred to instead of embedded. Other sites are never touched.
 /// </summary>
 internal sealed partial class AssetInliner(IReportAssetProvider assets, ILogger<AssetInliner> logger)
@@ -33,23 +33,45 @@ internal sealed partial class AssetInliner(IReportAssetProvider assets, ILogger<
             if (!css.Contains("url(", StringComparison.OrdinalIgnoreCase)) return m.Value;
             return $"{m.Groups["start"].Value}\"{WebUtility.HtmlEncode(Css(css, folder, tenant, 0, reference))}\"";
         });
-        string Source(Match m) =>
-            Address(WebUtility.HtmlDecode(m.Groups["url"].Value), folder, tenant, reference) is { } address
-                // Encoded again: the address ends with the fragment of the original, which may hold data.
-                ? m.Groups["start"].Value + WebUtility.HtmlEncode(address) + m.Groups["end"].Value
-                : m.Value;
-        html = SourceAttribute().Replace(html, Source);
-        if (reference is not null) html = ScriptSource().Replace(html, Source);
+        html = AddressedTag().Replace(html, m =>
+        {
+            var tag = m.Groups["tag"].Value.ToLowerInvariant();
+            if (tag == "script" && reference is null) return m.Value;
+            // Attribute by attribute, so that text inside one of them is never taken for another.
+            return Attribute().Replace(m.Value, a => HoldsAddress(tag, a.Groups["name"].Value.ToLowerInvariant())
+                ? Rewritten(a, folder, tenant, reference)
+                : a.Value);
+        });
         // Last, so that the CSS brought in here is not processed a second time.
         return LinkTag().Replace(html, m => Stylesheet(m.Value, folder, tenant, reference) ?? m.Value);
     }
 
+    private static bool HoldsAddress(string tag, string attribute) => tag switch
+    {
+        "script" => attribute == "src",
+        "video" => attribute == "poster",
+        "use" => attribute is "href" or "xlink:href",
+        _ => attribute is "src" or "href" or "xlink:href",
+    };
+
+    private string Rewritten(Match attribute, string folder, string? tenant, Func<ReportAsset, string>? reference)
+    {
+        var value = attribute.Groups["value"];
+        if (!value.Success || Address(WebUtility.HtmlDecode(value.Value), folder, tenant, reference) is not { } address)
+            return attribute.Value;
+
+        var start = value.Index - attribute.Index;
+        var quote = attribute.Groups["q"].Success ? "" : "\"";
+        // Encoded again: the address ends with the fragment of the original, which may hold data.
+        return attribute.Value[..start] + quote + WebUtility.HtmlEncode(address) + quote + attribute.Value[(start + value.Length)..];
+    }
+
     private string? Stylesheet(string tag, string folder, string? tenant, Func<ReportAsset, string>? reference)
     {
-        var attributes = Attribute().Matches(tag).ToDictionary(
-            a => a.Groups["name"].Value.ToLowerInvariant(),
-            a => WebUtility.HtmlDecode(a.Groups["value"].Value),
-            StringComparer.Ordinal);
+        var attributes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        // As in a browser, the first of two attributes with one name counts.
+        foreach (Match a in Attribute().Matches(tag))
+            attributes.TryAdd(a.Groups["name"].Value, WebUtility.HtmlDecode(a.Groups["value"].Value));
         if (!attributes.TryGetValue("rel", out var rel) || !rel.Equals("stylesheet", StringComparison.OrdinalIgnoreCase) ||
             !attributes.TryGetValue("href", out var href) || Load(href, folder, tenant) is not var (path, asset))
             return null;
@@ -108,17 +130,15 @@ internal sealed partial class AssetInliner(IReportAssetProvider assets, ILogger<
     [GeneratedRegex(@"(?<start><[a-z][^<>]*?\sstyle\s*=\s*)(?<q>[""'])(?<css>.*?)\k<q>", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
     private static partial Regex StyleAttribute();
 
-    [GeneratedRegex(@"(?<start><(?:img|source|input|image)\b[^>]*?\s(?:src|href|xlink:href)\s*=\s*(?<q>[""']))(?<url>[^""'<>]+)(?<end>\k<q>)",
+    // A ">" inside a quoted value does not end the tag. Atomic, so an unclosed tag costs no backtracking.
+    [GeneratedRegex(@"<(?<tag>img|source|input|image|use|video|script)(?=[\s/>])(?>=\s*""[^""]*""|=\s*'[^']*'|[^>])*>",
         RegexOptions.IgnoreCase)]
-    private static partial Regex SourceAttribute();
+    private static partial Regex AddressedTag();
 
-    [GeneratedRegex(@"(?<start><script\b[^>]*?\ssrc\s*=\s*(?<q>[""']))(?<url>[^""'<>]+)(?<end>\k<q>)", RegexOptions.IgnoreCase)]
-    private static partial Regex ScriptSource();
-
-    [GeneratedRegex(@"<link\b[^>]*>", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"<link(?=[\s/>])(?>=\s*""[^""]*""|=\s*'[^']*'|[^>])*>", RegexOptions.IgnoreCase)]
     private static partial Regex LinkTag();
 
-    [GeneratedRegex(@"(?<name>[a-z-]+)\s*=\s*(?<q>[""'])(?<value>.*?)\k<q>", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<name>[^\s=/<>""']+)(?:\s*=\s*(?:(?<q>"")(?<value>[^""]*)""|(?<q>')(?<value>[^']*)'|(?<value>[^\s""'<>]+)))?")]
     private static partial Regex Attribute();
 
     [GeneratedRegex(@"@import\s+(?:url\(\s*)?[""']?(?<url>[^""')\s;]+)[""']?\s*\)?(?<media>[^;]*);", RegexOptions.IgnoreCase)]

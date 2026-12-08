@@ -48,19 +48,27 @@ internal sealed class RazorComponentRenderer(
         var parameters = new Dictionary<string, object?>();
         if (bindModel(component, modelType) is { } value) parameters[ModelName] = value;
 
+        var tenant = Tenants.Validate(options.Tenant);
+        // A component cannot be stopped, only left. Its services stay until it has finished with them.
+        var work = RenderToHtmlAsync(component, parameters, tenant);
+        _ = work.ContinueWith(t => t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+
+        return new RenderedReport(await work.WaitAsync(cancellationToken), path);
+    }
+
+    private async Task<string> RenderToHtmlAsync(Type component, Dictionary<string, object?> parameters, string? tenant)
+    {
         await using var scope = scopes.CreateAsyncScope();
-        scope.ServiceProvider.GetRequiredService<ReportRenderContext>().Tenant = Tenants.Validate(options.Tenant);
+        scope.ServiceProvider.GetRequiredService<ReportRenderContext>().Tenant = tenant;
         await using var renderer = new HtmlRenderer(scope.ServiceProvider, logs);
 
-        var html = await renderer.Dispatcher.InvokeAsync(async () =>
+        return await renderer.Dispatcher.InvokeAsync(async () =>
         {
             var root = component.GetCustomAttribute<LayoutAttribute>() is { } layout
                 ? await renderer.RenderComponentAsync<LayoutView>(InLayout(layout.LayoutType, component, parameters))
                 : await renderer.RenderComponentAsync(component, ParameterView.FromDictionary(parameters));
             return root.ToHtmlString();
-        }).WaitAsync(cancellationToken);
-
-        return new RenderedReport(html, path);
+        });
     }
 
     // The HTML renderer does not apply @layout by itself.

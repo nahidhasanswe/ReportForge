@@ -1,0 +1,12 @@
+@inject Probe Probe
+<p>done</p>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        Probe.Started.TrySetResult();
+        await Probe.Release.Task;
+        Probe.UsedAfterDispose = Probe.Disposed;
+        Probe.Finished.TrySetResult();
+    }
+}

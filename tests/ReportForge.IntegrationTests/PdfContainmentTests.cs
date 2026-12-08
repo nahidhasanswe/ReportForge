@@ -1,0 +1,129 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using AspNet.Core.ReportForge.Pdf;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace AspNet.Core.ReportForge.IntegrationTests;
+
+public sealed class PdfContainmentTests
+{
+    /// <summary>Counts what reaches this machine over TCP and UDP.</summary>
+    private sealed class Listener : IDisposable
+    {
+        private readonly TcpListener _tcp = new(IPAddress.Loopback, 0);
+        private readonly UdpClient _udp = new(new IPEndPoint(IPAddress.Loopback, 0));
+        public ConcurrentQueue<string> Arrived { get; } = new();
+        public int Tcp { get; }
+        public int Udp { get; }
+
+        public Listener(string response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+        {
+            _tcp.Start();
+            Tcp = ((IPEndPoint)_tcp.LocalEndpoint).Port;
+            Udp = ((IPEndPoint)_udp.Client.LocalEndPoint!).Port;
+            _ = Task.Run(async () =>
+            {
+                while (true)
+                {
+                    using var client = await _tcp.AcceptTcpClientAsync();
+                    Arrived.Enqueue("tcp");
+                    var stream = client.GetStream();
+                    _ = await stream.ReadAsync(new byte[4096]);
+                    await stream.WriteAsync(Encoding.ASCII.GetBytes(response));
+                }
+            });
+            _ = Task.Run(async () =>
+            {
+                while (true)
+                {
+                    await _udp.ReceiveAsync();
+                    Arrived.Enqueue("udp");
+                }
+            });
+        }
+
+        public void Dispose()
+        {
+            _tcp.Stop();
+            _udp.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task Scripts_cannot_reach_other_hosts_by_side_doors()
+    {
+        using var other = new Listener();
+        await using var host = new PdfHost();
+        host.Write("Leak.cshtml", $$"""
+            <p id="p">text</p>
+            <script>
+              const ws = "new WebSocket('ws://127.0.0.1:{{other.Tcp}}/worker')";
+              new Worker(URL.createObjectURL(new Blob([ws])));
+              try { new SharedWorker(URL.createObjectURL(new Blob(["fetch('http://127.0.0.1:{{other.Tcp}}/shared')"]))); } catch {}
+              try { new WebSocket('ws://127.0.0.1:{{other.Tcp}}/page'); } catch {}
+              const peer = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:{{other.Udp}}' }] });
+              peer.createDataChannel('d');
+              peer.createOffer().then(offer => peer.setLocalDescription(offer));
+              setTimeout(() => document.body.insertAdjacentHTML('beforeend', '<i id="done">ready</i>'), 1500);
+            </script>
+            """);
+
+        var pdf = await host.Engine.RenderPdfAsync("Leak.cshtml", null,
+            new PdfRenderOptions { EnableJavaScript = true, WaitForSelector = "#done" });
+
+        Assert.Contains("text", Pdf.Read(pdf)[0].Text);
+        Assert.Empty(other.Arrived);
+    }
+
+    [Fact]
+    public async Task A_resource_that_cannot_be_followed_does_not_stall_the_render()
+    {
+        using var broken = new Listener(
+            "HTTP/1.1 302 Found\r\nLocation: http://[bad\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        await using var host = new PdfHost(o => o.AllowedHosts.Add("127.0.0.1"));
+        host.Write("B.cshtml", $"<p>text</p><img src=\"http://127.0.0.1:{broken.Tcp}/x.png\">");
+        var clock = Stopwatch.StartNew();
+
+        var pdf = await host.Engine.RenderPdfAsync("B.cshtml", null, new PdfRenderOptions { Timeout = TimeSpan.FromSeconds(20) });
+
+        Assert.Contains("text", Pdf.Read(pdf)[0].Text);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(15), $"took {clock.Elapsed}");
+    }
+
+    [Fact]
+    public async Task A_frozen_browser_is_replaced()
+    {
+        if (OperatingSystem.IsWindows()) return; // needs SIGSTOP
+        await using var host = new PdfHost();
+        host.Write("Ok.cshtml", "<p>fine</p>");
+        await host.Engine.RenderPdfAsync("Ok.cshtml");
+        var browser = await host.Services.GetRequiredService<ChromiumBrowserProvider>().GetAsync(default);
+        var session = await browser.NewBrowserCDPSessionAsync();
+        var processes = (await session.SendAsync("SystemInfo.getProcessInfo"))!.Value.GetProperty("processInfo");
+        var pid = processes.EnumerateArray().First(p => p.GetProperty("type").GetString() == "browser").GetProperty("id").GetInt32();
+        void Signal(string name) => Process.Start("kill", [name, pid.ToString()]).WaitForExit();
+
+        Signal("-STOP");
+        try
+        {
+            var quick = new PdfRenderOptions { Timeout = TimeSpan.FromSeconds(3) };
+            await Assert.ThrowsAsync<ReportPdfException>(() => host.Engine.RenderPdfAsync("Ok.cshtml", null, quick));
+
+            // Within a few seconds a new browser takes over.
+            byte[]? pdf = null;
+            for (var attempt = 0; attempt < 5 && pdf is null; attempt++)
+            {
+                try { pdf = await host.Engine.RenderPdfAsync("Ok.cshtml", null, quick); }
+                catch (ReportPdfException) { await Task.Delay(1000); }
+            }
+            Assert.NotNull(pdf);
+        }
+        finally
+        {
+            Signal("-KILL");
+        }
+    }
+}

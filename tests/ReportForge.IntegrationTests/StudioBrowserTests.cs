@@ -62,9 +62,35 @@ public sealed class StudioBrowserTests : IAsyncLifetime
         await Assertions.Expect(_page.Locator("#reload")).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await Assertions.Expect(_page.Locator("#json")).ToHaveValueAsync("""{"number":"MINE"}""");
 
+        // The first save says what happened and writes nothing; saving again is the decision to overwrite.
+        await _page.ClickAsync("#save");
+        await Assertions.Expect(_page.Locator("#jsonNote")).ToContainTextAsync("changed on disk", Soon);
+        Assert.Equal("""{"number":"THEIRS"}""", File.ReadAllText(Path.Combine(_host.Root, "Sales", "Order.sample.json")));
+
         await _page.ClickAsync("#save");
         await Assertions.Expect(_page.Locator("#jsonNote")).ToHaveTextAsync("Saved to disk", new() { Timeout = 10_000 });
         Assert.Equal("""{"number":"MINE"}""", File.ReadAllText(Path.Combine(_host.Root, "Sales", "Order.sample.json")));
+    }
+
+    [Fact]
+    public async Task Saving_while_another_report_is_loading_writes_nothing()
+    {
+        var arrive = new TaskCompletionSource();
+        await _page.RouteAsync("**/api/sample?report=Plain.cshtml", async route =>
+        {
+            await arrive.Task;
+            await route.ContinueAsync();
+        });
+
+        await _page.ClickAsync("button[data-path='Plain.cshtml']");
+        await _page.Keyboard.PressAsync("ControlOrMeta+s");
+        await Assertions.Expect(_page.Locator("#save")).ToBeDisabledAsync();
+        await Assertions.Expect(_page.Locator("#json")).ToBeDisabledAsync();
+        await Task.Delay(500);
+
+        Assert.False(File.Exists(Path.Combine(_host.Root, "Plain.sample.json")));
+        arrive.SetResult();
+        await Assertions.Expect(_page.Locator("#json")).ToHaveValueAsync("{}", new() { Timeout = 10_000 });
     }
 
     [Fact]

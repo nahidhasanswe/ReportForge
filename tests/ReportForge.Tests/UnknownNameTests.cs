@@ -52,6 +52,31 @@ public sealed class UnknownNameTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Other_spellings_of_a_name_are_not_compiled_again()
+    {
+        // Prints which compiled class is running, which differs from one compilation to the next.
+        _fixture.Write("Which/Report.cshtml", "<p>@GetType().Assembly.GetName().Name</p>");
+        var first = await _fixture.Engine.RenderHtmlAsync("Which/Report.cshtml", null);
+        var ignoresCase = File.Exists(Path.Combine(_fixture.Root, "WHICH", "report.CSHTML"));
+
+        foreach (var name in new[] { "which/report.cshtml", "WHICH/Report.cshtml", "Which/REPORT.CSHTML" })
+        {
+            var render = () => _fixture.Engine.RenderHtmlAsync(name, null);
+            if (ignoresCase) Assert.Equal(first, await render());
+            else await Assert.ThrowsAsync<ReportNotFoundException>(render);
+        }
+    }
+
+    [Fact]
+    public async Task A_look_alike_of_the_tenant_folder_does_not_open_it()
+    {
+        _fixture.Write("_Tenants/acme/Secret.cshtml", "<p>acme only</p>");
+
+        // The long s, which some file systems take for an s.
+        await Assert.ThrowsAnyAsync<Exception>(() => _fixture.Engine.RenderHtmlAsync("_Tenant\u017f/acme/Secret.cshtml", null));
+    }
+
+    [Fact]
     public async Task A_report_or_tenant_folder_added_later_is_found()
     {
         var options = new RenderOptions { Tenant = "late" };

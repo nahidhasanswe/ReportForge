@@ -15,7 +15,7 @@ namespace AspNet.Core.ReportForge.Preview;
 
 internal sealed record RenderRequest(string Report, string? Json, string? Format, bool EnableJavaScript, string? Tenant = null);
 
-internal sealed record SaveSampleRequest(string Report, string Json);
+internal sealed record SaveSampleRequest(string Report, string Json, string? Version = null);
 
 internal sealed record StudioError(string Type, string Message, IReadOnlyList<ReportDiagnostic>? Diagnostics = null);
 
@@ -94,10 +94,16 @@ internal static class StudioEndpoints
     {
         if (Find(catalog, report) is not { } found) return NotAReport(report);
 
-        var json = found.SampleJsonPath is { } sample
-            ? await File.ReadAllTextAsync(Path.Combine(paths.Root, paths.Resolve(sample, ".sample.json")), cancellationToken)
-            : null;
-        return Results.Json(new { json, path = SamplePathOf(found) });
+        string? json = null, version = null;
+        if (found.SampleJsonPath is { } sample)
+        {
+            var bytes = await File.ReadAllBytesAsync(Path.Combine(paths.Root, paths.Resolve(sample, ".sample.json")), cancellationToken);
+            // Read as text the way any editor would, so a byte order mark is not part of it.
+            using var reader = new StreamReader(new MemoryStream(bytes));
+            json = await reader.ReadToEndAsync(cancellationToken);
+            version = StudioFileService.VersionOf(bytes);
+        }
+        return Results.Json(new { json, path = SamplePathOf(found), version });
     }
 
     private static async Task<IResult> RenderAsync(
@@ -173,8 +179,12 @@ internal static class StudioEndpoints
 
         try
         {
-            var saved = await files.SaveSampleAsync(SamplePathOf(report), request.Json, cancellationToken);
-            return Results.Json(new { path = saved.Path });
+            var saved = await files.SaveSampleAsync(SamplePathOf(report), request.Json, request.Version, cancellationToken);
+            return Results.Json(new { path = saved.Path, version = saved.Version });
+        }
+        catch (StudioFileException ex) when (ex.Status == StatusCodes.Status409Conflict)
+        {
+            return Results.Json(new { type = "conflict", message = ex.Message, version = ex.CurrentVersion }, statusCode: ex.Status);
         }
         catch (StudioFileException ex)
         {

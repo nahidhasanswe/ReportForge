@@ -43,6 +43,22 @@ public sealed class StudioHostNameTests
     }
 
     [Theory]
+    [InlineData("X-Forwarded-For", "203.0.113.9")]
+    [InlineData("X-Forwarded-Host", "public.example")]
+    [InlineData("X-Forwarded-Proto", "https")]
+    [InlineData("Forwarded", "for=203.0.113.9")]
+    [InlineData("X-Real-IP", "203.0.113.9")]
+    [InlineData("Via", "1.1 proxy")]
+    public async Task Requests_passed_on_by_a_proxy_are_not_taken_for_local_ones(string header, string value)
+    {
+        await using var studio = await StudioHost.StartAsync(editing: true);
+        var request = new HttpRequestMessage(HttpMethod.Get, "api/reports");
+        request.Headers.Add(header, value);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await studio.Client.SendAsync(request)).StatusCode);
+    }
+
+    [Theory]
     [InlineData("localhost")]
     [InlineData("127.0.0.1")]
     [InlineData("192.168.1.20")]

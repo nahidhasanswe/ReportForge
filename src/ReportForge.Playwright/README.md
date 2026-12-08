@@ -35,7 +35,11 @@ are drawn inside the margins and cannot load report files.
 - Chromium starts on the first render and is restarted if it crashes; the interrupted render is tried once more.
 - Each document gets a fresh browser context: no shared cache or cookies.
 - Report files are served by intercepting requests; nothing listens on the network.
-- **Other websites are blocked** unless in `ReportForgeOptions.AllowedHosts`.
+- **Other websites are blocked** unless in `ReportForgeOptions.AllowedHosts`. Chromium itself is started without a
+  usable network (a proxy that leads nowhere, no direct WebRTC), so scripts cannot get round this with workers or
+  WebRTC; allowed resources are fetched by your application, directly, without the system's proxy. A proxy argument
+  of your own in `BrowserArguments` removes this protection.
+- A browser that stops answering is closed and replaced after a render times out.
 - **JavaScript is off** unless `PdfRenderOptions.EnableJavaScript`; with scripts, `WaitForSelector` delays printing.
 - `MaxConcurrentPdfRenders` and `PdfTimeout` (or `PdfRenderOptions.Timeout`) limit the load.
 

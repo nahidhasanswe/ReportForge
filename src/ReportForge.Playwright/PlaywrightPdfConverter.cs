@@ -75,6 +75,8 @@ internal sealed class PlaywrightPdfConverter(
             }
             catch (Exception ex) when (timeout.IsCancellationRequested || ex is System.TimeoutException)
             {
+                // A browser can hang without disconnecting. Left alone it would fail every report from now on.
+                await browsers.DiscardIfHungAsync();
                 throw new ReportPdfException(
                     $"'{request.ReportPath}' did not finish within {limit.TotalSeconds:0.#}s.", ex);
             }
@@ -216,12 +218,12 @@ internal sealed class PlaywrightPdfConverter(
             }
             else
             {
-                await ForwardAsync(route, url, request.ReportPath);
+                await ForwardAsync(route, url, request);
             }
         }
-        catch (PlaywrightException ex)
+        catch (Exception ex)
         {
-            // An unreachable host, or the page closing while a request is still being answered.
+            // An unreachable or slow host, a redirect to nonsense, or the page closing while it is being answered.
             logger.LogWarning("{Report}: request failed: {Reason}", request.ReportPath, ex.Message);
             try { await route.AbortAsync(); } // never leave the page waiting for an answer
             catch (PlaywrightException) { /* page already gone */ }
@@ -232,13 +234,15 @@ internal sealed class PlaywrightPdfConverter(
     /// Fetches an allowed resource here and hands it to the page. Letting Chromium request it would fail for
     /// loopback and local network hosts, and would follow redirects to hosts that are not allowed.
     /// </summary>
-    private async Task ForwardAsync(IRoute route, Uri url, string report)
+    private async Task ForwardAsync(IRoute route, Uri url, PdfConversionRequest request)
     {
+        // Playwright's own limit of 30 seconds would not follow the report's.
+        var milliseconds = (float)TimeLimit(request.Options).TotalMilliseconds;
         for (var redirects = 0; redirects <= MaxRedirects; redirects++)
         {
             if (url.Scheme is not ("http" or "https") || !_options.AllowedHosts.Contains(url.Host)) break;
 
-            var response = await route.FetchAsync(new() { Url = url.AbsoluteUri, MaxRedirects = 0 });
+            var response = await route.FetchAsync(new() { Url = url.AbsoluteUri, MaxRedirects = 0, Timeout = milliseconds });
             if (response.Status is not (301 or 302 or 303 or 307 or 308) ||
                 !response.Headers.TryGetValue("location", out var location))
             {
@@ -249,7 +253,7 @@ internal sealed class PlaywrightPdfConverter(
         }
 
         logger.LogWarning("{Report}: blocked request to {Url}. Add the host to AllowedHosts if intended.",
-            report, url.GetLeftPart(UriPartial.Path));
+            request.ReportPath, url.GetLeftPart(UriPartial.Path));
         await route.AbortAsync();
     }
 
