@@ -36,4 +36,7 @@ public sealed record PdfRenderOptions : RenderOptions
 
     /// <summary>Waits for an element matching this CSS selector before printing, for content built by scripts.</summary>
     public string? WaitForSelector { get; init; }
+
+    /// <summary>Time allowed for printing this document instead of <see cref="ReportForgeOptions.PdfTimeout"/>.</summary>
+    public TimeSpan? Timeout { get; init; }
 }

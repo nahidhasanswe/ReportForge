@@ -149,6 +149,50 @@ byte[] bundle = await engine.RenderMergedPdfAsync(
 - Merging holds all parts in memory and renders them one at a time. Parts keep their own page size. Page numbers
   start again in each part.
 
+## Background reports
+For reports that take too long for one request.
+
+```csharp
+builder.Services.AddReportForge().AddPlaywrightPdfConverter().AddBackgroundReportQueue();
+
+// From your own code, with any model or page settings:
+ReportJob job = await queue.EnqueueAsync(new ReportJobSubmission("Statement.cshtml") { Model = data }, ct);
+await foreach (var update in queue.WatchAsync(job.Id, ct)) { /* Queued, Running, Completed or Failed */ }
+await using Stream? pdf = await queue.OpenResultAsync(job.Id, ct);
+
+// Over HTTP, for signed-in users:
+app.MapReportQueueEndpoints("/api/reports", (http, request) => ValueTask.FromResult(
+    request.Report == "Statements/Monthly.cshtml" && http.User.IsInRole("Finance")
+        ? new PdfRenderOptions { Tenant = http.User.FindFirst("tenant")?.Value }
+        : null));                                                  // null refuses with 403
+```
+| Endpoint | Does |
+| :--- | :--- |
+| `POST enqueue` `{ "report": "...", "model": { } }` | `202` with `jobId`; `429` when a limit is reached |
+| `GET jobs/{id}` | Status |
+| `GET jobs/{id}/events` | The same as server-sent `status` events until it finishes |
+| `GET jobs/{id}/download` | The PDF; `409` until it is ready |
+| `DELETE jobs/{id}` | Removes a finished job and its PDF |
+
+**Access**
+- Every endpoint needs a signed-in user. A job is visible only to the user who queued it.
+- **The caller supplies the report data.** Allow only reports where that is acceptable: someone could otherwise
+  produce an official-looking document with figures of their choosing. Where data must come from your system,
+  write your own endpoint that loads it and calls `IReportQueue`, setting `Owner`. Note that `Owner` for the
+  built-in endpoints is the claim's issuer, a new line, and the user's id.
+- Tenant and page settings come from your function, never from the request.
+- Add rate limiting if users are not trusted. The limits are per user, not for total disk use.
+
+**Limits and lifetime** (`ReportQueueOptions`)
+- **The queue is in memory.** Unfinished jobs are lost when the application stops, and a second instance does not
+  see them: run one instance, or keep each user on the same one.
+- Finished jobs and PDFs are removed after `Retention` (1 hour).
+- PDFs are stored in `App_Data/report-jobs`. They contain report data: keep that folder out of source control.
+- Half of `MaxConcurrentPdfRenders` is used by default, so direct requests still get through.
+- Jobs may print for 5 minutes (`PdfTimeout`); `PdfRenderOptions.Timeout` sets it for one document.
+- `IReportBlobStore` and `IReportJobStore` can be replaced (cloud storage, a database). Register yours first.
+  No cloud store is included.
+
 ## Catalog and changes
 ```csharp
 IReadOnlyList<ReportDescriptor> reports = catalog.GetReports();   // IReportCatalog, always current

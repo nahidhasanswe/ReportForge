@@ -2,3 +2,4 @@
 **/obj/
 .git/
 artifacts/
+**/App_Data/

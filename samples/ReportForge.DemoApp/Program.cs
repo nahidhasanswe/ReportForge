@@ -16,7 +16,9 @@ builder.Services.AddReportForge(options =>
 })
 .AddPlaywrightPdfConverter()
 // A compiled component, rendered and listed like the .cshtml templates.
-.AddRazorReport<MonthlySummaryReport>("Monthly/Summary.razor");
+.AddRazorReport<MonthlySummaryReport>("Monthly/Summary.razor")
+// Reports produced in the background; PDFs are kept for an hour under App_Data/.
+.AddBackgroundReportQueue();
 
 // Optional: with a connection string (after running Data/setup.sql) the Sales report can read from SQL Server.
 //   ConnectionStrings__ReportForge="Server=...;Database=ReportForgeDemo;..." dotnet run
@@ -94,6 +96,24 @@ if (connectionString is not null)
         CancellationToken ct) => Results.File(await engine.RenderPdfFromSpAsync(
             procedures, "Sales/RegionSales.cshtml", new { Year = year ?? DateTime.Today.Year }, cancellationToken: ct),
             "application/pdf"));
+
+// Background rendering, driven from server code. For HTTP access by signed-in users there is
+// app.MapReportQueueEndpoints("/api/reports", authorize); this demo has no sign-in, so it does not use it.
+if (app.Environment.IsDevelopment())
+{
+    app.MapGet("/queue/{name}", async (string name, IReportQueue queue, IWebHostEnvironment env, CancellationToken ct) =>
+    {
+        if (!reports.TryGetValue(name, out var report)) return Results.NotFound();
+        var job = await queue.EnqueueAsync(new ReportJobSubmission(report) { Json = await Sample(env, report, ct) }, ct);
+        return Results.Redirect($"/queue/jobs/{job.Id}");
+    });
+    app.MapGet("/queue/jobs/{id}", async (string id, IReportQueue queue, CancellationToken ct) =>
+        await queue.FindAsync(id, ct) is { } job
+            ? Results.Json(new { state = job.State.ToString(), job.Size, job.Error, download = $"/queue/jobs/{job.Id}/pdf" })
+            : Results.NotFound());
+    app.MapGet("/queue/jobs/{id}/pdf", async (string id, IReportQueue queue, CancellationToken ct) =>
+        await queue.OpenResultAsync(id, ct) is { } pdf ? Results.File(pdf, "application/pdf") : Results.NotFound());
+}
 
 // A typed model posted by the caller.
 app.MapPost("/invoice.pdf", async (InvoiceDto model, IReportEngine engine, CancellationToken ct) =>

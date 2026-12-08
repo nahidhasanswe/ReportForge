@@ -30,3 +30,10 @@ public sealed class ReportCompilationException(IReadOnlyList<ReportDiagnostic> d
         "Report compilation failed." + string.Concat(diagnostics.Select(d =>
             $"{Environment.NewLine}{d.File}({d.Line},{d.Column}): {d.Message}"));
 }
+
+/// <summary>The background queue, or the owner's share of it, is full.</summary>
+public sealed class ReportQueueFullException : Exception
+{
+    /// <summary>Creates the exception.</summary>
+    public ReportQueueFullException(string message) : base(message) { }
+}

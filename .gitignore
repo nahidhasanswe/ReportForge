@@ -5,3 +5,4 @@ artifacts/
 .DS_Store
 .vs/
 .idea/
+App_Data/

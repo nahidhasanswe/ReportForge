@@ -1,0 +1,40 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+using ReportForge;
+using ReportForge.Queue;
+
+namespace Microsoft.Extensions.DependencyInjection;
+
+/// <summary>Registers background reports.</summary>
+public static class ReportForgeQueueExtensions
+{
+    /// <summary>
+    /// Adds <see cref="IReportQueue"/> and the worker that serves it. To use other storage, register your own
+    /// <see cref="IReportJobStore"/> or <see cref="IReportBlobStore"/> before calling this.
+    /// </summary>
+    public static IReportForgeBuilder AddBackgroundReportQueue(
+        this IReportForgeBuilder builder, Action<ReportQueueOptions>? configure = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        var services = builder.Services;
+
+        var options = services.AddOptions<ReportQueueOptions>()
+            .Validate(o => o.Capacity > 0 && o.MaxPendingJobsPerOwner > 0 && o.MaxStoredJobsPerOwner > 0,
+                "Capacity and the per-owner limits must be at least 1.")
+            .Validate(o => o.Workers is null or > 0, "Workers must be at least 1.")
+            .Validate(o => o.Retention > TimeSpan.Zero && o.PdfTimeout > TimeSpan.Zero, "Retention and PdfTimeout must be positive.")
+            .Validate(o => !string.IsNullOrWhiteSpace(o.ResultsDirectory), "ResultsDirectory must be set.")
+            .ValidateOnStart();
+        if (configure is not null) options.Configure(configure);
+
+        services.TryAddSingleton<IReportJobStore, InMemoryReportJobStore>();
+        services.TryAddSingleton<IReportBlobStore>(sp => new FileReportBlobStore(Path.GetFullPath(
+            sp.GetRequiredService<IOptions<ReportQueueOptions>>().Value.ResultsDirectory,
+            sp.GetRequiredService<IHostEnvironment>().ContentRootPath)));
+        services.TryAddSingleton<ReportQueue>();
+        services.TryAddSingleton<IReportQueue>(sp => sp.GetRequiredService<ReportQueue>());
+        services.AddHostedService<ReportBackgroundWorker>();
+        return builder;
+    }
+}

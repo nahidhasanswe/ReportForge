@@ -45,13 +45,15 @@ internal sealed class PlaywrightPdfConverter(
     {
         ArgumentNullException.ThrowIfNull(request);
         var print = PrintParameters.From(request.Options, _options.DefaultPdfFormat);
+        var limit = TimeLimit(request.Options);
+        if (limit <= TimeSpan.Zero) throw new ArgumentException("The PDF timeout must be positive.", nameof(request));
 
         await _slots.WaitAsync(cancellationToken);
         FileStream? file = null;
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(_options.PdfTimeout);
+            timeout.CancelAfter(limit);
             try
             {
                 file = CreateTemporaryFile();
@@ -68,7 +70,7 @@ internal sealed class PlaywrightPdfConverter(
             catch (Exception ex) when (timeout.IsCancellationRequested || ex is System.TimeoutException)
             {
                 throw new ReportPdfException(
-                    $"'{request.ReportPath}' did not finish within {_options.PdfTimeout.TotalSeconds:0.#}s.", ex);
+                    $"'{request.ReportPath}' did not finish within {limit.TotalSeconds:0.#}s.", ex);
             }
             catch (PlaywrightException ex)
             {
@@ -81,6 +83,8 @@ internal sealed class PlaywrightPdfConverter(
             _slots.Release();
         }
     }
+
+    private TimeSpan TimeLimit(PdfRenderOptions options) => options.Timeout ?? _options.PdfTimeout;
 
     private static FileStream CreateTemporaryFile()
     {
@@ -144,7 +148,7 @@ internal sealed class PlaywrightPdfConverter(
         await context.RouteWebSocketAsync("**/*", socket => _ = socket.CloseAsync());
 
         var page = await context.NewPageAsync();
-        var milliseconds = (float)_options.PdfTimeout.TotalMilliseconds;
+        var milliseconds = (float)TimeLimit(request.Options).TotalMilliseconds;
         page.SetDefaultTimeout(milliseconds);
         await page.GotoAsync(documentUrl.AbsoluteUri, new() { WaitUntil = WaitUntilState.Load });
         if (request.Options.WaitForSelector is { } selector) await page.WaitForSelectorAsync(selector);

@@ -25,7 +25,7 @@ procedures, background jobs, streaming and merging, tenants, helpers and AI tool
 | 3 | `RenderPdfToStreamAsync`, `RenderMergedPdfAsync` | Done | Step C. "Zero-LOH" holds for PDF output only, see section 7 |
 | 3 | Playwright page pool, hosted lifecycle service | Different | Fresh context per document, lazy start, crash recovery |
 | 4 | EF Core stored procedure library | Done | Step F; tested on SQL Server 2025 only. Interface differs slightly: `ResultSet` list, `FindReportProcedureAsync` |
-| 5 | Background queue, job endpoints, blob store | Missing | |
+| 5 | Background queue, job endpoints, blob store | Done | Step G: in memory, local disk, SSE (no SignalR); no S3 or Azure store |
 | 6 | Local CSS, fonts and images; `document.fonts.ready`; print defaults | Done | Bengali checked by eye on macOS with the bundled font; Arabic and CJK use system fonts |
 | 6 | Base64 inlining (`InlineLocalAssets`) | Done | Step D |
 | 6 | Watermarks | Done | Step D |
@@ -75,7 +75,7 @@ Size: S, M, L (relative).
 | **D. Authoring features** | Tenant overrides, `@Report` (images, QR), watermarks, asset inlining, `ReloadMode`, studio tenant switcher, demo receipt layout and Bengali font | L | Each shown in the demo with tests; tenant keys cannot traverse paths. **Done** |
 | **E. Razor components** | `RazorComponentRenderer`, registration, studio listing | M | A `.razor` report renders to PDF with CSS and sample data. **Done**; AOT not claimed |
 | **F. EF Core** | New package: executor, mapper, parameter conversion, `*.sp.json`, schema inspector, **Run SP** | L | Single and multi-result procedures render, tested on a real SQL Server. **Done** |
-| **G. Background queue** | Queue, worker, endpoints, local blob store, authorization | M | Enqueue, status, download, ownership and restart behaviour tested |
+| **G. Background queue** | Queue, worker, endpoints, local blob store, authorization | M | Enqueue, status, download, ownership and restart behaviour tested. **Done** |
 | **H. Gotenberg** | New package, asset handling, PDF/A | M | Same sample reports pass on both providers |
 | **I. Tooling and release** | `ReportVerifier`, `SKILL.md`, MCP endpoint, package READMEs, licence | M | A fresh app installs the packages and passes verification |
 
