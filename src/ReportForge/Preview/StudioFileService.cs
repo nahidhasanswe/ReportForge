@@ -1,6 +1,9 @@
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using ReportForge.Discovery;
+using ReportForge.Rendering;
 using ReportForge.Security;
 
 namespace ReportForge.Preview;
@@ -19,20 +22,56 @@ internal sealed class StudioFileException(int status, string message, string? cu
 /// Reads and writes the files the studio may touch. Saving keeps the file's byte order mark and line
 /// endings, never overwrites a change it has not seen, and replaces the file in one step.
 /// </summary>
-internal sealed class StudioFileService(ReportPathResolver paths)
+internal sealed class StudioFileService(
+    ReportPathResolver paths, IOptions<ReportForgeOptions> options, IHostEnvironment environment, ComponentReports components)
 {
+    /// <summary>
+    /// Marks a component source file. A report path cannot start with <c>~</c>, so the two never collide.
+    /// </summary>
+    public const string ComponentPrefix = "~components/";
+
     private const int MaxBytes = 1024 * 1024;
     private static readonly string[] EditableExtensions = [".cshtml", ".css"];
+    private static readonly string[] ComponentExtensions = [".razor"];
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     private static readonly byte[] Bom = [0xEF, 0xBB, 0xBF];
     private static readonly char[] ForbiddenCharacters = ['<', '>', ':', '"', '|', '?', '*'];
 
     private readonly SemaphoreSlim _writes = new(1, 1);
 
-    public IReadOnlyList<string> List() => ReportDirectory.Scan(paths.Root).Keys
-        .Where(path => HasEditableExtension(path) && IsAllowed(path))
-        .Order(StringComparer.Ordinal)
-        .ToList();
+    // Looked up each time: the folder may be created while the application runs.
+    private ReportPathResolver? Components =>
+        options.Value.StudioComponentsDirectory is { Length: > 0 } folder
+        && Path.GetFullPath(folder, environment.ContentRootPath) is var full && Directory.Exists(full)
+            ? new ReportPathResolver(full)
+            : null;
+
+    public IReadOnlyList<string> List()
+    {
+        var files = ReportDirectory.Scan(paths.Root).Keys
+            .Where(path => HasExtension(path, EditableExtensions) && IsAllowed(paths.Root, path));
+        if (Components is { } source)
+        {
+            files = files.Concat(ReportDirectory.Scan(source.Root).Keys
+                .Where(path => HasExtension(path, ComponentExtensions) && !IsBuildOutput(path) && IsAllowed(source.Root, path))
+                .Select(path => ComponentPrefix + path));
+        }
+        return files.Order(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>
+    /// For each component report, its source file: the one named after the component. Reports whose component has
+    /// no such file, or more than one, are left out.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> ComponentSources()
+    {
+        var sources = List().Where(path => path.StartsWith(ComponentPrefix, StringComparison.Ordinal))
+            .ToLookup(path => Path.GetFileNameWithoutExtension(path), StringComparer.Ordinal);
+        return components.All
+            .Select(report => (Report: report.Key, Files: sources[report.Value.Name].ToList()))
+            .Where(match => match.Files.Count == 1)
+            .ToDictionary(match => match.Report, match => match.Files[0], StringComparer.Ordinal);
+    }
 
     public async Task<StudioFile> ReadAsync(string path, CancellationToken cancellationToken)
     {
@@ -127,34 +166,47 @@ internal sealed class StudioFileService(ReportPathResolver paths)
 
     private static string VersionOf(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 
-    private static bool HasEditableExtension(string path) =>
-        EditableExtensions.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase));
+    private static bool HasExtension(string path, string[] extensions) =>
+        extensions.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase));
 
+    private static bool IsBuildOutput(string path) => path.Split('/')[..^1]
+        .Any(part => part.Equals("bin", StringComparison.OrdinalIgnoreCase) || part.Equals("obj", StringComparison.OrdinalIgnoreCase));
+
+    // Relative is the name the studio uses; Full is the file.
     private (string Relative, string Full) Locate(string path, string? suffix = null)
     {
+        var root = paths;
+        var prefix = "";
+        var extensions = EditableExtensions;
+        if (suffix is null && path.StartsWith(ComponentPrefix, StringComparison.Ordinal))
+        {
+            root = Components ?? throw new StudioFileException(422, "Editing component source is not set up.");
+            (path, prefix, extensions) = (path[ComponentPrefix.Length..], ComponentPrefix, ComponentExtensions);
+        }
+
         string relative;
         try
         {
-            relative = paths.Resolve(path);
+            relative = root.Resolve(path);
         }
         catch (ReportPathException ex)
         {
             throw new StudioFileException(422, ex.Message);
         }
 
-        var allowedType = suffix is null ? HasEditableExtension(relative) : relative.EndsWith(suffix, StringComparison.OrdinalIgnoreCase);
+        var allowedType = suffix is null ? HasExtension(relative, extensions) : relative.EndsWith(suffix, StringComparison.OrdinalIgnoreCase);
         if (!allowedType)
-            throw new StudioFileException(422, $"Only {suffix ?? string.Join(" and ", EditableExtensions)} files can be edited.");
-        if (!IsAllowed(relative))
+            throw new StudioFileException(422, $"Only {suffix ?? string.Join(" and ", extensions)} files can be edited.");
+        if (!IsAllowed(root.Root, relative) || (prefix.Length > 0 && IsBuildOutput(relative)))
             throw new StudioFileException(422, $"'{path}' is hidden, linked or has a name that is not allowed.");
 
-        return (relative, System.IO.Path.Combine(paths.Root, relative));
+        return (prefix + relative, System.IO.Path.Combine(root.Root, relative));
     }
 
     // No hidden entries, no links anywhere along the way, and names that work on every platform.
-    private bool IsAllowed(string relative)
+    private static bool IsAllowed(string root, string relative)
     {
-        var current = paths.Root;
+        var current = root;
         foreach (var part in relative.Split('/'))
         {
             if (part.StartsWith('.') || part.EndsWith('.') || part.EndsWith(' ') || part.StartsWith(' ')
@@ -168,6 +220,8 @@ internal sealed class StudioFileService(ReportPathResolver paths)
 
     private static string Starter(string path) => path.EndsWith(".css", StringComparison.OrdinalIgnoreCase)
         ? "/* Styles */\n"
+        : path.EndsWith(".razor", StringComparison.OrdinalIgnoreCase)
+        ? "<h1>New component</h1>\n\n@code {\n}\n"
         : """
           <!DOCTYPE html>
           <html>

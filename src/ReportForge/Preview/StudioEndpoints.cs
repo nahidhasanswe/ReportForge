@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Threading.Channels;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -211,16 +212,29 @@ internal static class StudioEndpoints
             response.Headers.CacheControl = "no-store";
             response.Headers["X-Accel-Buffering"] = "no";
 
+            // New code applied by hot reload; one pending signal is enough however many arrive.
+            var applied = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
+            void CodeApplied() => applied.Writer.TryWrite(true);
+            StudioHotReload.Applied += CodeApplied;
             try
             {
                 await using var changes = catalog.WatchAsync(stop.Token).GetAsyncEnumerator(stop.Token);
                 var next = changes.MoveNextAsync().AsTask(); // subscribes before the client is told it is connected
+                var code = applied.Reader.ReadAsync(stop.Token).AsTask();
                 try
                 {
                     await Send(": connected\n\n");
                     while (true)
                     {
-                        if (await Task.WhenAny(next, Task.Delay(Heartbeat, stop.Token)) != next)
+                        var first = await Task.WhenAny(next, code, Task.Delay(Heartbeat, stop.Token));
+                        if (first == code)
+                        {
+                            await code;
+                            await Send("event: code\ndata: {}\n\n");
+                            code = applied.Reader.ReadAsync(stop.Token).AsTask();
+                            continue;
+                        }
+                        if (first != next)
                         {
                             stop.Token.ThrowIfCancellationRequested();
                             await Send(": keep-alive\n\n");
@@ -236,11 +250,16 @@ internal static class StudioEndpoints
                     // An enumerator cannot be disposed while a move is pending.
                     await stop.CancelAsync();
                     await next.ContinueWith(t => t.Exception, TaskScheduler.Default);
+                    await code.ContinueWith(t => t.Exception, TaskScheduler.Default);
                 }
             }
             catch (OperationCanceledException)
             {
                 // The tab closed or the application is stopping.
+            }
+            finally
+            {
+                StudioHotReload.Applied -= CodeApplied;
             }
 
             async Task Send(string text)

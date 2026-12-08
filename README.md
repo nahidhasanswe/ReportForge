@@ -109,7 +109,29 @@ byte[] pdf = await engine.RenderPdfAsync("Monthly/Summary.razor", summary);
   (`Reports/Monthly/` here). Scoped `.razor.css` files are not applied; link a stylesheet instead.
 - With `@inject ReportRazorHelper Report`, use `@Report.QrCodeMarkup(...)` instead of `QrCode`.
 - Tenants replace a component's stylesheets and images, not the component; read `Report.Tenant` to vary content.
-- The studio previews components; it does not edit them.
+- The studio previews components, and can edit their source: see below.
+
+### Editing components in the studio
+```csharp
+builder.Services.AddReportForge(o =>
+{
+    o.StudioAllowEditing = builder.Environment.IsDevelopment();
+    o.StudioComponentsDirectory = "Components";   // folder with your .razor files, from the content root
+});
+```
+```bash
+DOTNET_WATCH_RESTART_ON_RUDE_EDIT=true dotnet watch
+```
+- The `.razor` files appear under **Component source**. Choosing a component report opens the file named after
+  its component class.
+- A component is compiled, so saving only changes the source. Under `dotnet watch` the studio refreshes once the
+  change is applied, by hot reload or by a restart. Without it, restart the application yourself.
+- If the code does not compile, the preview keeps the last good version and the error is in the `dotnet watch`
+  terminal, not in the editor.
+- The environment variable above lets `dotnet watch` restart without stopping to ask.
+- The folder must be part of the project you are running. A published application has no source to edit.
+- The studio page is left without a closing body tag, so that `dotnet watch` does not add its reload script to
+  it: a reload would lose unsaved edits.
 - Native AOT is not supported: the library depends on MVC.
 
 ## Stored procedures
@@ -281,6 +303,7 @@ builder.Services.AddReportForge(o => o.StudioAllowEditing = builder.Environment.
 
 - Off by default, and ignored outside the Development environment, even with a policy.
 - Edits and creates `.cshtml` and `.css` files; the preview updates when you save (Ctrl/Cmd+S).
+- `.razor` component source can be edited too: see [Editing components in the studio](#editing-components-in-the-studio).
 - A file changed elsewhere is never overwritten without asking. Every write is logged.
 - There is no server-side undo: keep reports under git. Rename and delete are not available.
 - Colouring only; there is no C# autocomplete.

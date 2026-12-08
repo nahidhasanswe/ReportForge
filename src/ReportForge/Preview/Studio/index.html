@@ -90,7 +90,7 @@
   <nav id="tree" aria-label="Reports"></nav>
   <div id="newFile" class="bar" hidden>
     <button id="newStart">New file</button>
-    <input id="newPath" hidden placeholder="Folder/Name.cshtml" aria-label="New file path">
+    <input id="newPath" hidden placeholder="Folder/Name.cshtml or ~components/Name.razor" aria-label="New file path">
     <button id="newCreate" hidden>Create</button>
     <button id="newCancel" hidden>Cancel</button>
     <div id="newNote" class="note bad" hidden></div>
@@ -172,6 +172,7 @@
   let savedSample = null;            // report whose "Saved to disk" note is still showing
   let files = [], active = null, editor = null, monacoApi = null, diagnostics = [], closing = null;
   const tabs = new Map();            // open files: { model, version, saved, saving, conflict, justSaved }
+  let sources = {}, watching = false;   // component reports' source files; whether dotnet watch runs the app
 
   async function api(path, body, signal) {
     const options = { signal, headers: {} };
@@ -199,7 +200,11 @@
 
   const folderOf = path => path.slice(0, path.lastIndexOf('/') + 1);
   const nameOf = path => path.slice(path.lastIndexOf('/') + 1);
-  const isComponent = path => /\.razor$/i.test(path);
+  // A component report is a name for compiled code; its source, if the studio may edit it, is a separate file.
+  const isSource = path => path.startsWith('~components/');
+  const isComponent = path => /\.razor$/i.test(path) && !isSource(path);
+  const fileFor = report => isComponent(report) ? sources[report] : report;
+  const folderLabel = folder => folder.replace(/^~components/, 'Component source').replace(/\/$/, '');
   const isDirty = tab => tab.model.getValue() !== tab.saved;
 
   // Editing shows every editable file; otherwise just the reports.
@@ -209,7 +214,7 @@
     tree.replaceChildren();
     const entries = editing
       ? files.map(path => ({ path, label: nameOf(path), report: reports.find(r => r.relativePath === path) }))
-        // Compiled components are previewed here but edited in the project.
+        // Component reports are listed under their report names too.
         .concat(reports.filter(r => isComponent(r.relativePath))
           .map(r => ({ path: r.relativePath, label: nameOf(r.relativePath), report: r })))
       : reports.map(r => ({ path: r.relativePath, label: r.displayName, report: r }));
@@ -219,9 +224,10 @@
     for (const entry of shown) {
       if (folderOf(entry.path) !== folder) {
         folder = folderOf(entry.path);
-        if (folder) tree.append(element('div', 'folder', folder.slice(0, -1)));
+        if (folder) tree.append(element('div', 'folder', folderLabel(folder)));
       }
-      const selected = editing && !isComponent(entry.path) ? entry.path === active : entry.path === current;
+      const selected = editing && !isComponent(entry.path) ? entry.path === active
+        : entry.path === current;
       const button = element('button', 'report' + (selected ? ' on' : ''));
       button.dataset.path = entry.path;
       const dirty = (!editing && drafts.has(entry.path)) || (tabs.has(entry.path) && isDirty(tabs.get(entry.path)));
@@ -230,7 +236,7 @@
       if (editing && entry.path === current) button.append(element('span', 'badge', 'previewing'));
       button.onclick = async () => {
         if (entry.report) await select(entry.path);
-        if (editing && !isComponent(entry.path)) await openFile(entry.path);
+        if (editing) await openSource(entry.path);
       };
       tree.append(button);
     }
@@ -253,7 +259,10 @@
   async function loadReports() {
     reports = await (await api('api/reports')).json();
     await loadTenants();
-    if (editing) files = await (await api('api/files')).json();
+    if (editing) {
+      files = await (await api('api/files')).json();
+      ({ sources, watching } = await (await api('api/components')).json());
+    }
     drawTree();
   }
 
@@ -558,6 +567,13 @@
 
   const fileUrl = path => 'api/file?path=' + encodeURIComponent(path);
 
+  async function openSource(entry) {
+    const file = isSource(entry) ? entry : fileFor(entry);
+    if (file) await openFile(file);
+    else $('fileNote').textContent =
+      'This is a compiled component. To edit it here, set StudioComponentsDirectory to its source folder.';
+  }
+
   async function openFile(path, line) {
     if (!editor) return;
     if (!tabs.has(path)) {
@@ -566,9 +582,10 @@
       catch (error) { $('fileNote').textContent = error.message; return; }
       if (!tabs.has(path)) {
         const model = monacoApi.editor.createModel(file.content, path.toLowerCase().endsWith('.css') ? 'css' : 'razor');
-        const tab = { model, version: file.version, saved: model.getValue(), saving: false, conflict: null, justSaved: false };
+        const tab = { model, version: file.version, saved: model.getValue(), saving: false, conflict: null, justSaved: false,
+                      pending: null };   // a note about a saved component that the app has not picked up yet
         tabs.set(path, tab);
-        model.onDidChangeContent(() => { tab.justSaved = false; drawTabs(); drawTree(); });
+        model.onDidChangeContent(() => { tab.justSaved = false; tab.pending = null; drawTabs(); drawTree(); });
       }
     }
     activate(path);
@@ -614,7 +631,7 @@
     $('fileNote').textContent = !tab ? 'Choose a file to edit'
       : asking ? `${nameOf(active)} has unsaved changes.`
       : tab.conflict ? tab.conflict.message
-      : failure ?? (isDirty(tab) ? `${active} · unsaved changes` : tab.justSaved ? `Saved ${active}` : active);
+      : failure ?? (isDirty(tab) ? `${active} · unsaved changes` : tab.pending ?? (tab.justSaved ? `Saved ${active}` : active));
     $('fileBar').classList.toggle('bad', !!tab?.conflict || asking);
   }
 
@@ -652,6 +669,7 @@
       tab.saved = content;
       tab.conflict = null;
       tab.justSaved = !isDirty(tab);   // stays until the next edit, even when the watcher redraws
+      if (isSource(path)) awaitCode(tab, content);
       drawTabs();
       drawTree();
     } catch (error) {
@@ -662,6 +680,28 @@
     } finally {
       tab.saving = false;
     }
+  }
+
+  // Saving a component only changes its source. Say what has to happen before the preview can show it.
+  function awaitCode(tab, content) {
+    if (!watching) {
+      tab.pending = 'Saved. Compiled code: restart the app to see it, or run it with dotnet watch.';
+      return;
+    }
+    tab.pending = 'Saved. Waiting for dotnet watch to apply it…';
+    setTimeout(() => {
+      if (tab.saved !== content || tab.pending === null) return;
+      tab.pending = 'Saved, but not applied yet. Look for errors or a question in the dotnet watch terminal.';
+      drawTabs();
+    }, 20000);
+  }
+
+  // Hot reload applied new code, or the app restarted with it.
+  function codeApplied() {
+    for (const tab of tabs.values()) {
+      if (tab.pending && watching) { tab.pending = null; tab.justSaved = true; }
+    }
+    drawTabs();
   }
 
   async function revertFile() {
@@ -815,9 +855,10 @@
   let connectedBefore = false;
   const events = new EventSource(base + 'api/watch');
   events.addEventListener('change', onFilesChanged);
+  events.addEventListener('code', async () => { codeApplied(); await onFilesChanged(); });
   events.onopen = () => {
     $('live').textContent = 'live';
-    if (connectedBefore) onFilesChanged();   // catch up after a restart of the app
+    if (connectedBefore) { codeApplied(); onFilesChanged(); }   // catch up after a restart of the app
     connectedBefore = true;
   };
   events.onerror = () => { $('live').textContent = 'reconnecting'; };
@@ -831,12 +872,13 @@
     const first = reports.find(r => r.relativePath === wanted) ?? reports[0];
     if (first) {
       await select(first.relativePath);
-      if (editing && !isComponent(first.relativePath)) await openFile(first.relativePath);
+      if (editing && fileFor(first.relativePath)) await openSource(first.relativePath);
     }
     if (editorFailure) $('fileNote').textContent = editorFailure.message ?? 'The editor could not be loaded.';
   }
   start().catch(showError);
 })();
 </script>
-</body>
-</html>
+<!-- The closing body and html tags are left out on purpose (HTML allows it). dotnet watch puts its reload
+     script before the former, and that script covers or reloads the studio while a component is rebuilding,
+     which would lose unsaved edits. The studio follows restarts itself. -->

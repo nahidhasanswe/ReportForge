@@ -41,6 +41,11 @@ internal static class EditorEndpoints
         });
 
         group.MapGet("/api/files", (StudioFileService files) => Results.Json(files.List()));
+        group.MapGet("/api/components", (StudioFileService files) => Results.Json(new
+        {
+            sources = files.ComponentSources(),
+            watching = Environment.GetEnvironmentVariable("DOTNET_WATCH") == "1",
+        }));
         group.MapGet("/api/file", (string path, StudioFileService files, CancellationToken ct) =>
             Run(() => files.ReadAsync(path, ct)));
         group.MapPost("/api/file", (SaveFileRequest request, StudioFileService files, HttpContext http, ILoggerFactory logs,

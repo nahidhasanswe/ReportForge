@@ -105,6 +105,18 @@ builder.Services.AddReportForge()
 The model arrives in a `[Parameter]` named `Model`. Stylesheets and `Summary.sample.json` go in
 `Reports/Monthly/`; scoped `.razor.css` files are not applied. In components use `Report.QrCodeMarkup`.
 
+To edit `.razor` files in the studio, also name their source folder, and run the app with `dotnet watch`:
+```csharp
+builder.Services.AddReportForge(o =>
+{
+    o.StudioAllowEditing = builder.Environment.IsDevelopment();
+    o.StudioComponentsDirectory = "Components";
+});
+```
+Components are compiled, so a save shows in the preview only after `dotnet watch` applies it (set
+`DOTNET_WATCH_RESTART_ON_RUDE_EDIT=true` so that it never stops to ask) or after you restart the app. Compile
+errors appear in that terminal, not in the editor.
+
 ## Preview studio
 ```csharp
 if (app.Environment.IsDevelopment()) app.MapReportForgeStudio();
@@ -159,6 +171,7 @@ See also `ReportForge.Mcp`.
 | `Watermark` | none | Applied to every render |
 | `InlineLocalAssets` | `false` | Self-contained HTML |
 | `StudioAllowRemoteAccess`, `StudioAllowEditing` | `false` | See Preview studio |
+| `StudioComponentsDirectory` | none | `.razor` source folder the editor may change |
 
 ## Troubleshooting
 
@@ -168,6 +181,8 @@ See also `ReportForge.Mcp`.
 | "Chromium is not installed" | Call `ReportForgeBrowser.Install()` |
 | HTML has no styles in your own page | Set `InlineLocalAssets`; only the studio and converters serve report files |
 | Changes are not picked up | Set `UsePollingWatcher = true` |
+| A `.razor` file cannot be edited in the studio | Set `StudioAllowEditing` and `StudioComponentsDirectory` |
+| A saved component does not change the preview | Run with `dotnet watch`, and look there for compile errors |
 
 ## Limitations
 Native AOT is not supported (rendering uses MVC). Folder templates use Razor runtime compilation, which .NET 10

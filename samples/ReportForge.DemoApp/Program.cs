@@ -14,6 +14,8 @@ var reportForge = builder.Services.AddReportForge(options =>
     options.ReportsDirectory = "Reports";
     // Lets the studio change templates. Only honoured in Development: templates are executable C#.
     options.StudioAllowEditing = builder.Environment.IsDevelopment();
+    // ...and the .razor components too. Run with "dotnet watch" to see those changes without restarting.
+    options.StudioComponentsDirectory = "Components";
 })
 // A compiled component, rendered and listed like the .cshtml templates.
 .AddRazorReport<MonthlySummaryReport>("Monthly/Summary.razor")

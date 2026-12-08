@@ -58,6 +58,13 @@ public sealed class ReportForgeOptions
     /// </summary>
     public bool StudioAllowEditing { get; set; }
 
+    /// <summary>
+    /// Folder with the source of your <c>.razor</c> report components, relative to the content root, so that the
+    /// studio can edit them too (needs <see cref="StudioAllowEditing"/>). They are compiled into the application:
+    /// run it with <c>dotnet watch</c> to see changes without restarting by hand.
+    /// </summary>
+    public string? StudioComponentsDirectory { get; set; }
+
     /// <summary>Paper format used when neither the template's CSS nor the call specifies one.</summary>
     public string DefaultPdfFormat { get; set; } = "A4";
 

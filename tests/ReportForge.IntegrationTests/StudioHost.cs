@@ -24,7 +24,8 @@ public sealed class StudioHost : IAsyncDisposable
     public string Root => Path.Combine(_temp.FullName, "Reports");
 
     public static async Task<StudioHost> StartAsync(
-        string environment = "Development", bool requirePolicy = false, string? pathBase = null, bool editing = false)
+        string environment = "Development", bool requirePolicy = false, string? pathBase = null, bool editing = false,
+        string? componentsDirectory = null)
     {
         var host = new StudioHost();
         host.Write("_Assets/base.css", "body { background: url(/_Assets/dot.svg) } h1 { color: rgb(0, 90, 160) }");
@@ -45,7 +46,20 @@ public sealed class StudioHost : IAsyncDisposable
         });
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.Services.AddReportForge(o => o.StudioAllowEditing = editing).AddPlaywrightPdfConverter();
+        var reportForge = builder.Services.AddReportForge(o =>
+        {
+            o.StudioAllowEditing = editing;
+            o.StudioComponentsDirectory = componentsDirectory;
+        }).AddPlaywrightPdfConverter();
+        if (componentsDirectory is not null)
+        {
+            // Source files beside the reports directory; the compiled component is the test project's own.
+            host.WriteSource("Card.razor", "<h1>Card</h1>\n");
+            host.WriteSource("Shared/Badge.razor", "<span />\n");
+            host.WriteSource("obj/Generated.razor", "build output");
+            host.WriteSource("Notes.cs", "// not editable");
+            reportForge.AddRazorReport<Components.Card>("Cards/Card.razor");
+        }
         builder.Services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions, TestAuthentication>("Test", null);
         builder.Services.AddAuthorizationBuilder().AddPolicy("Admins", p => p.RequireRole("admin"));
 
@@ -61,6 +75,15 @@ public sealed class StudioHost : IAsyncDisposable
         host.Url = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
         host.Client = new HttpClient { BaseAddress = new Uri($"{host.Url}{pathBase}/report-studio/") };
         return host;
+    }
+
+    public string SourcePath(string relativePath) => Path.Combine(_temp.FullName, "Components", relativePath);
+
+    public void WriteSource(string relativePath, string content)
+    {
+        var path = SourcePath(relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, content);
     }
 
     public void Write(string relativePath, string content)
