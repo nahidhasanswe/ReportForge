@@ -1,5 +1,7 @@
-@page { size: A4; margin: 15mm; }
-* { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-body { font-family: Helvetica, Arial, sans-serif; color: #222; }
-thead { display: table-header-group; }
-tr, .no-break { break-inside: avoid; }
+/* Colour, table header and row-splitting defaults are added by ReportForge. */
+@page {
+  size: A4;
+  margin: 15mm 15mm 20mm;
+  @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 9px Helvetica, Arial, sans-serif; }
+}
+body { font-family: Helvetica, Arial, sans-serif; color: #222; margin: 0; }

@@ -13,6 +13,9 @@ public sealed class ReportNotFoundException(string reportPath)
 /// <summary>The model or JSON payload does not fit the template.</summary>
 public sealed class ReportModelException(string message, Exception? inner = null) : ReportException(message, inner);
 
+/// <summary>A PDF could not be produced.</summary>
+public sealed class ReportPdfException(string message, Exception? inner = null) : ReportException(message, inner);
+
 /// <summary>One compiler message, with the position in the template when known.</summary>
 public sealed record ReportDiagnostic(string? File, int Line, int Column, string Message);
 

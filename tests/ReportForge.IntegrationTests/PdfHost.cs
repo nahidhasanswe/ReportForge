@@ -1,0 +1,76 @@
+using System.Collections.Concurrent;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using UglyToad.PdfPig;
+
+namespace ReportForge.IntegrationTests;
+
+/// <summary>A throwaway reports directory plus a real host and a real Chromium.</summary>
+public sealed class PdfHost : IAsyncDisposable
+{
+    private readonly DirectoryInfo _temp = Directory.CreateTempSubdirectory("reportforge-pdf-");
+    private readonly LogCollector _logs = new();
+    private readonly WebApplication _app;
+
+    public PdfHost(Action<ReportForgeOptions>? configure = null)
+    {
+        Directory.CreateDirectory(Root);
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            ApplicationName = typeof(PdfHost).Assembly.GetName().Name,
+            ContentRootPath = _temp.FullName
+        });
+        builder.Logging.ClearProviders().AddProvider(_logs);
+        builder.Services.AddReportForge(configure);
+        _app = builder.Build();
+    }
+
+    public string Root => Path.Combine(_temp.FullName, "Reports");
+    public IReportEngine Engine => _app.Services.GetRequiredService<IReportEngine>();
+    public IServiceProvider Services => _app.Services;
+    public IReadOnlyCollection<string> Logs => _logs.Messages;
+
+    public void Write(string relativePath, string content)
+    {
+        var path = Path.Combine(Root, relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, content);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _app.DisposeAsync();
+        _temp.Delete(recursive: true);
+    }
+
+    private sealed class LogCollector : ILoggerProvider, ILogger
+    {
+        public ConcurrentQueue<string> Messages { get; } = new();
+        public ILogger CreateLogger(string categoryName) => this;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+        public void Log<TState>(LogLevel level, EventId id, TState state, Exception? ex, Func<TState, Exception?, string> format)
+        {
+            if (IsEnabled(level)) Messages.Enqueue(format(state, ex));
+        }
+        public void Dispose() { }
+    }
+}
+
+public sealed record PdfPageInfo(int Width, int Height, string Text, int Images, string[] Fonts);
+
+public static class Pdf
+{
+    /// <summary>Page sizes in whole points, plus each page's text without spaces.</summary>
+    public static List<PdfPageInfo> Read(byte[] bytes)
+    {
+        using var document = PdfDocument.Open(bytes);
+        return document.GetPages().Select(p => new PdfPageInfo(
+            (int)Math.Round(p.Width), (int)Math.Round(p.Height),
+            string.Concat(p.Letters.Select(l => l.Value)).Replace(" ", ""),
+            p.GetImages().Count(),
+            p.Letters.Select(l => l.FontName ?? "").Distinct().ToArray())).ToList();
+    }
+}

@@ -16,4 +16,15 @@ public interface IReportEngine
     /// <summary>Renders a report to HTML using a JSON document as its model.</summary>
     /// <inheritdoc cref="RenderHtmlAsync" path="/exception"/>
     Task<string> RenderHtmlFromJsonAsync(string reportPath, string json, CancellationToken cancellationToken = default);
+
+    /// <summary>Renders a report to PDF using a .NET object as its model.</summary>
+    /// <inheritdoc cref="RenderHtmlAsync" path="/exception"/>
+    /// <exception cref="ReportPdfException">The PDF could not be produced.</exception>
+    Task<byte[]> RenderPdfAsync(string reportPath, object? model = null, PdfRenderOptions? options = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Renders a report to PDF using a JSON document as its model.</summary>
+    /// <inheritdoc cref="RenderPdfAsync" path="/exception"/>
+    Task<byte[]> RenderPdfFromJsonAsync(string reportPath, string json, PdfRenderOptions? options = null,
+        CancellationToken cancellationToken = default);
 }

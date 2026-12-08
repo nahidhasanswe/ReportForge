@@ -9,11 +9,20 @@ internal sealed class ReportPathResolver
 
     public string Root { get; }
 
+    /// <summary>As <see cref="Resolve(string)"/>, and also requires the given extension.</summary>
+    public string Resolve(string requested, string requiredSuffix)
+    {
+        var relative = Resolve(requested);
+        return relative.EndsWith(requiredSuffix, StringComparison.OrdinalIgnoreCase)
+            ? relative
+            : throw new ReportPathException($"'{requested}' must end with '{requiredSuffix}'.");
+    }
+
     /// <summary>
     /// Returns the normalised path relative to the root, using '/' separators.
-    /// Rejects rooted paths, traversal, symlinks leading outside the root, and unexpected extensions.
+    /// Rejects rooted paths, traversal and symlinks leading outside the root.
     /// </summary>
-    public string Resolve(string requested, string requiredSuffix)
+    public string Resolve(string requested)
     {
         if (string.IsNullOrWhiteSpace(requested) || requested.Contains('\0'))
             throw new ReportPathException("A report path is required.");
@@ -25,9 +34,6 @@ internal sealed class ReportPathResolver
         var full = Path.GetFullPath(Path.Combine(Root, normalised));
         if (!IsInside(Root, full) || !IsInside(RealPath(Root), RealPath(full)))
             throw new ReportPathException($"'{requested}' is outside the reports directory.");
-
-        if (!full.EndsWith(requiredSuffix, StringComparison.OrdinalIgnoreCase))
-            throw new ReportPathException($"'{requested}' must end with '{requiredSuffix}'.");
 
         return Path.GetRelativePath(Root, full).Replace(Path.DirectorySeparatorChar, '/');
     }

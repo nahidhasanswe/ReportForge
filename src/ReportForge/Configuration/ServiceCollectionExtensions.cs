@@ -2,7 +2,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using ReportForge;
+using ReportForge.Assets;
 using ReportForge.Compilation;
+using ReportForge.Pdf;
 using ReportForge.Rendering;
 using ReportForge.Security;
 
@@ -16,7 +18,9 @@ public static class ReportForgeServiceCollectionExtensions
         this IServiceCollection services, Action<ReportForgeOptions>? configure = null)
     {
         var options = services.AddOptions<ReportForgeOptions>()
-            .Validate(o => !string.IsNullOrWhiteSpace(o.ReportsDirectory), "ReportsDirectory must be set.");
+            .Validate(o => !string.IsNullOrWhiteSpace(o.ReportsDirectory), "ReportsDirectory must be set.")
+            .Validate(o => o.MaxConcurrentPdfRenders > 0, "MaxConcurrentPdfRenders must be at least 1.")
+            .Validate(o => o.PdfTimeout > TimeSpan.Zero, "PdfTimeout must be positive.");
         if (configure is not null) options.Configure(configure);
 
         services.TryAddSingleton(sp => new ReportPathResolver(Path.GetFullPath(
@@ -26,6 +30,9 @@ public static class ReportForgeServiceCollectionExtensions
         RuntimeRazorTemplateCompiler.Register(services);
 
         services.TryAddSingleton<RazorFileRenderer>();
+        services.TryAddSingleton<ReportAssetProvider>();
+        services.TryAddSingleton<ChromiumBrowserProvider>();
+        services.TryAddSingleton<IPdfConverter, PlaywrightPdfConverter>();
         services.TryAddSingleton<IReportEngine, ReportEngine>();
         return services;
     }
