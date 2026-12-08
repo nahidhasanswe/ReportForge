@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="reportforge-base" content="__BASE__">
+<meta name="reportforge-editing" content="__EDITING__">
 <title>ReportForge Studio</title>
 <style>
   :root {
@@ -44,6 +45,7 @@
   .note { padding: 5px 12px; border-top: 1px solid var(--line); color: var(--muted); }
   .note.bad { color: var(--bad); background: var(--bad-soft); }
   .note.ok { color: var(--ok); }
+  .bar.bad { color: var(--bad); background: var(--bad-soft); }
   #stage { flex: 1; min-height: 0; position: relative; background: var(--canvas); overflow: auto; }
   #sheet { display: block; margin: 16px auto; border: 0; background: #fff; height: calc(100% - 32px); box-shadow: 0 2px 14px rgb(0 0 0 / .18); }
   #pdf { display: block; width: 100%; height: 100%; border: 0; }
@@ -51,7 +53,26 @@
   #error h2 { margin: 0 0 8px; font-size: 15px; }
   #error pre { white-space: pre-wrap; margin: 6px 0; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   #status { margin-left: auto; color: var(--muted); }
+  #samplePane { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .split { background: var(--line); }
+  .split:hover, .split.dragging { background: var(--accent); }
+  .split.v { cursor: col-resize; }
+  .split.h { cursor: row-resize; flex: 0 0 5px; }
+  body.editing { grid-template-columns: var(--side, 220px) 5px var(--editor, 1fr) 5px minmax(0, 1fr); }
+  body.editing #side { border-right: 0; }
+  body.editing #tree { flex: 1; border-bottom: 0; }
+  body.editing #samplePane { flex: 0 0 var(--sample, 220px); }
+  #editorPane { background: var(--panel); }
+  #tabs { display: flex; overflow-x: auto; border-bottom: 1px solid var(--line); min-height: 34px; }
+  .tab { display: flex; align-items: center; border-right: 1px solid var(--line); white-space: nowrap; }
+  .tab button { border: 0; border-radius: 0; padding: 7px 8px; background: none; }
+  .tab.on { background: var(--accent-soft); color: var(--accent); }
+  #editorHost { flex: 1; min-height: 120px; position: relative; }
+  #newFile input { flex: 1; min-width: 0; }
   @media (max-width: 760px) {
+    .split { display: none; }
+    body.editing { grid-template-columns: 1fr; grid-template-rows: auto 90vh 80vh; }
+    #editorHost { min-height: 300px; }
     body { grid-template-columns: 1fr; grid-template-rows: auto 80vh; height: auto; }
     #tree { max-height: 200px; }
     #json { min-height: 220px; }
@@ -60,9 +81,21 @@
 </head>
 <body>
 <section id="side">
-  <header><h1>ReportForge Studio</h1><span id="live" class="badge">connecting</span></header>
+  <header>
+    <h1>ReportForge Studio</h1>
+    <span id="editingBadge" class="badge" hidden title="Templates can be changed from this page">editing</span>
+    <span id="live" class="badge">connecting</span>
+  </header>
   <input id="search" type="search" placeholder="Search reports" aria-label="Search reports">
   <nav id="tree" aria-label="Reports"></nav>
+  <div id="newFile" class="bar" hidden>
+    <button id="newStart">New file</button>
+    <input id="newPath" hidden placeholder="Folder/Name.cshtml" aria-label="New file path">
+    <button id="newCreate" hidden>Create</button>
+    <button id="newCancel" hidden>Cancel</button>
+    <div id="newNote" class="note bad" hidden></div>
+  </div>
+  <div id="samplePane">
   <div class="bar">
     <strong id="samplePath" style="flex:1; overflow-wrap:anywhere">Sample data</strong>
     <button id="reload" hidden title="Discard your edits and load the file">Reload from disk</button>
@@ -71,7 +104,24 @@
   </div>
   <textarea id="json" spellcheck="false" aria-label="Sample JSON"></textarea>
   <div id="jsonNote" class="note" role="status"></div>
+  </div>
 </section>
+
+<div id="splitSide" class="split v" hidden></div>
+<section id="editorPane" hidden>
+  <div id="tabs" role="tablist"></div>
+  <div id="fileBar" class="bar">
+    <span id="fileNote" style="flex:1" role="status"></span>
+    <button id="overwrite" hidden>Overwrite</button>
+    <button id="revert" hidden>Reload from disk</button>
+    <button id="discard" hidden>Discard changes and close</button>
+    <button id="keep" hidden>Keep editing</button>
+    <button id="saveFile" title="Ctrl/Cmd+S">Save file</button>
+  </div>
+  <div id="editorHost"></div>
+  <div id="splitSample" class="split h"></div>
+</section>
+<div id="splitEditor" class="split v" hidden></div>
 
 <section>
   <div class="bar">
@@ -79,6 +129,7 @@
     <button id="modePdf">PDF</button>
     <label>Paper
       <select id="paper">
+        <option value="auto" selected>Auto (from CSS)</option>
         <option value="210mm,15mm">A4</option>
         <option value="297mm,15mm">A4 landscape</option>
         <option value="216mm,15mm">Letter</option>
@@ -87,7 +138,7 @@
       </select>
     </label>
     <label>Zoom
-      <select id="zoom"><option value="0.5">50%</option><option value="0.75">75%</option><option value="1" selected>100%</option><option value="1.25">125%</option><option value="1.5">150%</option></select>
+      <select id="zoom"><option value="fit" selected>Fit width</option><option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option><option value="1.25">125%</option><option value="1.5">150%</option></select>
     </label>
     <label title="Applies to PDF output; the HTML preview never runs scripts"><input id="scripts" type="checkbox"> PDF scripts</label>
     <button id="refresh">Refresh</button>
@@ -105,10 +156,14 @@
 <script>
 (() => {
   const base = document.querySelector('meta[name="reportforge-base"]').content;
+  const editing = document.querySelector('meta[name="reportforge-editing"]').content === 'true';
   const $ = id => document.getElementById(id);
   const drafts = new Map();          // unsaved edits per report
   let reports = [], current = null, mode = 'html', diskJson = '', pdfUrl = null;
   let running = null, typingTimer = 0, scrollTop = 0;
+  let savedSample = null;            // report whose "Saved to disk" note is still showing
+  let files = [], active = null, editor = null, monacoApi = null, diagnostics = [], closing = null;
+  const tabs = new Map();            // open files: { model, version, saved, saving, conflict, justSaved }
 
   async function api(path, body, signal) {
     const options = { signal, headers: {} };
@@ -122,7 +177,7 @@
       const text = await response.text();
       let error;
       try { error = JSON.parse(text); } catch { error = { message: text || response.statusText }; }
-      throw Object.assign(new Error(error.message), { details: error });
+      throw Object.assign(new Error(error.message), { details: error, status: response.status });
     }
     return response;
   }
@@ -134,35 +189,50 @@
     return node;
   };
 
+  const folderOf = path => path.slice(0, path.lastIndexOf('/') + 1);
+  const nameOf = path => path.slice(path.lastIndexOf('/') + 1);
+  const isDirty = tab => tab.model.getValue() !== tab.saved;
+
+  // Editing shows every editable file; otherwise just the reports.
   function drawTree() {
     const query = $('search').value.trim().toLowerCase();
     const tree = $('tree');
     tree.replaceChildren();
+    const entries = editing
+      ? files.map(path => ({ path, label: nameOf(path), report: reports.find(r => r.relativePath === path) }))
+      : reports.map(r => ({ path: r.relativePath, label: r.displayName, report: r }));
+    const shown = entries.filter(e => e.path.toLowerCase().includes(query))
+      .sort((a, b) => folderOf(a.path).localeCompare(folderOf(b.path)) || a.label.localeCompare(b.label));
     let folder = null;
-    const folderOf = r => r.relativePath.slice(0, r.relativePath.lastIndexOf('/') + 1);
-    const shown = reports.filter(r => r.relativePath.toLowerCase().includes(query))
-      .sort((a, b) => folderOf(a).localeCompare(folderOf(b)) || a.displayName.localeCompare(b.displayName));
-    for (const report of shown) {
-      if (folderOf(report) !== folder) {
-        folder = folderOf(report);
+    for (const entry of shown) {
+      if (folderOf(entry.path) !== folder) {
+        folder = folderOf(entry.path);
         if (folder) tree.append(element('div', 'folder', folder.slice(0, -1)));
       }
-      const button = element('button', 'report' + (report.relativePath === current ? ' on' : ''));
-      button.dataset.path = report.relativePath;
-      button.append(element('span', '', report.displayName + (drafts.has(report.relativePath) ? ' •' : '')));
-      if (report.layout) button.append(element('span', 'badge', report.layout.split('/').pop()));
-      button.onclick = () => select(report.relativePath);
+      const selected = editing ? entry.path === active : entry.path === current;
+      const button = element('button', 'report' + (selected ? ' on' : ''));
+      button.dataset.path = entry.path;
+      const dirty = (!editing && drafts.has(entry.path)) || (tabs.has(entry.path) && isDirty(tabs.get(entry.path)));
+      button.append(element('span', '', entry.label + (dirty ? ' •' : '')));
+      if (entry.report?.layout && !editing) button.append(element('span', 'badge', entry.report.layout.split('/').pop()));
+      if (editing && entry.path === current) button.append(element('span', 'badge', 'previewing'));
+      button.onclick = async () => {
+        if (entry.report) await select(entry.path);
+        if (editing) await openFile(entry.path);
+      };
       tree.append(button);
     }
-    if (!shown.length) tree.append(element('div', 'folder', reports.length ? 'No match' : 'No reports found'));
+    if (!shown.length) tree.append(element('div', 'folder', entries.length ? 'No match' : 'No reports found'));
   }
 
   async function loadReports() {
     reports = await (await api('api/reports')).json();
+    if (editing) files = await (await api('api/files')).json();
     drawTree();
   }
 
   async function select(path) {
+    if (current !== path) savedSample = null;
     current = path;
     scrollTop = 0;
     location.hash = encodeURIComponent(path);
@@ -188,8 +258,9 @@
     try {
       JSON.parse($('json').value.trim() || '{}');
       const dirty = drafts.has(current);
-      note.textContent = dirty ? 'Valid JSON · unsaved changes' : 'Valid JSON';
-      note.className = 'note';
+      const saved = !dirty && savedSample === current;
+      note.textContent = dirty ? 'Valid JSON · unsaved changes' : saved ? 'Saved to disk' : 'Valid JSON';
+      note.className = saved ? 'note ok' : 'note';
       return true;
     } catch (error) {
       note.textContent = error.message;
@@ -221,6 +292,7 @@
         $('sheet').srcdoc = html;
       }
       $('error').hidden = true;
+      setDiagnostics([]);
       $('status').textContent = `Rendered in ${Math.round(performance.now() - started)} ms`;
     } catch (error) {
       if (error.name === 'AbortError' || controller !== running) return;
@@ -233,26 +305,86 @@
     const box = $('error');
     const titles = { compile: 'Template error', model: 'Model error', runtime: 'Error while rendering', pdf: 'PDF error' };
     box.replaceChildren(element('h2', '', titles[error.details?.type] ?? 'Request failed'), element('pre', '', error.message));
-    for (const d of error.details?.diagnostics ?? [])
+    setDiagnostics(error.details?.diagnostics ?? []);
+    for (const d of error.details?.diagnostics ?? []) {
       box.append(element('pre', '', `${d.file ?? ''} (line ${d.line}, column ${d.column})\n${d.message}`));
+      if (editing && files.includes(d.file)) {
+        const open = element('button', '', `Open ${nameOf(d.file)} at line ${d.line}`);
+        open.onclick = () => openFile(d.file, d.line);
+        box.append(open);
+      }
+    }
     box.hidden = false;
   }
 
-  // The sheet imitates paper: a fixed width, with the usual print margin as padding.
-  function applyPaper() {
-    const [width, padding] = $('paper').value.split(',');
-    const sheet = $('sheet');
-    sheet.style.width = width;
-    sheet.style.zoom = $('zoom').value;
-    const doc = sheet.contentDocument;
-    if (!doc?.head) return;
-    let style = doc.getElementById('reportforge-paper');
-    if (!style) {
-      style = doc.createElement('style');
-      style.id = 'reportforge-paper';
-      doc.head.append(style);
+  // Reads the page size from the report's own @page rules, in the preview document.
+  function paperFromCss(doc) {
+    let size = '', margin = '';
+    const walk = rules => {
+      for (const rule of rules) {
+        if (rule.constructor.name === 'CSSPageRule') {
+          if (rule.selectorText) continue;
+          size = /(?:^|[{;\s])size\s*:\s*([^;}]+)/.exec(rule.cssText)?.[1].trim() || size;
+          margin = rule.style.marginLeft || margin;
+        } else if (rule.styleSheet) walk(rule.styleSheet.cssRules);
+        else if (rule.cssRules && !/^@media\s+screen/.test(rule.cssText)) walk(rule.cssRules);
+      }
+    };
+    for (const sheet of doc.styleSheets) {
+      try { walk(sheet.cssRules); } catch { /* a stylesheet from another host cannot be read */ }
     }
+
+    const named = { a3: ['297mm', '420mm'], a4: ['210mm', '297mm'], a5: ['148mm', '210mm'], letter: ['216mm', '279mm'], legal: ['216mm', '356mm'] };
+    const words = size.toLowerCase().split(/\s+/);
+    const name = words.find(w => named[w]);
+    const lengths = words.filter(w => /^[\d.]+(mm|cm|in|px|pt|pc|q)$/.test(w));
+    let width = '210mm', label = 'A4';
+    if (name) {
+      const landscape = words.includes('landscape');
+      width = named[name][landscape ? 1 : 0];
+      label = name.toUpperCase() + (landscape ? ' landscape' : '');
+    } else if (lengths.length) {
+      width = lengths[0];
+      label = width;
+    } else if (words.includes('landscape')) {
+      width = '297mm';
+      label = 'A4 landscape';
+    }
+    const narrow = width.endsWith('mm') && parseFloat(width) <= 100;
+    return { width, padding: margin || (narrow ? '4mm' : '15mm'), label };
+  }
+
+  // The sheet imitates paper: a fixed width, with the print margin as padding.
+  function applyPaper() {
+    const sheet = $('sheet');
+    const doc = sheet.contentDocument;
+    doc?.getElementById('reportforge-paper')?.remove();
+    let width, padding;
+    if ($('paper').value === 'auto') {
+      const paper = doc?.head ? paperFromCss(doc) : { width: '210mm', padding: '15mm', label: '' };
+      ({ width, padding } = paper);
+      $('paper').options[0].textContent = paper.label ? `Auto (${paper.label})` : 'Auto (from CSS)';
+    } else {
+      [width, padding] = $('paper').value.split(',');
+    }
+    sheet.style.width = width;
+    applyZoom();
+    if (!doc?.head) return;
+    const style = doc.createElement('style');
+    style.id = 'reportforge-paper';
     style.textContent = `html { padding: ${padding}; background: #fff; }`;
+    doc.head.append(style);
+  }
+
+  // "Fit width" shrinks a sheet wider than the pane; it never enlarges.
+  function applyZoom() {
+    const sheet = $('sheet'), stage = $('stage');
+    if (sheet.hidden) return;
+    sheet.style.zoom = 1;
+    const room = stage.clientWidth - 32;
+    const zoom = $('zoom').value === 'fit' ? Math.min(1, room / sheet.offsetWidth) : Number($('zoom').value);
+    sheet.style.zoom = zoom;
+    sheet.style.height = `${(stage.clientHeight - 32) / zoom}px`;   // still fills the pane when scaled
   }
 
   function setMode(next) {
@@ -262,19 +394,19 @@
     $('sheet').hidden = mode !== 'html';
     $('pdf').hidden = mode !== 'pdf';
     $('paper').disabled = $('zoom').disabled = mode !== 'html';   // the PDF viewer has its own zoom
+    applyZoom();
     render();
   }
 
   async function save() {
     if (!current || !checkJson()) return;
-    const path = current, json = $('json').value.trim() || '{}';
+    const path = current, json = $('json').value.trim() ? $('json').value : '{}\n';
     try {
       await api('api/save-sample', { report: path, json });
       drafts.delete(path);
+      savedSample = path;
       await loadReports();
       if (path === current) await loadSample();
-      $('jsonNote').textContent = 'Saved to disk';
-      $('jsonNote').className = 'note ok';
     } catch (error) {
       $('jsonNote').textContent = error.message;
       $('jsonNote').className = 'note bad';
@@ -302,6 +434,7 @@
 
   async function onFilesChanged() {
     await loadReports();
+    if (editing) await syncTabs();
     if (current && !reports.some(r => r.relativePath === current)) current = null;
     if (!current) {
       if (reports.length) await select(reports[0].relativePath);
@@ -311,9 +444,280 @@
     render();
   }
 
+  // Re-indents without parsing the values, so 25.00 stays 25.00 and large numbers keep every digit.
+  function formatJson(text) {
+    const tokens = text.match(/"(?:\\.|[^"\\])*"|[{}\[\],:]|[^\s{}\[\],:"]+/g) ?? [];
+    let out = '', depth = 0;
+    const line = () => '\n' + '  '.repeat(depth);
+    tokens.forEach((token, i) => {
+      if (token === '{' || token === '[') {
+        const empty = tokens[i + 1] === (token === '{' ? '}' : ']');
+        out += token;
+        depth++;
+        if (!empty) out += line();
+      } else if (token === '}' || token === ']') {
+        const empty = tokens[i - 1] === (token === '}' ? '{' : '[');
+        depth--;
+        out += (empty ? '' : line()) + token;
+      } else if (token === ',') out += token + line();
+      else if (token === ':') out += ': ';
+      else out += token;
+    });
+    return out + '\n';
+  }
+
+  // ---------- template editing ----------
+
+  function loadMonaco() {
+    return new Promise((resolve, reject) => {
+      const script = element('script');
+      script.src = base + 'editor/vs/loader.js';
+      script.onload = () => {
+        window.require.config({ paths: { vs: new URL(base + 'editor/vs', location.href).href } });
+        window.require(['vs/editor/editor.main'], () => resolve(window.monaco),
+          () => reject(new Error('The editor could not be loaded.')));
+      };
+      script.onerror = () => reject(new Error('The editor could not be loaded.'));
+      document.head.append(script);
+    });
+  }
+
+  function setDiagnostics(next) {
+    diagnostics = next;
+    markErrors();
+  }
+
+  function markErrors() {
+    if (!monacoApi) return;
+    for (const [path, tab] of tabs) {
+      monacoApi.editor.setModelMarkers(tab.model, 'reportforge', diagnostics.filter(d => d.file === path).map(d => {
+        const line = Math.min(Math.max(d.line, 1), tab.model.getLineCount());
+        return { severity: monacoApi.MarkerSeverity.Error, message: d.message,
+                 startLineNumber: line, endLineNumber: line, startColumn: 1, endColumn: tab.model.getLineMaxColumn(line) };
+      }));
+    }
+  }
+
+  const fileUrl = path => 'api/file?path=' + encodeURIComponent(path);
+
+  async function openFile(path, line) {
+    if (!editor) return;
+    if (!tabs.has(path)) {
+      let file;
+      try { file = await (await api(fileUrl(path))).json(); }
+      catch (error) { $('fileNote').textContent = error.message; return; }
+      if (!tabs.has(path)) {
+        const model = monacoApi.editor.createModel(file.content, path.toLowerCase().endsWith('.css') ? 'css' : 'razor');
+        const tab = { model, version: file.version, saved: model.getValue(), saving: false, conflict: null, justSaved: false };
+        tabs.set(path, tab);
+        model.onDidChangeContent(() => { tab.justSaved = false; drawTabs(); drawTree(); });
+      }
+    }
+    activate(path);
+    markErrors();
+    if (line) {
+      editor.revealLineInCenter(line);
+      editor.setPosition({ lineNumber: line, column: 1 });
+    }
+    editor.focus();
+  }
+
+  function activate(path) {
+    active = path;
+    closing = null;
+    editor.setModel(path ? tabs.get(path).model : null);
+    drawTabs();
+    drawTree();
+  }
+
+  function drawTabs(failure) {
+    const strip = $('tabs');
+    strip.replaceChildren();
+    for (const [path, tab] of tabs) {
+      const item = element('div', 'tab' + (path === active ? ' on' : ''));
+      const title = element('button', '', nameOf(path) + (isDirty(tab) ? ' •' : ''));
+      title.title = path;
+      title.setAttribute('role', 'tab');
+      title.dataset.tab = path;
+      title.onclick = () => activate(path);
+      const close = element('button', '', '×');
+      close.setAttribute('aria-label', 'Close ' + path);
+      close.onclick = () => closeTab(path, false);
+      item.append(title, close);
+      strip.append(item);
+    }
+
+    const tab = tabs.get(active);
+    const asking = closing !== null && closing === active;
+    $('overwrite').hidden = $('revert').hidden = asking || !tab?.conflict;
+    $('discard').hidden = $('keep').hidden = !asking;
+    $('saveFile').hidden = asking || !!tab?.conflict;
+    $('saveFile').disabled = !tab;
+    $('fileNote').textContent = !tab ? 'Choose a file to edit'
+      : asking ? `${nameOf(active)} has unsaved changes.`
+      : tab.conflict ? tab.conflict.message
+      : failure ?? (isDirty(tab) ? `${active} · unsaved changes` : tab.justSaved ? `Saved ${active}` : active);
+    $('fileBar').classList.toggle('bad', !!tab?.conflict || asking);
+  }
+
+  function closeTab(path, discard) {
+    const tab = tabs.get(path);
+    if (!tab) return;
+    if (!discard && isDirty(tab)) {
+      activate(path);
+      closing = path;
+      drawTabs();
+      return;
+    }
+    tabs.delete(path);
+    closing = null;
+    if (active === path) activate([...tabs.keys()].pop() ?? null);
+    else { drawTabs(); drawTree(); }
+    tab.model.dispose();
+  }
+
+  // Replaces the text as an edit, so the cursor stays put and undo still works.
+  function setText(tab, text) {
+    tab.model.pushEditOperations([], [{ range: tab.model.getFullModelRange(), text }], () => null);
+    tab.saved = tab.model.getValue();
+  }
+
+  async function saveFile(overwrite = false) {
+    const path = active, tab = tabs.get(path);
+    if (!tab || tab.saving || (tab.conflict && !overwrite)) return;
+    const content = tab.model.getValue();
+    tab.saving = true;
+    try {
+      const file = await (await api('api/file',
+        { path, content, version: tab.conflict ? tab.conflict.version : tab.version })).json();
+      tab.version = file.version;
+      tab.saved = content;
+      tab.conflict = null;
+      tab.justSaved = !isDirty(tab);   // stays until the next edit, even when the watcher redraws
+      drawTabs();
+      drawTree();
+    } catch (error) {
+      if (error.status === 409) {
+        tab.conflict = { message: error.message, version: error.details.version ?? null };
+        drawTabs();
+      } else drawTabs(error.message);
+    } finally {
+      tab.saving = false;
+    }
+  }
+
+  async function revertFile() {
+    const path = active, tab = tabs.get(path);
+    if (!tab) return;
+    try {
+      const file = await (await api(fileUrl(path))).json();
+      setText(tab, file.content);
+      tab.version = file.version;
+      tab.conflict = null;
+      drawTabs();
+      drawTree();
+    } catch (error) {
+      if (error.status === 404) closeTab(path, true);
+      else drawTabs(error.message);
+    }
+  }
+
+  // Brings open files up to date after changes on disk, without losing unsaved work.
+  async function syncTabs() {
+    for (const [path, tab] of [...tabs]) {
+      const before = tab.version;
+      let file = null;
+      try { file = await (await api(fileUrl(path))).json(); }
+      catch (error) { if (error.status !== 404) continue; }
+      if (tabs.get(path) !== tab || tab.saving || tab.version !== before) continue;   // saved meanwhile
+
+      if (!file) {
+        if (isDirty(tab)) tab.conflict = { message: `'${path}' was deleted on disk.`, version: null };
+        else closeTab(path, true);
+      } else if (file.version === tab.version) {
+        tab.conflict = null;
+      } else if (!isDirty(tab) || tab.model.getValue() === file.content) {
+        setText(tab, file.content);
+        tab.version = file.version;
+        tab.conflict = null;
+      } else {
+        tab.conflict = { message: `'${path}' changed on disk.`, version: file.version };
+      }
+    }
+    drawTabs();
+    drawTree();
+  }
+
+  function showNewFile(open) {
+    $('newStart').hidden = open;
+    $('newPath').hidden = $('newCreate').hidden = $('newCancel').hidden = !open;
+    $('newNote').hidden = true;
+    if (open) $('newPath').focus();
+  }
+
+  async function createFile() {
+    const path = $('newPath').value.trim();
+    if (!path) return;
+    try {
+      const file = await (await api('api/file/new', { path })).json();
+      showNewFile(false);
+      $('newPath').value = '';
+      $('search').value = '';
+      await loadReports();
+      if (reports.some(r => r.relativePath === file.path)) await select(file.path);
+      await openFile(file.path);
+    } catch (error) {
+      $('newNote').textContent = error.message;
+      $('newNote').hidden = false;
+    }
+  }
+
+  function makeSplitter(handle, property, measure) {
+    handle.onpointerdown = down => {
+      down.preventDefault();
+      handle.setPointerCapture(down.pointerId);
+      handle.classList.add('dragging');
+      document.querySelectorAll('iframe').forEach(f => f.style.pointerEvents = 'none');
+      handle.onpointermove = move => document.body.style.setProperty(property, Math.max(140, measure(move)) + 'px');
+      handle.onpointerup = handle.onpointercancel = () => {
+        handle.onpointermove = null;
+        handle.classList.remove('dragging');
+        document.querySelectorAll('iframe').forEach(f => f.style.pointerEvents = '');
+      };
+    };
+  }
+
+  async function startEditing() {
+    document.body.classList.add('editing');
+    for (const id of ['editingBadge', 'newFile', 'splitSide', 'editorPane', 'splitEditor']) $(id).hidden = false;
+    $('editorPane').append($('samplePane'));
+    $('search').placeholder = 'Search files';
+    makeSplitter($('splitSide'), '--side', e => e.clientX);
+    makeSplitter($('splitEditor'), '--editor', e => e.clientX - $('editorPane').getBoundingClientRect().left);
+    makeSplitter($('splitSample'), '--sample', e => $('editorPane').getBoundingClientRect().bottom - e.clientY);
+
+    $('saveFile').onclick = () => saveFile();
+    $('overwrite').onclick = () => saveFile(true);
+    $('revert').onclick = revertFile;
+    $('discard').onclick = () => closeTab(active, true);
+    $('keep').onclick = () => { closing = null; drawTabs(); };
+    $('newStart').onclick = () => showNewFile(true);
+    $('newCancel').onclick = () => showNewFile(false);
+    $('newCreate').onclick = createFile;
+    $('newPath').onkeydown = e => { if (e.key === 'Enter') createFile(); if (e.key === 'Escape') showNewFile(false); };
+
+    monacoApi = await loadMonaco();
+    const dark = matchMedia('(prefers-color-scheme: dark)');
+    editor = monacoApi.editor.create($('editorHost'),
+      { model: null, automaticLayout: true, minimap: { enabled: false }, theme: dark.matches ? 'vs-dark' : 'vs', tabSize: 2 });
+    dark.onchange = () => monacoApi.editor.setTheme(dark.matches ? 'vs-dark' : 'vs');
+    drawTabs();
+  }
+
   $('search').oninput = drawTree;
   $('json').oninput = () => {
     if (!current) return;
+    savedSample = null;
     if ($('json').value === diskJson) drafts.delete(current); else drafts.set(current, $('json').value);
     $('reload').hidden = !drafts.has(current);
     const valid = checkJson();
@@ -323,7 +727,7 @@
   };
   $('format').onclick = () => {
     if (!checkJson()) return;
-    $('json').value = JSON.stringify(JSON.parse($('json').value.trim() || '{}'), null, 2);
+    $('json').value = formatJson($('json').value.trim() || '{}');
     $('json').oninput();
   };
   $('reload').onclick = async () => { drafts.delete(current); await loadSample(); drawTree(); render(); };
@@ -333,10 +737,18 @@
   $('modeHtml').onclick = () => setMode('html');
   $('modePdf').onclick = () => setMode('pdf');
   $('paper').onchange = $('zoom').onchange = applyPaper;
+  new ResizeObserver(applyZoom).observe($('stage'));
   $('scripts').onchange = () => { if (mode === 'pdf') render(); };
   $('sheet').onload = () => { applyPaper(); $('sheet').contentWindow?.scrollTo(0, scrollTop); };
+  // Capture phase: the code editor must not swallow the shortcut.
   addEventListener('keydown', e => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+    if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 's') return;
+    e.preventDefault();
+    if (editing && active && document.activeElement !== $('json')) saveFile();
+    else save();
+  }, true);
+  addEventListener('beforeunload', e => {
+    if (drafts.size || [...tabs.values()].some(isDirty)) e.preventDefault();
   });
 
   let connectedBefore = false;
@@ -349,12 +761,20 @@
   };
   events.onerror = () => { $('live').textContent = 'reconnecting'; };
 
-  applyPaper();
-  loadReports().then(() => {
+  async function start() {
+    applyPaper();
     const wanted = decodeURIComponent(location.hash.slice(1));
+    let editorFailure = null;
+    if (editing) await startEditing().catch(error => editorFailure = error);
+    await loadReports();
     const first = reports.find(r => r.relativePath === wanted) ?? reports[0];
-    if (first) select(first.relativePath);
-  }).catch(showError);
+    if (first) {
+      await select(first.relativePath);
+      if (editing) await openFile(first.relativePath);
+    }
+    if (editorFailure) $('fileNote').textContent = editorFailure.message ?? 'The editor could not be loaded.';
+  }
+  start().catch(showError);
 })();
 </script>
 </body>

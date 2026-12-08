@@ -27,6 +27,12 @@ public sealed class ReportForgeOptions
     /// </summary>
     public bool StudioAllowRemoteAccess { get; set; }
 
+    /// <summary>
+    /// Lets the preview studio change and create templates and stylesheets. Templates are executable C#, so
+    /// anyone who can use the studio can then run code on this machine. Ignored outside Development.
+    /// </summary>
+    public bool StudioAllowEditing { get; set; }
+
     /// <summary>Paper format used when neither the template's CSS nor the call specifies one.</summary>
     public string DefaultPdfFormat { get; set; } = "A4";
 

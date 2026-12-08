@@ -55,8 +55,26 @@ Ctrl/Cmd+S writes `{name}.sample.json`.
 - With a policy, use a browser sign-in scheme (cookies, Windows). The page cannot attach bearer tokens.
 - Behind a reverse proxy, configure forwarded headers so the app sees the public host name, or saving and rendering are rejected as cross-site.
 
-**HTML preview vs PDF.** HTML mode imitates the paper: pick the size yourself, and expect no page breaks,
-page numbers or scripts. PDF mode is the real output.
+**HTML preview vs PDF.** HTML mode imitates the paper, taking its size from the CSS `@page` rule (or the size you
+pick). Expect no page breaks, page numbers or scripts. PDF mode is the real output.
+
+### Editing templates
+```csharp
+builder.Services.AddReportForge(o => o.StudioAllowEditing = builder.Environment.IsDevelopment());
+```
+> **Warning:** templates are executable C#. With editing on, anyone who can use the studio can run any code on
+> that machine with the application's rights. A cross-site scripting flaw elsewhere in your application could
+> also drive the editor from a signed-in developer's browser.
+
+- Off by default, and ignored outside the Development environment, even with a policy.
+- Edits and creates `.cshtml` and `.css` files; the preview updates when you save (Ctrl/Cmd+S).
+- A file changed elsewhere is never overwritten without asking. Every write is logged.
+- There is no server-side undo: keep reports under git. Rename and delete are not available.
+- Colouring only; there is no C# autocomplete.
+- Each saved version of a template stays in memory until the application restarts.
+
+The editor is [Monaco](https://github.com/microsoft/monaco-editor) (MIT), bundled in the package;
+`tools/update-monaco.sh` rebuilds the bundled files.
 
 ## Run
     dotnet run --project samples/ReportForge.DemoApp -- install-browser

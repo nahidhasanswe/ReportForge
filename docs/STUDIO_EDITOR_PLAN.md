@@ -1,6 +1,6 @@
 # Plan: Editing Templates in the Preview Studio
 
-Status: proposed, not started.
+Status: implemented. Monaco 0.58.0 is bundled and adds about 2.4 MB (less than first expected).
 
 ## 1. Goal
 

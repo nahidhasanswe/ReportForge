@@ -6,6 +6,7 @@ using ReportForge.Assets;
 using ReportForge.Compilation;
 using ReportForge.Discovery;
 using ReportForge.Pdf;
+using ReportForge.Preview;
 using ReportForge.Rendering;
 using ReportForge.Security;
 
@@ -36,6 +37,7 @@ public static class ReportForgeServiceCollectionExtensions
 
         services.TryAddSingleton<RazorFileRenderer>();
         services.TryAddSingleton<ReportAssetProvider>();
+        services.TryAddSingleton<StudioFileService>();
         services.TryAddSingleton<ChromiumBrowserProvider>();
         services.TryAddSingleton<IPdfConverter, PlaywrightPdfConverter>();
         services.TryAddSingleton<IReportEngine, ReportEngine>();

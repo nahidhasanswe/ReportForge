@@ -109,7 +109,7 @@ tests/
 | **2. PDF pipeline (done)** | Browser lifecycle, converter, asset provider, print defaults, headers and footers | 20 concurrent renders succeed; A4 and 80mm samples have correct page sizes; recovery after a killed browser |
 | **3. Catalog and watcher (done)** | Discovery, sample pairing, debounced watcher | Adding, editing, renaming and deleting files is reflected without restart |
 | **4. Preview Studio (done)** | Endpoints, SSE, embedded UI, error overlay, security controls | Preview refreshes in about 1s; sample JSON saves; unauthorised access is refused |
-| **4b. Template editing in the studio** (proposed) | See `docs/STUDIO_EDITOR_PLAN.md` | Templates and CSS can be edited and previewed in the studio |
+| **4b. Template editing in the studio (done)** | See `docs/STUDIO_EDITOR_PLAN.md` | Templates and CSS can be edited and previewed in the studio |
 | **5. Packaging** | Targets file, embedded manifest, README, Dockerfile, CI | A fresh app installs the `.nupkg` and renders a PDF, locally and in a Linux container |
 
 PDF comes before the catalog (swapped from the original) because it carries more technical risk. Each phase extends the demo app, so there is always something runnable.

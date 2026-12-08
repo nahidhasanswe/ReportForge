@@ -20,7 +20,7 @@ internal sealed record StudioError(string Type, string Message, IReadOnlyList<Re
 
 internal static class StudioEndpoints
 {
-    private const int MaxSampleCharacters = 5 * 1024 * 1024;
+    private const int MaxSampleCharacters = 1024 * 1024;
     private static readonly TimeSpan Heartbeat = TimeSpan.FromSeconds(15);
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
@@ -35,7 +35,9 @@ internal static class StudioEndpoints
     {
         string BasePath(HttpContext http) => $"{http.Request.PathBase}{path.TrimEnd('/')}/";
 
-        group.MapGet("/", (HttpContext http) => Index(http, BasePath(http)));
+        group.MapGet("/", (HttpContext http, IHostEnvironment environment, IOptions<ReportForgeOptions> options) =>
+            Index(http, BasePath(http), EditorEndpoints.IsEnabled(environment, options.Value)));
+        EditorEndpoints.Map(group);
         group.MapGet("/api/reports", (IReportCatalog catalog) => Results.Json(catalog.GetReports()));
         group.MapGet("/api/sample", SampleAsync);
         group.MapPost("/api/render", (RenderRequest request, HttpContext http, IReportCatalog catalog, IReportEngine engine,
@@ -49,12 +51,14 @@ internal static class StudioEndpoints
             Asset(file, http, assets, BasePath(http) + "assets/"));
     }
 
-    private static IResult Index(HttpContext http, string basePath)
+    private static IResult Index(HttpContext http, string basePath, bool editing)
     {
         http.Response.Headers.CacheControl = "no-store";
         http.Response.Headers.XFrameOptions = "SAMEORIGIN";
-        return Results.Content(
-            Page.Value.Replace("__BASE__", System.Net.WebUtility.HtmlEncode(basePath)), "text/html; charset=utf-8");
+        var page = Page.Value
+            .Replace("__BASE__", System.Net.WebUtility.HtmlEncode(basePath))
+            .Replace("__EDITING__", editing ? "true" : "false");
+        return Results.Content(page, "text/html; charset=utf-8");
     }
 
     private static ReportDescriptor? Find(IReportCatalog catalog, string? report) =>
@@ -132,7 +136,7 @@ internal static class StudioEndpoints
         .TrimStart('/', '\\');
 
     private static async Task<IResult> SaveSampleAsync(
-        SaveSampleRequest request, IReportCatalog catalog, ReportPathResolver paths, CancellationToken cancellationToken)
+        SaveSampleRequest request, IReportCatalog catalog, StudioFileService files, CancellationToken cancellationToken)
     {
         if (Find(catalog, request.Report) is not { } report) return NotAReport(request.Report);
         if (request.Json is null || request.Json.Length > MaxSampleCharacters) return Invalid("The sample is empty or too large.");
@@ -146,33 +150,15 @@ internal static class StudioEndpoints
             return Invalid($"Invalid JSON at line {ex.LineNumber + 1}, position {ex.BytePositionInLine + 1}.");
         }
 
-        string relative;
         try
         {
-            relative = paths.Resolve(SamplePathOf(report), ".sample.json");
+            var saved = await files.SaveSampleAsync(SamplePathOf(report), request.Json, cancellationToken);
+            return Results.Json(new { path = saved.Path });
         }
-        catch (ReportPathException ex)
+        catch (StudioFileException ex)
         {
             return Invalid(ex.Message);
         }
-
-        // Write beside the target and rename, so a reader never sees half a file.
-        var target = Path.Combine(paths.Root, relative);
-        var temporary = $"{target}.{Guid.NewGuid():N}.tmp";
-        try
-        {
-            await File.WriteAllTextAsync(temporary, request.Json, cancellationToken);
-            File.Move(temporary, target, overwrite: true);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return Invalid($"The sample could not be written: {ex.GetType().Name}.");
-        }
-        finally
-        {
-            File.Delete(temporary);
-        }
-        return Results.Json(new { path = relative });
 
         static IResult Invalid(string message) =>
             Results.Json(new StudioError("save", message), statusCode: StatusCodes.Status422UnprocessableEntity);

@@ -13,6 +13,9 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Preview/Studio/index.html" LogicalName="ReportForge.Studio.index.html" />
+    <!-- Monaco editor, vendored by tools/update-monaco.sh -->
+    <EmbeddedResource Include="Preview/Studio/monaco/vs/**/*.gz" LogicalName="ReportForge.Editor/vs/%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="Preview/Studio/monaco/LICENSE;Preview/Studio/monaco/ThirdPartyNotices.txt" Pack="true" PackagePath="third-party/monaco-editor/" />
     <InternalsVisibleTo Include="ReportForge.Tests" />
     <InternalsVisibleTo Include="ReportForge.IntegrationTests" />
     <None Include="build/ReportForge.targets" Pack="true" PackagePath="build/;buildTransitive/" />

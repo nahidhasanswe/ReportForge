@@ -5,7 +5,12 @@ using ReportForge.DemoApp;
 if (args is ["install-browser"]) return ReportForgeBrowser.Install();
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddReportForge(options => options.ReportsDirectory = "Reports");
+builder.Services.AddReportForge(options =>
+{
+    options.ReportsDirectory = "Reports";
+    // Lets the studio change templates. Only honoured in Development: templates are executable C#.
+    options.StudioAllowEditing = builder.Environment.IsDevelopment();
+});
 
 var app = builder.Build();
 

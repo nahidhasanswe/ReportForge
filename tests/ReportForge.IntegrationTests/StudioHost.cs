@@ -24,7 +24,7 @@ public sealed class StudioHost : IAsyncDisposable
     public string Root => Path.Combine(_temp.FullName, "Reports");
 
     public static async Task<StudioHost> StartAsync(
-        string environment = "Development", bool requirePolicy = false, string? pathBase = null)
+        string environment = "Development", bool requirePolicy = false, string? pathBase = null, bool editing = false)
     {
         var host = new StudioHost();
         host.Write("_Assets/base.css", "body { background: url(/_Assets/dot.svg) } h1 { color: rgb(0, 90, 160) }");
@@ -45,7 +45,7 @@ public sealed class StudioHost : IAsyncDisposable
         });
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.Services.AddReportForge();
+        builder.Services.AddReportForge(o => o.StudioAllowEditing = editing);
         builder.Services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions, TestAuthentication>("Test", null);
         builder.Services.AddAuthorizationBuilder().AddPolicy("Admins", p => p.RequireRole("admin"));
 
