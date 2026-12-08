@@ -40,6 +40,28 @@ Without a PDF converter the PDF methods throw. To use another one, register your
 - **JavaScript** is off unless `PdfRenderOptions.EnableJavaScript` is set.
 - **Limits:** `MaxConcurrentPdfRenders` (default 4) and `PdfTimeout` (default 30s).
 
+## Large and combined documents
+```csharp
+// To a file or response body, without building a byte[] of the PDF.
+await engine.RenderPdfToStreamAsync("Statement.cshtml", destination, model, cancellationToken: ct);
+
+return Results.Stream(body => engine.RenderPdfToStreamAsync("Statement.cshtml", body, model, cancellationToken: ct),
+    "application/pdf");
+
+byte[] bundle = await engine.RenderMergedPdfAsync(
+[
+    new ReportPart("Invoice/Invoice.cshtml", invoice),
+    new ReportPart("Ticket/EventTicket.cshtml") { Json = ticketJson },
+], ct);
+```
+- The PDF is printed to a temporary file first, readable only by the application's user and deleted
+  afterwards. The temporary folder must be writable. A failed render writes nothing to your stream, and a slow
+  download does not occupy a render slot.
+- **Streaming covers the PDF coming out, not what goes in.** The HTML and every image, font and stylesheet still
+  pass through the application's memory, many times their size. Compress large images.
+- Merging holds all parts in memory and renders them one at a time. Parts keep their own page size. Page numbers
+  start again in each part.
+
 ## Catalog and changes
 ```csharp
 IReadOnlyList<ReportDescriptor> reports = catalog.GetReports();   // IReportCatalog, always current

@@ -251,11 +251,4 @@ public sealed class PdfTests : IAsyncLifetime
         Assert.All(results, r => Assert.Contains($"Hellon{r.i}n", Pdf.Read(r.pdf)[0].Text));
     }
 
-    private sealed class SizeComparer : IEqualityComparer<(int, int)>
-    {
-        public static readonly SizeComparer Instance = new();
-        // Chromium rounds page sizes to its own units.
-        public bool Equals((int, int) x, (int, int) y) => Math.Abs(x.Item1 - y.Item1) <= 1 && Math.Abs(x.Item2 - y.Item2) <= 1;
-        public int GetHashCode((int, int) size) => 0;
-    }
 }

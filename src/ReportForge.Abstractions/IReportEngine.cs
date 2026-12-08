@@ -27,4 +27,25 @@ public interface IReportEngine
     /// <inheritdoc cref="RenderPdfAsync" path="/exception"/>
     Task<byte[]> RenderPdfFromJsonAsync(string reportPath, string json, PdfRenderOptions? options = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Renders a report to PDF and writes it to <paramref name="destination"/> without holding the whole
+    /// document in memory. Nothing is written unless rendering succeeds. The stream is left open.
+    /// </summary>
+    /// <inheritdoc cref="RenderPdfAsync" path="/exception"/>
+    Task RenderPdfToStreamAsync(string reportPath, Stream destination, object? model = null,
+        PdfRenderOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Like <see cref="RenderPdfToStreamAsync"/>, with a JSON document as the model.</summary>
+    /// <inheritdoc cref="RenderPdfAsync" path="/exception"/>
+    Task RenderPdfFromJsonToStreamAsync(string reportPath, string json, Stream destination,
+        PdfRenderOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Renders several reports and joins them into one PDF, in the order given. The whole result is held in
+    /// memory. Page numbers made by Chromium (CSS counters, header and footer) start again in each part.
+    /// </summary>
+    /// <exception cref="ArgumentException">No parts, or a part has both a model and JSON.</exception>
+    /// <inheritdoc cref="RenderPdfAsync" path="/exception"/>
+    Task<byte[]> RenderMergedPdfAsync(IReadOnlyList<ReportPart> parts, CancellationToken cancellationToken = default);
 }

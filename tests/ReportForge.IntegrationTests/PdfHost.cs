@@ -77,3 +77,11 @@ public static class Pdf
             p.Letters.Select(l => l.FontName ?? "").Distinct().ToArray())).ToList();
     }
 }
+
+internal sealed class SizeComparer : IEqualityComparer<(int, int)>
+{
+    public static readonly SizeComparer Instance = new();
+    // Chromium rounds page sizes to its own units.
+    public bool Equals((int, int) x, (int, int) y) => Math.Abs(x.Item1 - y.Item1) <= 1 && Math.Abs(x.Item2 - y.Item2) <= 1;
+    public int GetHashCode((int, int) size) => 0;
+}

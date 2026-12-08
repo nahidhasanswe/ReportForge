@@ -49,6 +49,24 @@ app.MapGet("/render.pdf", async (string report, IReportCatalog catalog, IReportE
     return Results.File(await engine.RenderPdfFromJsonAsync(found.RelativePath, json, cancellationToken: ct), "application/pdf");
 });
 
+// Several reports in one PDF.
+app.MapGet("/bundle.pdf", async (IReportEngine engine, IWebHostEnvironment env, CancellationToken ct) =>
+{
+    var parts = new List<ReportPart>();
+    foreach (var report in reports.Values)
+        parts.Add(new ReportPart($"{report}.cshtml") { Json = await Sample(env, report, ct) });
+    return Results.File(await engine.RenderMergedPdfAsync(parts, ct), "application/pdf");
+});
+
+// Written to the response as it is read, without first building a byte array.
+app.MapGet("/invoice-stream.pdf", async (IReportEngine engine, IWebHostEnvironment env, CancellationToken ct) =>
+{
+    var json = await Sample(env, reports["invoice"], ct);
+    return Results.Stream(
+        body => engine.RenderPdfFromJsonToStreamAsync("Invoice/Invoice.cshtml", json, body, cancellationToken: ct),
+        "application/pdf");
+});
+
 // A typed model posted by the caller.
 app.MapPost("/invoice.pdf", async (InvoiceDto model, IReportEngine engine, CancellationToken ct) =>
     Results.File(await engine.RenderPdfAsync("Invoice/Invoice.cshtml", model, cancellationToken: ct),
