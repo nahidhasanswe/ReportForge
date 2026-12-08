@@ -1,6 +1,13 @@
 # ReportForge
 
-Renders Razor report templates from a folder. Renders to HTML and to PDF (headless Chromium). Includes a live preview studio.
+Renders Razor report templates from a folder, or compiled `.razor` components, to HTML and PDF in ASP.NET Core
+(.NET 10). Includes a live preview studio, background rendering, stored procedure support and a checker for CI.
+
+**Contents:** [Getting started](#getting-started) · [Templates](#templates) · [PDF](#pdf) ·
+[Gotenberg](#gotenberg-instead-of-in-process-chromium) · [Razor components](#razor-components) ·
+[Stored procedures](#stored-procedures) · [Tenants](#tenants) · [Background reports](#background-reports) ·
+[Preview studio](#preview-studio) · [CI checks](#checking-reports-in-ci) · [Working on this repository](#run) ·
+[Licence](#licence)
 
 | Package | Contains | Add it when |
 | :--- | :--- | :--- |
@@ -8,7 +15,23 @@ Renders Razor report templates from a folder. Renders to HTML and to PDF (headle
 | `ReportForge` | Razor rendering, report catalog, preview studio | You render HTML |
 | `ReportForge.Playwright` | PDF output with headless Chromium (includes `ReportForge`) | You render PDF |
 | `ReportForge.Gotenberg` | PDF output through a Gotenberg server (includes `ReportForge`) | Chromium should run in its own container, or you need PDF/A |
+| `ReportForge.Mcp` | Development-only endpoint for AI coding assistants | An assistant should render and check your reports |
 | `ReportForge.EntityFrameworkCore` | Data from stored procedures (includes `ReportForge`) | Your reports read from a database |
+
+Each package has its own guide: [Abstractions](src/ReportForge.Abstractions/README.md) ·
+[core](src/ReportForge/README.md) · [Playwright](src/ReportForge.Playwright/README.md) ·
+[Gotenberg](src/ReportForge.Gotenberg/README.md) · [EF Core](src/ReportForge.EntityFrameworkCore/README.md) ·
+[MCP](src/ReportForge.Mcp/README.md).
+
+## Getting started
+The packages are **not published yet**. Build them and add the folder as a package source for your application:
+
+    for p in src/*/*.csproj; do dotnet pack "$p" -c Release -o artifacts; done
+    dotnet nuget add source "$PWD/artifacts" --name reportforge-local     # once
+    dotnet add YourApp package ReportForge.Playwright
+
+Then follow "Your first report" in the [core package guide](src/ReportForge/README.md#your-first-report), or run
+the demo ([Working on this repository](#run)).
 
 ```csharp
 builder.Services.AddReportForge(o => o.ReportsDirectory = "Reports")
@@ -266,7 +289,28 @@ builder.Services.AddReportForge(o => o.StudioAllowEditing = builder.Environment.
 The editor is [Monaco](https://github.com/microsoft/monaco-editor) (MIT), bundled in the package;
 `tools/update-monaco.sh` rebuilds the bundled files.
 
+## Checking reports in CI
+```csharp
+[Fact]
+public async Task All_reports_render()
+{
+    await using var app = BuildYourApp();      // anything that has called AddReportForge
+    (await ReportVerifier.VerifyAsync(app.Services, new() { RenderPdf = true })).EnsureSucceeded();
+}
+```
+Every report is rendered with its `.sample.json`. It fails for a report that does not render, has no sample data,
+or refers to a local file that is not there, and when no reports are found. It cannot tell whether a page *looks*
+right, and does not see files named by `srcset` or built by scripts. The demo has `dotnet run -- verify`.
+
+## AI coding assistants
+- `dotnet msbuild -t:ReportForgeAddSkill` copies a guide to writing reports into `.claude/skills/reportforge/`
+  (`-p:ReportForgeSkillDirectory=...` for another place). Nothing is copied unless you run it.
+- `ReportForge.Mcp` lets an assistant render and check reports; see [its README](src/ReportForge.Mcp/README.md).
+  The demo serves it at `/report-mcp`.
+
 ## Run
+Requires the .NET 10 SDK (see `global.json`). From the repository root:
+
     dotnet run --project samples/ReportForge.DemoApp -- install-browser
     dotnet test
     dotnet run --project samples/ReportForge.DemoApp   # then open http://localhost:5199/report-studio
@@ -296,3 +340,10 @@ Run the tests in a Linux container (the stored procedure and Gotenberg server te
 CI (`.github/workflows/ci.yml`) builds and tests on Linux, Windows and macOS.
 
 See `ReportForge_Solution_Plan.md` and `docs/FINAL_PLAN_ALIGNMENT.md` for the roadmap.
+
+## Licence
+[MIT](LICENSE). Copyright (c) 2026 Nahid Hasan.
+
+The packages bundle the Monaco editor (MIT, notices included). The demo includes the Noto Sans Bengali font under
+the SIL Open Font License (`samples/ReportForge.DemoApp/Reports/_Fonts/OFL.txt`). Chromium and Gotenberg are
+installed or run separately and keep their own licences.

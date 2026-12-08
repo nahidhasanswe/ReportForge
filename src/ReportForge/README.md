@@ -1,0 +1,180 @@
+# ReportForge
+
+Renders Razor reports to HTML and PDF in ASP.NET Core: `.cshtml` templates dropped into a folder, or compiled
+`.razor` components. Includes a report catalog, a live preview studio, background rendering and a checker for CI.
+
+**Templates are executable C#. Only trusted developers may write to the reports folder.**
+
+## Install
+Requires .NET 10 and an ASP.NET Core application (`Microsoft.NET.Sdk.Web`).
+
+    dotnet add package ReportForge.Playwright     # includes ReportForge; or ReportForge.Gotenberg
+
+## Your first report
+**1. Register** (`Program.cs`):
+```csharp
+using ReportForge;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddReportForge(o => o.ReportsDirectory = "Reports")
+    .AddPlaywrightPdfConverter();
+var app = builder.Build();
+
+if (app.Environment.IsDevelopment()) app.MapReportForgeStudio();   // /report-studio
+
+app.MapGet("/hello.pdf", async (IReportEngine reports, CancellationToken ct) =>
+    Results.File(await reports.RenderPdfAsync("Hello/Hello.cshtml", new { Name = "World" }, cancellationToken: ct),
+        "application/pdf"));
+app.Run();
+```
+**2. Install Chromium** once per machine: call `ReportForgeBrowser.Install()`.
+
+**3. Add the report** in the project folder:
+
+`Reports/Hello/Hello.cshtml`
+```cshtml
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><link rel="stylesheet" href="Hello.css"></head>
+<body><h1>Hello @Model.Name</h1></body>
+</html>
+```
+`Reports/Hello/Hello.css`
+```css
+@page { size: A4; margin: 15mm; }
+```
+`Reports/Hello/Hello.sample.json`
+```json
+{ "Name": "World" }
+```
+**4. Run** and open `/hello.pdf`, or `/report-studio` to edit with a live preview.
+
+The package's build targets keep `Reports/` out of the host's Razor build and copy it to the output. For another
+folder name, set `<ReportForgeReportsFolder>` in the project file as well as `ReportsDirectory`.
+
+## The reports folder
+```text
+Reports/
+  _ViewImports.cshtml          shared @using and @inject
+  _Layouts/  _Partials/        shared layouts and partials
+  _Assets/   _Fonts/           shared images, CSS, fonts
+  _Tenants/{key}/...           per-tenant replacements
+  Invoice/Invoice.cshtml       a report
+  Invoice/Invoice.css          its styles
+  Invoice/Invoice.sample.json  its sample data
+```
+Names starting with `_` or `.` are not listed as reports.
+
+## Writing templates
+- With `@model T` the template gets a `T`. Without it, `Model` is dynamic and **case-sensitive**.
+- JSON dates are text in dynamic templates. Use a typed model to format them.
+- Inside `.cshtml`, write `@@page`, `@@media` and `@@font-face`.
+- Reference files relative to the report (`Invoice.css`) or from the reports root (`/_Assets/logo.svg`).
+- Name layouts and partials (`Layout = "_Frame";`) so that tenants can replace them.
+- A report cannot use the application's own `Views/Shared` partials by name.
+
+## Rendering
+```csharp
+string html  = await reports.RenderHtmlAsync("Invoice/Invoice.cshtml", model);
+byte[] pdf   = await reports.RenderPdfAsync("Invoice/Invoice.cshtml", model);
+byte[] same  = await reports.RenderPdfFromJsonAsync("Invoice/Invoice.cshtml", json);
+await reports.RenderPdfToStreamAsync("Invoice/Invoice.cshtml", destination, model);
+byte[] bundle = await reports.RenderMergedPdfAsync(
+    [new ReportPart("Invoice/Invoice.cshtml", model), new ReportPart("Terms.cshtml")]);
+```
+- Page size and margins in CSS `@page` win over `PdfRenderOptions`.
+- Page numbers: CSS counters, or `PdfPageFields.PageNumber` in `HeaderHtml` / `FooterHtml`.
+- Streaming avoids holding the finished PDF in memory; the HTML and assets still pass through it.
+- Merged documents number pages per part and are built in memory.
+
+## Tenants, watermarks, helpers
+```csharp
+var options = new PdfRenderOptions { Tenant = tenantKey, Watermark = "DRAFT" };
+```
+Files in `Reports/_Tenants/{key}/` replace shared files with the same path. **Take the tenant from the signed-in
+user, never from the request.** A watermark is a visual mark, not protection.
+
+With `@inject ReportForge.ReportRazorHelper Report`: `@Report.QrCode(Model.Url)` and
+`<img src="@Report.ImageBase64("_Assets/logo.png")">`. `InlineLocalAssets` makes self-contained HTML, for email.
+
+## Razor components
+```csharp
+builder.Services.AddReportForge()
+    .AddRazorReport<MonthlySummary>("Monthly/Summary.razor");
+```
+The model arrives in a `[Parameter]` named `Model`. Stylesheets and `Summary.sample.json` go in
+`Reports/Monthly/`; scoped `.razor.css` files are not applied. In components use `Report.QrCodeMarkup`.
+
+## Preview studio
+```csharp
+if (app.Environment.IsDevelopment()) app.MapReportForgeStudio();
+// elsewhere only with a policy and a cookie or Windows sign-in:
+// app.MapReportForgeStudio().RequireAuthorization("Admins");
+```
+Without a policy it answers only in Development and only to this machine (`StudioAllowRemoteAccess` opens it to
+others, for containers). `StudioAllowEditing` adds a template editor, in Development only. **Anyone who can edit
+templates can run code on the server.**
+
+## Background reports
+```csharp
+builder.Services.AddReportForge().AddPlaywrightPdfConverter().AddBackgroundReportQueue();
+
+var job = await queue.EnqueueAsync(new ReportJobSubmission("Statement.cshtml") { Model = model });
+await foreach (var update in queue.WatchAsync(job.Id)) { }
+await using var result = await queue.OpenResultAsync(job.Id);
+
+// For signed-in users over HTTP. Your function decides who may queue what.
+app.MapReportQueueEndpoints("/api/reports", (http, request) => ValueTask.FromResult(
+    request.Report == "Statement.cshtml" ? new PdfRenderOptions() : null));
+```
+Endpoints: `POST enqueue`, `GET jobs/{id}`, `GET jobs/{id}/events`, `GET jobs/{id}/download`, `DELETE jobs/{id}`.
+- The queue is **in memory**: unfinished jobs are lost on restart, and other instances do not see them.
+- The built-in endpoint takes **data from the caller**. Where data must come from your system, write your own
+  endpoint that loads it and calls `IReportQueue`.
+- PDFs are kept in `App_Data/report-jobs` for an hour. Keep that folder out of source control.
+
+## Checking reports in CI
+```csharp
+(await ReportVerifier.VerifyAsync(app.Services, new() { RenderPdf = true })).EnsureSucceeded();
+```
+(`using ReportForge.Testing;`) It fails on render errors, missing sample data or local files, and when no reports
+are found. It does not judge how a page looks.
+
+## AI coding assistants
+`dotnet msbuild -t:ReportForgeAddSkill` copies a report-writing guide to `.claude/skills/reportforge/`.
+See also `ReportForge.Mcp`.
+
+## Settings (`ReportForgeOptions`)
+
+| Setting | Default | Meaning |
+| :--- | :--- | :--- |
+| `ReportsDirectory` | `Reports` | Relative to the content root |
+| `ReloadMode` | `Watch` | `OnDemand` stops background watching |
+| `UsePollingWatcher` | `false` | For Docker bind mounts and network shares |
+| `DefaultPdfFormat` | `A4` | When neither CSS nor the call says |
+| `MaxConcurrentPdfRenders` | `4` | Further requests wait |
+| `PdfTimeout` | 30s | Per document |
+| `InjectPrintStyles` | `true` | Repeating table headers, unsplit rows, exact colours |
+| `AllowedHosts` | empty | Other sites a PDF may load from |
+| `Watermark` | none | Applied to every render |
+| `InlineLocalAssets` | `false` | Self-contained HTML |
+| `StudioAllowRemoteAccess`, `StudioAllowEditing` | `false` | See Preview studio |
+
+## Troubleshooting
+
+| Problem | Check |
+| :--- | :--- |
+| "No PDF converter is registered" | Add `.AddPlaywrightPdfConverter()` or the Gotenberg one |
+| "Chromium is not installed" | Call `ReportForgeBrowser.Install()` |
+| HTML has no styles in your own page | Set `InlineLocalAssets`; only the studio and converters serve report files |
+| Changes are not picked up | Set `UsePollingWatcher = true` |
+
+## Limitations
+Native AOT is not supported (rendering uses MVC). Folder templates use Razor runtime compilation, which .NET 10
+marks obsolete. Each edited template version stays in memory until restart.
+
+## Third-party content
+The studio's editor is Monaco (MIT); its notices are under `third-party/monaco-editor/` in the package.
+
+## Licence
+MIT. Copyright (c) 2026 Nahid Hasan.

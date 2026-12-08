@@ -15,4 +15,7 @@
     <ProjectReference Include="../../src/ReportForge/ReportForge.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="../../src/ReportForge/skill/SKILL.md" Link="SKILL.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

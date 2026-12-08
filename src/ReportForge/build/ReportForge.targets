@@ -12,4 +12,19 @@
     <None Remove="$(ReportForgeReportsFolder)/**/*" />
     <None Include="$(ReportForgeReportsFolder)/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!--
+    Copies the guide for AI coding assistants into the project, only when asked:
+      dotnet msbuild -t:ReportForgeAddSkill
+    Use -p:ReportForgeSkillDirectory=... for another assistant's folder.
+  -->
+  <Target Name="ReportForgeAddSkill">
+    <PropertyGroup>
+      <ReportForgeSkillDirectory Condition="'$(ReportForgeSkillDirectory)' == ''">$(MSBuildProjectDirectory)/.claude/skills/reportforge</ReportForgeSkillDirectory>
+    </PropertyGroup>
+    <Error Condition="Exists('$(ReportForgeSkillDirectory)/SKILL.md') And '$(ReportForgeOverwriteSkill)' != 'true'"
+           Text="$(ReportForgeSkillDirectory)/SKILL.md exists. Add -p:ReportForgeOverwriteSkill=true to replace it." />
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)../skill/SKILL.md" DestinationFolder="$(ReportForgeSkillDirectory)" />
+    <Message Importance="high" Text="Written: $(ReportForgeSkillDirectory)/SKILL.md" />
+  </Target>
 </Project>

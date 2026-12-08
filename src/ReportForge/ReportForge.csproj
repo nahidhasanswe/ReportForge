@@ -28,5 +28,8 @@
     <InternalsVisibleTo Include="ReportForge.Gotenberg" />
     <InternalsVisibleTo Include="ReportForge.Gotenberg.Tests" />
     <None Include="build/ReportForge.targets" Pack="true" PackagePath="build/;buildTransitive/" />
+    <!-- Beside build/, where the ReportForgeAddSkill target looks for it. -->
+    <None Include="skill/SKILL.md" Pack="true" PackagePath="skill/" />
+    <InternalsVisibleTo Include="ReportForge.Mcp" />
   </ItemGroup>
 </Project>

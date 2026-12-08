@@ -34,6 +34,30 @@ public sealed class BrowserRecoveryTests
     }
 
     [Fact]
+    public async Task A_crash_at_any_moment_early_in_a_render_neither_hangs_nor_fails_it()
+    {
+        await using var host = new PdfHost();
+        host.Write("Ok.cshtml", "<p>fine</p>");
+        var provider = host.Services.GetRequiredService<ChromiumBrowserProvider>();
+
+        // While a page is being opened, Playwright can leave a call unanswered or throw something unrelated.
+        for (var delay = 0; delay <= 33; delay += 3)
+        {
+            await host.Engine.RenderPdfAsync("Ok.cshtml");
+            var browser = await provider.GetAsync(default);
+            var session = await browser.NewBrowserCDPSessionAsync();
+            var render = Task.Run(() => host.Engine.RenderPdfAsync("Ok.cshtml"));
+            await Task.Delay(delay);
+            _ = session.SendAsync("Browser.crash").ContinueWith(t => t.Exception);
+
+            // Well inside the 30 second PDF timeout, which used to be what ended it.
+            Assert.NotEmpty(await render.WaitAsync(TimeSpan.FromSeconds(20)));
+            for (var wait = 0; wait < 250 && browser.IsConnected; wait++) await Task.Delay(20);
+            Assert.False(browser.IsConnected);
+        }
+    }
+
+    [Fact]
     public async Task A_render_interrupted_by_a_crash_is_retried()
     {
         await using var host = new PdfHost();

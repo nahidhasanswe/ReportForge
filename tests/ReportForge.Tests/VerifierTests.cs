@@ -1,0 +1,112 @@
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using ReportForge.Testing;
+
+namespace ReportForge.Tests;
+
+public sealed class VerifierTests : IAsyncDisposable
+{
+    private readonly DirectoryInfo _temp = Directory.CreateTempSubdirectory("reportforge-verify-");
+    private WebApplication? _app;
+
+    private void Write(string relativePath, string content)
+    {
+        var path = Path.Combine(_temp.FullName, "Reports", relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, content);
+    }
+
+    private Task<ReportVerificationResult> Verify(ReportVerifierOptions? options = null)
+    {
+        if (_app is null)
+        {
+            Directory.CreateDirectory(Path.Combine(_temp.FullName, "Reports"));
+            var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+            {
+                ApplicationName = typeof(VerifierTests).Assembly.GetName().Name,
+                ContentRootPath = _temp.FullName,
+            });
+            builder.Logging.ClearProviders();
+            builder.Services.AddReportForge(o => o.InlineLocalAssets = true);
+            _app = builder.Build();
+        }
+        return ReportVerifier.VerifyAsync(_app.Services, options);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_app is not null) await _app.DisposeAsync();
+        _temp.Delete(recursive: true);
+    }
+
+    [Fact]
+    public async Task No_reports_is_a_failure_not_a_pass()
+    {
+        var result = await Verify();
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("No reports", Assert.Throws<ReportVerificationException>(result.EnsureSucceeded).Message);
+    }
+
+    [Fact]
+    public async Task Each_problem_is_named()
+    {
+        Write("Good/Good.cshtml", """<link rel="stylesheet" href="Good.css"><img src="https://elsewhere.test/a.png"><p>@Model.Name</p>""");
+        Write("Good/Good.css", "p { color: red }");
+        Write("Good/Good.sample.json", """{ "Name": "x" }""");
+        Write("WrongData.cshtml", "<p>@Model.Name</p>");
+        Write("WrongData.sample.json", """{ "name": "case matters" }""");
+        Write("Broken.cshtml", "<p>@(1 +)</p>");
+        Write("Broken.sample.json", "{}");
+        Write("Lost.cshtml", """<link rel="stylesheet" href="Lost.css"><img src="/_Assets/gone.png"><script src="gone.js"></script>""");
+        Write("Lost.sample.json", "{}");
+        Write("NoData.cshtml", "<p>x</p>");
+
+        var result = await Verify();
+        var checks = result.Reports.ToDictionary(r => r.ReportPath);
+
+        Assert.True(checks["Good/Good.cshtml"].Succeeded, result.ToString());
+        Assert.Contains("Name", checks["WrongData.cshtml"].Error);
+        Assert.NotNull(checks["Broken.cshtml"].Error);
+        Assert.Equal(["Lost.css", "_Assets/gone.png", "gone.js"], checks["Lost.cshtml"].MissingAssets);
+        Assert.Contains("no sample data", checks["NoData.cshtml"].Error);
+        var message = Assert.Throws<ReportVerificationException>(result.EnsureSucceeded).Message;
+        Assert.StartsWith("1 of 5", message);
+        Assert.Contains("missing Lost.css", message);
+    }
+
+    [Fact]
+    public async Task Missing_data_can_be_allowed_and_tenants_are_checked_too()
+    {
+        Write("A.cshtml", "<p>shared</p>");
+        Write("A.sample.json", "{}");
+        Write("_Tenants/acme/A.cshtml", """<img src="only-acme-lacks.png">""");
+        Write("B.cshtml", "<p>b</p>");
+
+        var options = new ReportVerifierOptions { RequireSampleData = false };
+        options.Tenants.Add("acme");
+        var result = await Verify(options);
+
+        Assert.True(result.Reports.Single(r => r.ReportPath == "A.cshtml" && r.Tenant is null).Succeeded);
+        Assert.False(result.Reports.Single(r => r.ReportPath == "A.cshtml" && r.Tenant == "acme").Succeeded);
+        Assert.All(result.Reports.Where(r => r.ReportPath == "B.cshtml"), r => Assert.True(r.Skipped && r.Succeeded));
+        options.Filter = path => path == "B.cshtml";
+        Assert.True((await Verify(options)).Succeeded);
+    }
+
+    [Fact]
+    public async Task The_example_in_the_assistant_guide_really_works()
+    {
+        var guide = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "SKILL.md"));
+        var examples = Regex.Matches(guide, @"`Reports/(?<path>[^`]+)`\s*\n```\w+\n(?<code>.*?)\n```", RegexOptions.Singleline);
+        Assert.Equal(3, examples.Count);
+        foreach (Match example in examples) Write(example.Groups["path"].Value, example.Groups["code"].Value);
+
+        var result = await Verify();
+
+        result.EnsureSucceeded();
+        Assert.Equal("Order/Order.cshtml", Assert.Single(result.Reports).ReportPath);
+    }
+}

@@ -3,6 +3,7 @@ using ReportForge;
 using ReportForge.DemoApp;
 using ReportForge.DemoApp.Components;
 using ReportForge.DemoApp.Data;
+using ReportForge.Testing;
 
 // One-off setup: dotnet run -- install-browser [--with-deps]   (--with-deps: Linux, as root)
 if (args is ["install-browser", ..]) return ReportForgeBrowser.Install(args.Contains("--with-deps"));
@@ -37,7 +38,22 @@ if (connectionString is not null)
     builder.Services.AddReportForgeEfCore<DemoDb>(allowSpExecutionInPreview: builder.Environment.IsDevelopment());
 }
 
+// Lets an AI coding assistant list, render and check the reports while you develop.
+if (builder.Environment.IsDevelopment()) reportForge.AddReportForgeMcp();
+
 var app = builder.Build();
+
+// dotnet run -- verify : renders every report with its sample data, for example in CI.
+if (args is ["verify", ..])
+{
+    var result = await ReportVerifier.VerifyAsync(app.Services);
+    Console.WriteLine(result);
+    await app.DisposeAsync();
+    return result.Succeeded ? 0 : 1;
+}
+
+// http://localhost:5199/report-mcp (Development and this machine only)
+if (app.Environment.IsDevelopment()) app.MapReportForgeMcp();
 
 // http://localhost:5199/report-studio
 // Outside Development, map it only with a policy: app.MapReportForgeStudio().RequireAuthorization("Admins");

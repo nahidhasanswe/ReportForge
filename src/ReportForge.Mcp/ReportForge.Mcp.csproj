@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>ReportForge.Mcp</PackageId>
+    <Description>A development-only MCP endpoint that lets AI coding assistants render and check ReportForge reports.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- Official MCP C# SDK. -->
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ReportForge/ReportForge.csproj" />
+  </ItemGroup>
+</Project>

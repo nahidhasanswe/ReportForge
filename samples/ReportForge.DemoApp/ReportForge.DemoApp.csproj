@@ -5,6 +5,7 @@
     <ProjectReference Include="../../src/ReportForge/ReportForge.csproj" />
     <ProjectReference Include="../../src/ReportForge.Playwright/ReportForge.Playwright.csproj" />
     <ProjectReference Include="../../src/ReportForge.Gotenberg/ReportForge.Gotenberg.csproj" />
+    <ProjectReference Include="../../src/ReportForge.Mcp/ReportForge.Mcp.csproj" />
   </ItemGroup>
   <!-- A NuGet consumer gets this automatically; a project reference has to import it. -->
   <Import Project="../../src/ReportForge/build/ReportForge.targets" />

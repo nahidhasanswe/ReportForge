@@ -18,6 +18,8 @@ internal sealed class PlaywrightPdfConverter(
     private const string Host = "reportforge.local";
     private const string DocumentName = "__report__.html";
     private const int MaxRedirects = 5;
+    private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan DisconnectGrace = TimeSpan.FromMilliseconds(500);
 
     private readonly ReportForgeOptions _options = options.Value;
     private readonly SemaphoreSlim _slots = new(options.Value.MaxConcurrentPdfRenders);
@@ -110,24 +112,62 @@ internal sealed class PlaywrightPdfConverter(
     private async Task PrintAsync(IBrowser browser, PdfConversionRequest request, PrintParameters print, Stream output,
         CancellationToken cancellationToken)
     {
-        // A context per document: no shared cache, cookies or storage between reports.
-        var context = await browser.NewContextAsync(new()
-        {
-            JavaScriptEnabled = request.Options.EnableJavaScript,
-            ServiceWorkers = ServiceWorkerPolicy.Block,
-        });
+        // When the browser dies, a call that is waiting on it may never return, or may fail with an unrelated
+        // exception. So its disconnecting is watched for beside every call.
+        var gone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Disconnected(object? sender, IBrowser _) => gone.TrySetResult();
+        browser.Disconnected += Disconnected;
+        IBrowserContext? context = null;
         try
         {
+            if (!browser.IsConnected) gone.TrySetResult();
+
+            // A context per document: no shared cache, cookies or storage between reports.
+            var opening = browser.NewContextAsync(new()
+            {
+                JavaScriptEnabled = request.Options.EnableJavaScript,
+                ServiceWorkers = ServiceWorkerPolicy.Block,
+            });
+            try
+            {
+                await WhileConnectedAsync(opening, browser, gone.Task, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                // Nobody will use it, but it must not be left open.
+                _ = opening.ContinueWith(t => t.Result.CloseAsync(), TaskContinuationOptions.OnlyOnRanToCompletion);
+                throw;
+            }
+            context = await opening;
+
             // Playwright calls take no token; stop waiting on cancel and let closing the context end the work.
-            var work = LoadAndPrintAsync(context, request, print, output);
-            _ = work.ContinueWith(t => t.Exception, TaskContinuationOptions.OnlyOnFaulted);
-            await work.WaitAsync(cancellationToken);
+            await WhileConnectedAsync(
+                LoadAndPrintAsync(context, request, print, output), browser, gone.Task, cancellationToken);
         }
         finally
         {
-            try { await context.CloseAsync(); }
-            catch (PlaywrightException) { /* browser already gone */ }
+            browser.Disconnected -= Disconnected;
+            if (context is not null && browser.IsConnected)
+            {
+                try { await context.CloseAsync().WaitAsync(CloseTimeout); }
+                catch (Exception ex) when (ex is PlaywrightException or System.TimeoutException) { /* browser going away */ }
+            }
         }
+    }
+
+    /// <summary>Waits for the work, failing with a <see cref="PlaywrightException"/> if the browser is lost.</summary>
+    private static async Task WhileConnectedAsync(
+        Task work, IBrowser browser, Task gone, CancellationToken cancellationToken)
+    {
+        _ = work.ContinueWith(t => t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+        await Task.WhenAny(work, gone).WaitAsync(cancellationToken);
+        if (work.IsCompletedSuccessfully) return;
+
+        // A failure can be noticed slightly before the disconnect that caused it.
+        if (!gone.IsCompleted) await Task.WhenAny(gone, Task.Delay(DisconnectGrace, cancellationToken));
+        if (gone.IsCompleted || !browser.IsConnected)
+            throw new PlaywrightException("Chromium stopped while printing.");
+        await work; // an ordinary failure of the report
     }
 
     private async Task LoadAndPrintAsync(

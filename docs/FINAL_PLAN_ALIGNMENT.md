@@ -32,11 +32,11 @@ procedures, background jobs, streaming and merging, tenants, helpers and AI tool
 | 6 | `@Report` helper: images, QR codes, page numbers | Done | Step D; page number placeholders are `PdfPageFields`, for header and footer only |
 | 7 | Studio: HTML/PDF, JSON editor, save sample, live reload | Done | |
 | 7 | Studio: tenant switcher, **Run SP** | Done | Steps D and F |
-| 7 | `SKILL.md`, development MCP endpoint | Missing | |
+| 7 | `SKILL.md`, development MCP endpoint | Done | Step I; the skill is copied on request, MCP is a separate package |
 | 8 | `.AddPlaywrightPdfConverter()` builder style | Done | Step B |
 | 8 | `ReloadMode` (`Watch` / `OnDemand`) | Done | Step D |
-| 9 | `ReportVerifier` CI helper | Missing | |
-| 9 | NuGet packaging | Partial | Packs and installs; no package README, licence, Dockerfile or CI |
+| 9 | `ReportVerifier` CI helper | Done | Step I |
+| 9 | NuGet packaging | Done | Packs, installs, has guides and an MIT licence; not published; CI written but never run |
 
 **Built but not in `final_plan.md`** (keep, and add to the plan): template editor in the studio, studio access
 rules, `AllowedHosts`, JavaScript off by default, timeouts and crash recovery, polling watcher, header and
@@ -77,7 +77,7 @@ Size: S, M, L (relative).
 | **F. EF Core** | New package: executor, mapper, parameter conversion, `*.sp.json`, schema inspector, **Run SP** | L | Single and multi-result procedures render, tested on a real SQL Server. **Done** |
 | **G. Background queue** | Queue, worker, endpoints, local blob store, authorization | M | Enqueue, status, download, ownership and restart behaviour tested. **Done** |
 | **H. Gotenberg** | New package, asset handling, PDF/A | M | Same sample reports pass on both providers. **Done** (same pages, sizes and letters; layout not compared pixel by pixel) |
-| **I. Tooling and release** | `ReportVerifier`, `SKILL.md`, MCP endpoint, package READMEs, licence | M | A fresh app installs the packages and passes verification |
+| **I. Tooling and release** | `ReportVerifier`, `SKILL.md`, MCP endpoint, package READMEs, licence | M | A fresh app installs the packages and passes verification. **Done** |
 
 **Why this order:** A exposes platform problems early. B changes public APIs, which is cheap now (nothing is
 published) and expensive later. F is placed before Gotenberg because it adds new capability rather than a
