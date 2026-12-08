@@ -4,7 +4,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageId>ReportForge</PackageId>
     <Version>0.1.0</Version>
-    <Description>Renders Razor report templates from a folder to HTML and PDF.</Description>
+    <Description>Renders Razor report templates from a folder to HTML and PDF, with a preview studio.</Description>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
@@ -12,6 +12,7 @@
     <PackageReference Include="Microsoft.Playwright" Version="1.65.2" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Preview/Studio/index.html" LogicalName="ReportForge.Studio.index.html" />
     <InternalsVisibleTo Include="ReportForge.Tests" />
     <InternalsVisibleTo Include="ReportForge.IntegrationTests" />
     <None Include="build/ReportForge.targets" Pack="true" PackagePath="build/;buildTransitive/" />

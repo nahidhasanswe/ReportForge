@@ -1,6 +1,6 @@
 # ReportForge
 
-Renders Razor report templates from a folder. Renders to HTML and to PDF (headless Chromium). Lists reports and watches them for changes. The preview studio is not built yet.
+Renders Razor report templates from a folder. Renders to HTML and to PDF (headless Chromium). Includes a live preview studio.
 
 ```csharp
 builder.Services.AddReportForge(o => o.ReportsDirectory = "Reports");
@@ -41,11 +41,29 @@ await foreach (var change in catalog.WatchAsync(ct)) { /* change.Added, .Modifie
 - Edits are picked up about a quarter of a second after saving. If file events do not reach the app
   (many Docker bind mounts and network shares), set `UsePollingWatcher = true`.
 
+## Preview studio
+```csharp
+if (app.Environment.IsDevelopment()) app.MapReportForgeStudio();          // http://.../report-studio
+app.MapReportForgeStudio().RequireAuthorization("Admins");                // anywhere else
+```
+Pick a report, edit its JSON, and watch the preview follow your saves to templates, CSS and data.
+Ctrl/Cmd+S writes `{name}.sample.json`.
+
+**Access.** The studio runs templates with data you type and writes sample files.
+- Without a policy it answers only in Development, and only to requests from the same machine.
+  For a container or VM in development, set `StudioAllowRemoteAccess = true`; anyone who can reach the app can then use it.
+- With a policy, use a browser sign-in scheme (cookies, Windows). The page cannot attach bearer tokens.
+- Behind a reverse proxy, configure forwarded headers so the app sees the public host name, or saving and rendering are rejected as cross-site.
+
+**HTML preview vs PDF.** HTML mode imitates the paper: pick the size yourself, and expect no page breaks,
+page numbers or scripts. PDF mode is the real output.
+
 ## Run
     dotnet run --project samples/ReportForge.DemoApp -- install-browser
     dotnet test
-    dotnet run --project samples/ReportForge.DemoApp   # then open /reports, /invoice.pdf or /ticket.pdf
+    dotnet run --project samples/ReportForge.DemoApp   # then open http://localhost:5199/report-studio
 
-The HTML routes (`/invoice`) show no styles or images yet; the preview studio will serve those.
+The demo also has /reports, /invoice.pdf and /ticket.pdf. Its plain HTML routes (`/invoice`) show no styles
+or images, because only the studio and the PDF converter serve report assets.
 
 See `ReportForge_Solution_Plan.md` for the roadmap.

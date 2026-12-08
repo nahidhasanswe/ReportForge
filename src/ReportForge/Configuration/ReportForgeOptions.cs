@@ -21,6 +21,12 @@ public sealed class ReportForgeOptions
     /// <summary>Quiet time after a file event before changes are processed.</summary>
     public TimeSpan WatcherDebounce { get; set; } = TimeSpan.FromMilliseconds(250);
 
+    /// <summary>
+    /// Lets other machines use the preview studio when it has no authorization policy (Development only),
+    /// for example when the app runs in a container. Anyone who can reach the app can then use it.
+    /// </summary>
+    public bool StudioAllowRemoteAccess { get; set; }
+
     /// <summary>Paper format used when neither the template's CSS nor the call specifies one.</summary>
     public string DefaultPdfFormat { get; set; } = "A4";
 

@@ -59,7 +59,8 @@ Also resolve symlinks, and restrict extensions per operation (render: `.cshtml`;
 ### 2.4 Preview Studio security
 
 - Register with `app.MapReportForgeStudio("/report-studio").RequireAuthorization("AdminPolicy")`.
-- Refuse to start outside `Development` unless a policy is set.
+- Outside `Development`, answer every request with 403 unless a policy is set. (Changed from "refuse to start": the policy is attached after mapping, so a per-request check is the reliable place.)
+- Without a policy, accept only requests from the same machine unless `StudioAllowRemoteAccess` is set.
 - Protect `POST` endpoints against cross-site requests (require a custom header and check the origin).
 - Show rendered HTML in a sandboxed `iframe`.
 - Document that **templates are executable C#**. Only trusted people may write to `Reports/`.
@@ -107,7 +108,8 @@ tests/
 | **1. Core engine (done)** | Solution skeleton, options, path resolver, compiler, renderer, model binder, `RenderHtmlAsync` | Tests pass for typed and dynamic models, layouts, sections, partials; traversal tests are rejected |
 | **2. PDF pipeline (done)** | Browser lifecycle, converter, asset provider, print defaults, headers and footers | 20 concurrent renders succeed; A4 and 80mm samples have correct page sizes; recovery after a killed browser |
 | **3. Catalog and watcher (done)** | Discovery, sample pairing, debounced watcher | Adding, editing, renaming and deleting files is reflected without restart |
-| **4. Preview Studio** | Endpoints, SSE, embedded UI, error overlay, security controls | Preview refreshes in about 1s; sample JSON saves; unauthorised access is refused |
+| **4. Preview Studio (done)** | Endpoints, SSE, embedded UI, error overlay, security controls | Preview refreshes in about 1s; sample JSON saves; unauthorised access is refused |
+| **4b. Template editing in the studio** (proposed) | See `docs/STUDIO_EDITOR_PLAN.md` | Templates and CSS can be edited and previewed in the studio |
 | **5. Packaging** | Targets file, embedded manifest, README, Dockerfile, CI | A fresh app installs the `.nupkg` and renders a PDF, locally and in a Linux container |
 
 PDF comes before the catalog (swapped from the original) because it carries more technical risk. Each phase extends the demo app, so there is always something runnable.

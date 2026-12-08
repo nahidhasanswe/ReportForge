@@ -9,6 +9,10 @@ builder.Services.AddReportForge(options => options.ReportsDirectory = "Reports")
 
 var app = builder.Build();
 
+// http://localhost:5199/report-studio
+// Outside Development, map it only with a policy: app.MapReportForgeStudio().RequireAuthorization("Admins");
+if (app.Environment.IsDevelopment()) app.MapReportForgeStudio();
+
 // Each report rendered with its sample JSON, as HTML or PDF.
 var reports = new Dictionary<string, string>
 {

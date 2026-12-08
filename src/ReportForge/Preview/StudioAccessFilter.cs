@@ -1,0 +1,63 @@
+using System.Net;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace ReportForge.Preview;
+
+/// <summary>Decides who may use the studio, and rejects cross-site writes.</summary>
+internal sealed class StudioAccessFilter(
+    IHostEnvironment environment, IOptions<ReportForgeOptions> options, ILogger<StudioAccessFilter> logger) : IEndpointFilter
+{
+    /// <summary>Browsers do not let another site add this header without a preflight we never approve.</summary>
+    internal const string RequestHeader = "X-ReportForge";
+
+    public ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        var http = context.HttpContext;
+        var metadata = http.GetEndpoint()?.Metadata;
+        // With a policy, the authorization middleware has already checked the user.
+        var authorized = metadata?.GetMetadata<IAuthorizeData>() is not null && metadata.GetMetadata<IAllowAnonymous>() is null;
+
+        if (!authorized)
+        {
+            if (!environment.IsDevelopment())
+                return Refuse("The report studio needs an authorization policy outside the Development environment.");
+            if (!options.Value.StudioAllowRemoteAccess && !IsLocal(http))
+                return Refuse("The report studio only accepts requests from this machine unless a policy is set.");
+        }
+
+        if (!HttpMethods.IsGet(http.Request.Method) && !IsSameSite(http.Request))
+            return Refuse("Cross-site request rejected.");
+
+        return next(context);
+    }
+
+    private ValueTask<object?> Refuse(string reason)
+    {
+        logger.LogWarning("{Reason}", reason);
+        return ValueTask.FromResult<object?>(Results.Text(reason, statusCode: StatusCodes.Status403Forbidden));
+    }
+
+    // Checking the Host name too stops a foreign site that resolves its own name to 127.0.0.1.
+    private static bool IsLocal(HttpContext http)
+    {
+        var host = http.Request.Host.Host;
+        var localName = host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
+            || (IPAddress.TryParse(host.Trim('[', ']'), out var address) && IPAddress.IsLoopback(address));
+        return localName && http.Connection.RemoteIpAddress is { } remote && IPAddress.IsLoopback(remote);
+    }
+
+    private static bool IsSameSite(HttpRequest request)
+    {
+        if (!request.Headers.ContainsKey(RequestHeader)) return false;
+
+        var origin = request.Headers.Origin.ToString();
+        return origin.Length == 0
+            || (Uri.TryCreate(origin, UriKind.Absolute, out var uri)
+                && uri.Authority.Equals(request.Host.Value, StringComparison.OrdinalIgnoreCase));
+    }
+}
