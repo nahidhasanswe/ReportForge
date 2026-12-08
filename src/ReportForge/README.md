@@ -123,7 +123,7 @@ if (app.Environment.IsDevelopment()) app.MapReportForgeStudio();
 // elsewhere only with a policy and a cookie or Windows sign-in:
 // app.MapReportForgeStudio().RequireAuthorization("Admins");
 ```
-Without a policy it answers only in Development and only to this machine (`StudioAllowRemoteAccess` opens it to
+Without a policy it answers only in Development and only to this machine (`StudioAllowRemoteAccess`, with `StudioHostNames` for any host name, opens it to
 others, for containers). `StudioAllowEditing` adds a template editor, in Development only. **Anyone who can edit
 templates can run code on the server.**
 
@@ -171,6 +171,7 @@ See also `AspNet.Core.ReportForge.Mcp`.
 | `Watermark` | none | Applied to every render |
 | `InlineLocalAssets` | `false` | Self-contained HTML |
 | `StudioAllowRemoteAccess`, `StudioAllowEditing` | `false` | See Preview studio |
+| `StudioHostNames` | empty | Names accepted with remote access, besides `localhost` and IP addresses |
 | `StudioComponentsDirectory` | none | `.razor` source folder the editor may change |
 
 ## Troubleshooting

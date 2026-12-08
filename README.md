@@ -88,6 +88,9 @@ Run the server with at least these options, and the `GOTENBERG_API_BASIC_AUTH_US
   page redirecting itself with `<meta http-equiv="refresh">`; `--chromium-deny-private-ips` limits where to.
   With scripts off, frames and `<object>` are blocked too.
 - Fonts that are not in your reports come from the server's image, so output can differ from your machine.
+- Renders with `EnableJavaScript` are refused unless `GotenbergPdfOptions.AllowJavaScript` is set, because a
+  script can navigate anywhere the server can reach. Restrict the server before opting in; see the
+  [package guide](src/ReportForge.Gotenberg/README.md#javascript).
 - `PdfA` is passed to Gotenberg. Check the result with a validator such as veraPDF if you depend on it.
 - Tested with Gotenberg 8.40.
 
@@ -287,6 +290,8 @@ Ctrl/Cmd+S writes `{name}.sample.json`.
 **Access.** The studio runs templates with data you type and writes sample files.
 - Without a policy it answers only in Development, and only to requests from the same machine.
   For a container or VM in development, set `StudioAllowRemoteAccess = true`; anyone who can reach the app can then use it.
+  Open it by `localhost` or IP address, or list the name in `StudioHostNames`. Other names are refused, because a
+  website can point its own name at your machine (DNS rebinding).
 - With a policy, use a browser sign-in scheme (cookies, Windows). The page cannot attach bearer tokens.
 - Behind a reverse proxy, configure forwarded headers so the app sees the public host name, or saving and rendering are rejected as cross-site.
 

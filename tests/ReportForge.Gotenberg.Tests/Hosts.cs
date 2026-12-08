@@ -34,7 +34,8 @@ public sealed class ReportHost : IAsyncDisposable
 
     /// <summary>A copy of the demo's reports, printed by Gotenberg or by the in-process Chromium.</summary>
     public static async Task<ReportHost> StartAsync(
-        string? gotenberg, Action<ReportForgeOptions>? configure = null, Action<IReportForgeBuilder>? converter = null)
+        string? gotenberg, Action<ReportForgeOptions>? configure = null, Action<IReportForgeBuilder>? converter = null,
+        bool scripts = false)
     {
         var host = new ReportHost();
         var source = Path.Combine(AppContext.BaseDirectory, "DemoReports");
@@ -53,7 +54,7 @@ public sealed class ReportHost : IAsyncDisposable
         builder.Logging.ClearProviders();
         var forge = builder.Services.AddReportForge(configure).AddRazorReport<MonthlySummaryReport>("Monthly/Summary.razor");
         if (converter is not null) converter(forge);
-        else if (gotenberg is not null) forge.AddGotenbergPdfConverter(gotenberg);
+        else if (gotenberg is not null) forge.AddGotenbergPdfConverter(gotenberg, o => o.AllowJavaScript = scripts);
         else forge.AddPlaywrightPdfConverter();
         host._app = builder.Build();
         await Task.CompletedTask;

@@ -35,6 +35,16 @@ builder.Services.AddReportForge().AddGotenbergPdfConverter("http://gotenberg:300
 - `--api-timeout` (default 30s) must cover `PdfTimeout`, and 5 minutes if you use background reports.
 - With `--chromium-deny-private-ips`, an internal host in `AllowedHosts` also needs `--chromium-allow-list`.
 
+## JavaScript
+Renders that set `EnableJavaScript` are **refused** unless you opt in:
+```csharp
+builder.Services.AddReportForge().AddGotenbergPdfConverter("http://gotenberg:3000", o => o.AllowJavaScript = true);
+```
+A script can navigate the page to any address the server can reach, and that page is then printed. The rules added
+to each document cannot prevent navigation, so `AllowedHosts` does not apply to it. Before opting in, restrict the
+server itself (`--chromium-allow-list` or `--chromium-deny-list`, and `--chromium-deny-private-ips`), and never feed
+untrusted text into scripts.
+
 ## PDF/A
 ```csharp
 var archive = await reports.RenderPdfAsync("Invoice/Invoice.cshtml", model,

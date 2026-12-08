@@ -95,7 +95,7 @@ public sealed class ServerTests
     [GotenbergFact]
     public async Task Scripts_run_only_when_asked_for()
     {
-        await using var host = await ReportHost.StartAsync(GotenbergFactAttribute.Server);
+        await using var host = await ReportHost.StartAsync(GotenbergFactAttribute.Server, scripts: true);
         host.Write("J.cshtml", """
             <html><head><script src="j.js"></script></head>
             <body><p id="a">static</p><p id="b">static</p><img src="x" onerror="document.getElementById('a').textContent='HANDLER'">
@@ -153,7 +153,7 @@ public sealed class ServerTests
             <body><p>x</p><img src="{{url}}/image.png"><iframe src="{{url}}/frame"></iframe></body></html>
             """;
 
-        await using (var blocked = await ReportHost.StartAsync(GotenbergFactAttribute.Server))
+        await using (var blocked = await ReportHost.StartAsync(GotenbergFactAttribute.Server, scripts: true))
         {
             blocked.Write("N.cshtml", report);
             await blocked.Engine.RenderPdfAsync("N.cshtml");
@@ -173,7 +173,7 @@ public sealed class ServerTests
     [GotenbergFact]
     public async Task Files_of_the_server_cannot_be_read()
     {
-        await using var host = await ReportHost.StartAsync(GotenbergFactAttribute.Server);
+        await using var host = await ReportHost.StartAsync(GotenbergFactAttribute.Server, scripts: true);
         host.Write("P.cshtml", "<iframe src=\"file:///etc/passwd\" style=\"width:600px;height:400px\"></iframe><p>after</p>");
 
         foreach (var scripts in new[] { false, true })

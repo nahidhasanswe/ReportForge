@@ -35,7 +35,8 @@ internal sealed partial class AssetInliner(IReportAssetProvider assets, ILogger<
         });
         string Source(Match m) =>
             Address(WebUtility.HtmlDecode(m.Groups["url"].Value), folder, tenant, reference) is { } address
-                ? m.Groups["start"].Value + address + m.Groups["end"].Value
+                // Encoded again: the address ends with the fragment of the original, which may hold data.
+                ? m.Groups["start"].Value + WebUtility.HtmlEncode(address) + m.Groups["end"].Value
                 : m.Value;
         html = SourceAttribute().Replace(html, Source);
         if (reference is not null) html = ScriptSource().Replace(html, Source);

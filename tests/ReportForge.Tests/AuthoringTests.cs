@@ -231,6 +231,22 @@ public sealed class InliningTests : AuthoringFixture
         Assert.DoesNotContain("c2VjcmV0", html); // "secret" in Base64
     }
 
+    [Theory]
+    [InlineData("\"")]
+    [InlineData("'")]
+    public async Task Data_cannot_break_out_of_an_inlined_address(string quote)
+    {
+        Write("Logo.cshtml", $"<img src={quote}@Model.logo{quote}>");
+        var logo = $"/dot.png#{quote} onerror={quote}alert(1)";
+
+        var html = await Engine.RenderHtmlAsync("Logo.cshtml", new { logo });
+
+        Assert.Contains("data:image/png;base64,", html);
+        Assert.DoesNotContain($"{quote} onerror={quote}", html);
+        // The fragment is still there, still encoded.
+        Assert.Contains($"#{System.Net.WebUtility.HtmlEncode(quote)} onerror=", html);
+    }
+
     [Fact]
     public async Task One_render_can_turn_inlining_off()
     {

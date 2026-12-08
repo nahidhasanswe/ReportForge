@@ -67,6 +67,20 @@ public sealed class RequestTests
     }
 
     [Fact]
+    public async Task Scripts_are_refused_unless_the_server_is_set_up_for_them()
+    {
+        var server = new FakeServer();
+        await using var host = await Start(server);
+        host.Write("S.cshtml", "<p>s</p>");
+
+        var ex = await Assert.ThrowsAsync<ReportPdfException>(
+            () => host.Engine.RenderPdfAsync("S.cshtml", options: new PdfRenderOptions { EnableJavaScript = true }));
+
+        Assert.Contains("AllowJavaScript", ex.Message);
+        Assert.Null(server.Request); // nothing was sent
+    }
+
+    [Fact]
     public async Task Page_settings_and_credentials_are_sent()
     {
         var server = new FakeServer();
@@ -92,7 +106,7 @@ public sealed class RequestTests
     public async Task The_document_carries_its_own_script_and_network_rules()
     {
         var server = new FakeServer();
-        await using var host = await Start(server,
+        await using var host = await Start(server, o => o.AllowJavaScript = true,
             configure: o => { o.AllowedHosts.Add("cdn.example.test"); o.AllowedHosts.Add("bad host; script-src *"); });
         host.Write("C.cshtml", "<!DOCTYPE html><html><body>c</body></html>");
 

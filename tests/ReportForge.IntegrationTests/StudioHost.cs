@@ -25,7 +25,7 @@ public sealed class StudioHost : IAsyncDisposable
 
     public static async Task<StudioHost> StartAsync(
         string environment = "Development", bool requirePolicy = false, string? pathBase = null, bool editing = false,
-        string? componentsDirectory = null)
+        string? componentsDirectory = null, bool remoteAccess = false, string? hostName = null)
     {
         var host = new StudioHost();
         host.Write("_Assets/base.css", "body { background: url(/_Assets/dot.svg) } h1 { color: rgb(0, 90, 160) }");
@@ -50,6 +50,8 @@ public sealed class StudioHost : IAsyncDisposable
         {
             o.StudioAllowEditing = editing;
             o.StudioComponentsDirectory = componentsDirectory;
+            o.StudioAllowRemoteAccess = remoteAccess;
+            if (hostName is not null) o.StudioHostNames.Add(hostName);
         }).AddPlaywrightPdfConverter();
         if (componentsDirectory is not null)
         {

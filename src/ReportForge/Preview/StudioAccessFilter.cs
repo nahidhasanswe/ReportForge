@@ -27,6 +27,8 @@ internal sealed class StudioAccessFilter(
                 return Refuse("The report studio needs an authorization policy outside the Development environment.");
             if (!options.Value.StudioAllowRemoteAccess && !IsLocal(http))
                 return Refuse("The report studio only accepts requests from this machine unless a policy is set.");
+            if (options.Value.StudioAllowRemoteAccess && !IsKnownName(http.Request.Host.Host))
+                return Refuse("The report studio does not know this host name. Use an IP address or add the name to StudioHostNames.");
         }
 
         if (!HttpMethods.IsGet(http.Request.Method) && !IsSameSite(http.Request))
@@ -45,11 +47,20 @@ internal sealed class StudioAccessFilter(
     private static bool IsLocal(HttpContext http)
     {
         var host = http.Request.Host.Host;
-        var localName = host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
-            || host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
+        var localName = IsLocalName(host)
             || (IPAddress.TryParse(host.Trim('[', ']'), out var address) && IPAddress.IsLoopback(address));
         return localName && http.Connection.RemoteIpAddress is { } remote && IPAddress.IsLoopback(remote);
     }
+
+    // The same attack works on any address the developer's browser can reach. It needs a name of the attacker's
+    // own, so an IP address is safe and a name has to be expected.
+    private bool IsKnownName(string host) =>
+        IsLocalName(host) || IPAddress.TryParse(host.Trim('[', ']'), out _)
+        || options.Value.StudioHostNames.Contains(host, StringComparer.OrdinalIgnoreCase);
+
+    private static bool IsLocalName(string host) =>
+        host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+        || host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsSameSite(HttpRequest request)
     {

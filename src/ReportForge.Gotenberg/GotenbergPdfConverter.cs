@@ -44,6 +44,12 @@ internal sealed class GotenbergPdfConverter(
         ArgumentNullException.ThrowIfNull(request);
         var limit = request.Options.Timeout ?? options.Value.PdfTimeout;
         if (limit <= TimeSpan.Zero) throw new ArgumentException("The PDF timeout must be positive.", nameof(request));
+        if (request.Options.EnableJavaScript && !gotenberg.Value.AllowJavaScript)
+        {
+            throw new ReportPdfException(
+                $"'{request.ReportPath}' asks for JavaScript, which is off for Gotenberg: a script could navigate to " +
+                "sites outside AllowedHosts. Restrict the server, then set GotenbergPdfOptions.AllowJavaScript.");
+        }
 
         await slots.WaitAsync(cancellationToken);
         FileStream? file = null;

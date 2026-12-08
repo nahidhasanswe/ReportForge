@@ -49,8 +49,16 @@ public sealed class ReportForgeOptions
     /// <summary>
     /// Lets other machines use the preview studio when it has no authorization policy (Development only),
     /// for example when the app runs in a container. Anyone who can reach the app can then use it.
+    /// The app must be addressed by <c>localhost</c>, an IP address or a name in <see cref="StudioHostNames"/>.
     /// </summary>
     public bool StudioAllowRemoteAccess { get; set; }
+
+    /// <summary>
+    /// Host names, such as <c>devbox.local</c>, by which the studio may be reached with
+    /// <see cref="StudioAllowRemoteAccess"/>. Other names are refused, so that a website cannot point its own name
+    /// at your machine and use the studio through your browser.
+    /// </summary>
+    public IList<string> StudioHostNames { get; } = new List<string>();
 
     /// <summary>
     /// Lets the preview studio change and create templates and stylesheets. Templates are executable C#, so

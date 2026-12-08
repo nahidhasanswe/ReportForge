@@ -37,13 +37,17 @@ internal sealed class RazorFileRenderer(IServiceScopeFactory scopes, ITemplateCo
     {
         var tenant = Tenants.Validate(options.Tenant);
         var (relativePath, file) = paths.ResolveTemplate(reportPath, Extension, tenant);
+        // Names can come from a request. The compiler and view lookup remember what they are asked for, even when
+        // there is nothing there, so only existing files and tenant folders may reach them.
+        if (!File.Exists(Path.Combine(paths.Root, file))) throw new ReportNotFoundException(relativePath);
         cancellationToken.ThrowIfCancellationRequested();
 
         await using var scope = scopes.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<ReportRenderContext>().Tenant = tenant;
         var http = new DefaultHttpContext { RequestServices = scope.ServiceProvider, RequestAborted = cancellationToken };
         http.Items[ReportViewLocationExpander.FolderKey] = FolderOf(relativePath);
-        http.Items[ReportViewLocationExpander.TenantKey] = tenant;
+        if (tenant is not null && Directory.Exists(Path.Combine(paths.Root, Tenants.Folder, tenant)))
+            http.Items[ReportViewLocationExpander.TenantKey] = tenant;
         var actionContext = new ActionContext(http, new RouteData(), new ActionDescriptor());
 
         try
