@@ -39,4 +39,10 @@ public sealed record PdfRenderOptions : RenderOptions
 
     /// <summary>Time allowed for printing this document instead of <see cref="ReportForgeOptions.PdfTimeout"/>.</summary>
     public TimeSpan? Timeout { get; init; }
+
+    /// <summary>
+    /// Archival format such as <c>PDF/A-2b</c> or <c>PDF/A-3b</c>. Only the Gotenberg converter produces it; others
+    /// fail instead of ignoring it. Documents asking for it cannot be merged.
+    /// </summary>
+    public string? PdfA { get; init; }
 }

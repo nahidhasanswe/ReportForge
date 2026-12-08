@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ReportForge.Pdf</RootNamespace>
+    <PackageId>ReportForge.Gotenberg</PackageId>
+    <Description>PDF output for ReportForge through a Gotenberg server.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ReportForge/ReportForge.csproj" />
+    <InternalsVisibleTo Include="ReportForge.Gotenberg.Tests" />
+  </ItemGroup>
+</Project>

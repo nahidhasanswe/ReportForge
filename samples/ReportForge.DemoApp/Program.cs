@@ -8,17 +8,25 @@ using ReportForge.DemoApp.Data;
 if (args is ["install-browser", ..]) return ReportForgeBrowser.Install(args.Contains("--with-deps"));
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddReportForge(options =>
+var reportForge = builder.Services.AddReportForge(options =>
 {
     options.ReportsDirectory = "Reports";
     // Lets the studio change templates. Only honoured in Development: templates are executable C#.
     options.StudioAllowEditing = builder.Environment.IsDevelopment();
 })
-.AddPlaywrightPdfConverter()
 // A compiled component, rendered and listed like the .cshtml templates.
 .AddRazorReport<MonthlySummaryReport>("Monthly/Summary.razor")
 // Reports produced in the background; PDFs are kept for an hour under App_Data/.
 .AddBackgroundReportQueue();
+
+// PDFs from the in-process Chromium, or from a Gotenberg server when one is named:
+//   Gotenberg__Url=http://127.0.0.1:13000 dotnet run
+if (builder.Configuration["Gotenberg:Url"] is { Length: > 0 } gotenberg) reportForge.AddGotenbergPdfConverter(gotenberg, o =>
+{
+    o.Username = builder.Configuration["Gotenberg:Username"];
+    o.Password = builder.Configuration["Gotenberg:Password"];
+});
+else reportForge.AddPlaywrightPdfConverter();
 
 // Optional: with a connection string (after running Data/setup.sql) the Sales report can read from SQL Server.
 //   ConnectionStrings__ReportForge="Server=...;Database=ReportForgeDemo;..." dotnet run

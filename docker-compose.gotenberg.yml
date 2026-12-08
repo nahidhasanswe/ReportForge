@@ -1,0 +1,25 @@
+# A throwaway Gotenberg for the tests and for trying the provider. The port is open to this machine only.
+#   docker compose -f docker-compose.gotenberg.yml up -d --wait
+#   export REPORTFORGE_TEST_GOTENBERG=http://127.0.0.1:13000
+#   dotnet test
+#   docker compose -f docker-compose.gotenberg.yml down
+# A production server should also use --chromium-deny-private-ips=true and basic authentication (see README).
+# Private addresses stay open here so the tests can check that ReportForge itself blocks them.
+name: reportforge-test-gotenberg
+services:
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    command:
+      - gotenberg
+      - --api-timeout=300s
+      - --api-disable-download-from=true
+      - --webhook-disable=true
+    ports:
+      - "127.0.0.1:13000:3000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:3000/health"]
+      interval: 3s
+      timeout: 5s
+      retries: 40

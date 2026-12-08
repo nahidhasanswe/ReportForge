@@ -23,6 +23,10 @@
     <InternalsVisibleTo Include="ReportForge.IntegrationTests" />
     <!-- Shares the path and tenant checks. -->
     <InternalsVisibleTo Include="ReportForge.EntityFrameworkCore" />
+    <!-- Converters share paper sizes, temporary files and asset handling. -->
+    <InternalsVisibleTo Include="ReportForge.Playwright" />
+    <InternalsVisibleTo Include="ReportForge.Gotenberg" />
+    <InternalsVisibleTo Include="ReportForge.Gotenberg.Tests" />
     <None Include="build/ReportForge.targets" Pack="true" PackagePath="build/;buildTransitive/" />
   </ItemGroup>
 </Project>

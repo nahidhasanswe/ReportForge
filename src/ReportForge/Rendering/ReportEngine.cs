@@ -79,6 +79,9 @@ internal sealed class ReportEngine(
         if (parts.Any(p => p is null || (p.Model is not null && p.Json is not null)))
             throw new ArgumentException("Each part needs a report path and at most one of Model and Json.", nameof(parts));
 
+        if (parts.Count > 1 && parts.Any(p => p.Options?.PdfA is not null))
+            throw new ArgumentException("Merging does not keep PDF/A conformance. Produce these documents separately.", nameof(parts));
+
         var converter = Converter();
 
         // All templates first, so that a bad part fails before any time is spent printing.

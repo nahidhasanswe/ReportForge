@@ -175,7 +175,7 @@ public sealed class StreamingAndMergeTests : IAsyncLifetime
     [InlineData("25.4mm", 1.0001)]
     [InlineData("2.54CM", 1.0001)]
     public void Lengths_are_converted_like_Playwright(string? length, double inches) =>
-        Assert.Equal(inches, PrintParameters.Inches(length), 4);
+        Assert.Equal(inches, ReportForge.Rendering.PaperSize.Inches(length), 4);
 
     [Theory]
     [InlineData("ten")]

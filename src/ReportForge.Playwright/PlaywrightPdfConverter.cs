@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Playwright;
+using ReportForge.Rendering;
 
 namespace ReportForge.Pdf;
 
@@ -44,6 +45,9 @@ internal sealed class PlaywrightPdfConverter(
     private async Task<FileStream> PrintToFileAsync(PdfConversionRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        // Better to fail than to hand back an ordinary PDF to someone who needs an archival one.
+        if (request.Options.PdfA is not null)
+            throw new ReportPdfException("PDF/A output needs the ReportForge.Gotenberg converter.");
         var print = PrintParameters.From(request.Options, _options.DefaultPdfFormat);
         var limit = TimeLimit(request.Options);
         if (limit <= TimeSpan.Zero) throw new ArgumentException("The PDF timeout must be positive.", nameof(request));
@@ -56,7 +60,7 @@ internal sealed class PlaywrightPdfConverter(
             timeout.CancelAfter(limit);
             try
             {
-                file = CreateTemporaryFile();
+                file = TemporaryPdf.Create();
                 await PrintWithRetryAsync(request, print, file, timeout.Token);
                 file.Position = 0;
                 var result = file;
@@ -85,20 +89,6 @@ internal sealed class PlaywrightPdfConverter(
     }
 
     private TimeSpan TimeLimit(PdfRenderOptions options) => options.Timeout ?? _options.PdfTimeout;
-
-    private static FileStream CreateTemporaryFile()
-    {
-        var options = new FileStreamOptions
-        {
-            Mode = FileMode.CreateNew,
-            Access = FileAccess.ReadWrite,
-            Share = FileShare.None,
-            Options = FileOptions.Asynchronous | FileOptions.DeleteOnClose,
-        };
-        // Reports may hold private data: only this user may read the file.
-        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        return new FileStream(Path.Combine(Path.GetTempPath(), $"reportforge-{Guid.NewGuid():N}.pdf"), options);
-    }
 
     private async Task PrintWithRetryAsync(
         PdfConversionRequest request, PrintParameters print, Stream output, CancellationToken cancellationToken)

@@ -1,0 +1,155 @@
+using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
+using Microsoft.Extensions.DependencyInjection;
+using ReportForge.Pdf;
+
+namespace ReportForge.Gotenberg.Tests;
+
+/// <summary>What is sent, and how answers are treated. Needs no server.</summary>
+public sealed class RequestTests
+{
+    private sealed class FakeServer : HttpMessageHandler
+    {
+        public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
+        public string Answer { get; set; } = "%PDF-fake";
+        public TimeSpan Delay { get; set; }
+        public string Body { get; private set; } = "";
+        public HttpRequestMessage? Request { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Request = request;
+            Body = await request.Content!.ReadAsStringAsync(ct);
+            await Task.Delay(Delay, ct);
+            return new HttpResponseMessage(Status) { Content = new StringContent(Answer) };
+        }
+    }
+
+    private static Task<ReportHost> Start(FakeServer server, Action<GotenbergPdfOptions>? options = null,
+        Action<ReportForgeOptions>? configure = null) => ReportHost.StartAsync(null, configure, forge =>
+    {
+        forge.AddGotenbergPdfConverter("http://gotenberg.invalid:3000", options);
+        forge.Services.AddHttpClient("GotenbergPdfConverter").ConfigurePrimaryHttpMessageHandler(() => server);
+    });
+
+    private static string? Field(FakeServer server, string name) =>
+        Regex.Match(server.Body, $"name={name}\r\n\r\n(?<value>[^\r]*)\r\n") is { Success: true } m ? m.Groups["value"].Value : null;
+
+    private static string[] Files(FakeServer server) =>
+        Regex.Matches(server.Body, "name=files; filename=(?<name>[^;\r]+)").Select(m => m.Groups["name"].Value).ToArray();
+
+    [Fact]
+    public async Task Local_files_are_uploaded_under_flat_names_and_referred_to_by_them()
+    {
+        var server = new FakeServer();
+        await using var host = await Start(server);
+        host.Write("A/A.cshtml", """
+            <!DOCTYPE html><html><head><link rel="stylesheet" href="A.css"></head>
+            <body><img src="/_Assets/company-logo.svg"><img src="../_Assets/company-logo.svg">
+            <img src="https://elsewhere.test/x.png"><img src="missing.png"><script src="chart.js"></script></body></html>
+            """);
+        host.Write("A/A.css", "@font-face { font-family: b; src: url('/_Fonts/NotoSansBengali-Regular.woff2'); }");
+        host.Write("A/chart.js", "// chart");
+
+        var pdf = await host.Engine.RenderPdfAsync("A/A.cshtml");
+
+        Assert.Equal("%PDF-fake", Encoding.ASCII.GetString(pdf));
+        // Once each, however often referred to.
+        Assert.Equal([".html", ".js", ".svg", ".woff2"], Files(server).Select(Path.GetExtension).Order());
+        Assert.Contains("url(asset", server.Body);
+        Assert.Equal(2, Regex.Matches(server.Body, "<img src=\"asset\\d\\.svg\">").Count);
+        Assert.Contains("<script src=\"asset", server.Body);
+        Assert.Contains("https://elsewhere.test/x.png", server.Body);
+        Assert.Contains("src=\"missing.png\"", server.Body);
+        Assert.Equal("http://gotenberg.invalid:3000/forms/chromium/convert/html", server.Request!.RequestUri!.ToString());
+        Assert.Null(server.Request.Headers.Authorization);
+    }
+
+    [Fact]
+    public async Task Page_settings_and_credentials_are_sent()
+    {
+        var server = new FakeServer();
+        await using var host = await Start(server, o => { o.Username = "reports"; o.Password = "test-only"; });
+        host.Write("B.cshtml", "<p>b</p>");
+
+        await host.Engine.RenderPdfAsync("B.cshtml", options: new PdfRenderOptions
+        {
+            PageFormat = "A5", Landscape = true, Margins = PdfMargins.All("1in"), PdfA = "PDF/A-2b",
+            HeaderHtml = "<span>head</span>", WaitForSelector = "p",
+        });
+
+        Assert.Equal(("5.83", "8.27", "true", "1", "PDF/A-2b", "p"), (Field(server, "paperWidth"), Field(server, "paperHeight"),
+            Field(server, "landscape"), Field(server, "marginLeft"), Field(server, "pdfa"), Field(server, "waitForSelector")));
+        Assert.Equal(("true", "true", "false"),
+            (Field(server, "preferCssPageSize"), Field(server, "printBackground"), Field(server, "skipNetworkIdleEvent")));
+        Assert.Contains("header.html", Files(server));
+        Assert.DoesNotContain("footer.html", Files(server));
+        Assert.Equal("Basic " + Convert.ToBase64String("reports:test-only"u8), server.Request!.Headers.Authorization!.ToString());
+    }
+
+    [Fact]
+    public async Task The_document_carries_its_own_script_and_network_rules()
+    {
+        var server = new FakeServer();
+        await using var host = await Start(server,
+            configure: o => { o.AllowedHosts.Add("cdn.example.test"); o.AllowedHosts.Add("bad host; script-src *"); });
+        host.Write("C.cshtml", "<!DOCTYPE html><html><body>c</body></html>");
+
+        await host.Engine.RenderPdfAsync("C.cshtml");
+        var withoutScripts = server.Body;
+        await host.Engine.RenderPdfAsync("C.cshtml", options: new PdfRenderOptions { EnableJavaScript = true });
+
+        Assert.Matches("<!DOCTYPE html><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\"", withoutScripts);
+        Assert.Contains("script-src &#39;none&#39;", withoutScripts);
+        Assert.Contains("http://cdn.example.test:* https://cdn.example.test:*", withoutScripts);
+        Assert.DoesNotContain("bad host", withoutScripts);
+        Assert.DoesNotContain("script-src &#39;none&#39;", server.Body);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, "password")]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "api-timeout")]
+    [InlineData(HttpStatusCode.Redirect, "302")]
+    public async Task A_refusal_is_explained_and_writes_nothing(HttpStatusCode status, string expected)
+    {
+        var server = new FakeServer { Status = status, Answer = new string('e', 5000) };
+        await using var host = await Start(server);
+        host.Write("D.cshtml", "<p>d</p>");
+        var destination = new MemoryStream();
+
+        var ex = await Assert.ThrowsAsync<ReportPdfException>(() => host.Engine.RenderPdfToStreamAsync("D.cshtml", destination));
+
+        Assert.Contains(expected, ex.Message);
+        Assert.True(ex.Message.Length < 500);
+        Assert.Equal(0, destination.Length);
+    }
+
+    [Fact]
+    public async Task A_slow_server_times_out_but_cancelling_stays_a_cancellation()
+    {
+        var server = new FakeServer { Delay = TimeSpan.FromSeconds(30) };
+        await using var host = await Start(server);
+        host.Write("E.cshtml", "<p>e</p>");
+
+        var ex = await Assert.ThrowsAsync<ReportPdfException>(() => host.Engine.RenderPdfAsync("E.cshtml",
+            options: new PdfRenderOptions { Timeout = TimeSpan.FromMilliseconds(200) }));
+        using var cancel = new CancellationTokenSource(200);
+
+        Assert.Contains("did not finish", ex.Message);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => host.Engine.RenderPdfAsync("E.cshtml", cancellationToken: cancel.Token));
+    }
+
+    [Fact]
+    public async Task Archival_output_is_refused_where_it_cannot_be_kept()
+    {
+        await using var chromium = await ReportHost.StartAsync(null);
+        chromium.Write("F.cshtml", "<p>f</p>");
+        var archival = new PdfRenderOptions { PdfA = "PDF/A-2b" };
+
+        var ex = await Assert.ThrowsAsync<ReportPdfException>(() => chromium.Engine.RenderPdfAsync("F.cshtml", options: archival));
+        Assert.Contains("Gotenberg", ex.Message);
+        await Assert.ThrowsAsync<ArgumentException>(() => chromium.Engine.RenderMergedPdfAsync(
+            [new("F.cshtml", Options: archival), new("F.cshtml")]));
+    }
+}

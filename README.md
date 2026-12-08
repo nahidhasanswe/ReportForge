@@ -7,6 +7,7 @@ Renders Razor report templates from a folder. Renders to HTML and to PDF (headle
 | `ReportForge.Abstractions` | Interfaces and options, trim and AOT safe | A library only needs the contracts |
 | `ReportForge` | Razor rendering, report catalog, preview studio | You render HTML |
 | `ReportForge.Playwright` | PDF output with headless Chromium (includes `ReportForge`) | You render PDF |
+| `ReportForge.Gotenberg` | PDF output through a Gotenberg server (includes `ReportForge`) | Chromium should run in its own container, or you need PDF/A |
 | `ReportForge.EntityFrameworkCore` | Data from stored procedures (includes `ReportForge`) | Your reports read from a database |
 
 ```csharp
@@ -40,6 +41,32 @@ Without a PDF converter the PDF methods throw. To use another one, register your
 - **Other sites** are blocked unless the host name is in `ReportForgeOptions.AllowedHosts`.
 - **JavaScript** is off unless `PdfRenderOptions.EnableJavaScript` is set.
 - **Limits:** `MaxConcurrentPdfRenders` (default 4) and `PdfTimeout` (default 30s).
+
+## Gotenberg instead of in-process Chromium
+```csharp
+builder.Services.AddReportForge()
+    .AddGotenbergPdfConverter("http://gotenberg:3000", o => { o.Username = user; o.Password = password; });
+
+byte[] archive = await engine.RenderPdfAsync("Invoice/Invoice.cshtml", model, new PdfRenderOptions { PdfA = "PDF/A-2b" });
+```
+Run the server with at least these options, and the `GOTENBERG_API_BASIC_AUTH_USERNAME` and
+`GOTENBERG_API_BASIC_AUTH_PASSWORD` environment variables:
+
+    gotenberg --api-enable-basic-auth --chromium-deny-private-ips=true --api-disable-download-from=true
+              --webhook-disable=true --api-timeout=300s
+
+- **Gotenberg receives your reports and their data.** Keep it on a private network, use HTTPS across any other,
+  and do not expose it to the internet.
+- `--api-timeout` (default 30s) must be at least as long as `PdfTimeout`, and the queue's 5 minutes if you use it.
+- With `--chromium-deny-private-ips`, an internal host in `AllowedHosts` also needs `--chromium-allow-list`.
+- Referenced files are uploaded with the document: stylesheets, `src` of images and scripts, and CSS `url()`.
+  `srcset`, `<object data>` and paths built by scripts are **not** found.
+- Scripts and other sites are blocked by a Content Security Policy added to each document. It does not stop a
+  page redirecting itself with `<meta http-equiv="refresh">`; `--chromium-deny-private-ips` limits where to.
+  With scripts off, frames and `<object>` are blocked too.
+- Fonts that are not in your reports come from the server's image, so output can differ from your machine.
+- `PdfA` is passed to Gotenberg. Check the result with a validator such as veraPDF if you depend on it.
+- Tested with Gotenberg 8.40.
 
 ## Razor components
 Compiled `.razor` components can be reports too, with compile-time checks and reusable parts.
@@ -254,8 +281,11 @@ start the demo with `ConnectionStrings__ReportForge` pointing at the `ReportForg
 The stored procedure tests are skipped unless `REPORTFORGE_TEST_SQL` names a server;
 `docker-compose.sqlserver.yml` starts a throwaway one (instructions inside).
 
+The Gotenberg tests are skipped unless `REPORTFORGE_TEST_GOTENBERG` names a server;
+`docker-compose.gotenberg.yml` starts one. To run the demo on it, set `Gotenberg__Url`.
+
 ## Linux and containers
-Run the tests in a Linux container (the stored procedure tests are skipped):
+Run the tests in a Linux container (the stored procedure and Gotenberg server tests are skipped):
 
     docker build -f Dockerfile.tests -t reportforge-tests .
     docker run --rm --init --ipc=host reportforge-tests

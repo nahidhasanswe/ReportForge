@@ -44,6 +44,12 @@ jobs:
           docker compose -f docker-compose.sqlserver.yml up -d --wait
           echo "REPORTFORGE_TEST_SQL=Server=127.0.0.1,14333;User Id=sa;Password=$REPORTFORGE_SQL_PASSWORD;TrustServerCertificate=true" >> "$GITHUB_ENV"
 
+      - name: Start Gotenberg
+        if: runner.os == 'Linux'
+        run: |
+          docker compose -f docker-compose.gotenberg.yml up -d --wait
+          echo "REPORTFORGE_TEST_GOTENBERG=http://127.0.0.1:13000" >> "$GITHUB_ENV"
+
       - name: Test
         run: dotnet test ReportForge.sln -c Release --no-build --logger trx
 
