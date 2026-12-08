@@ -1,17 +1,17 @@
-# ReportForge.Gotenberg
+# AspNet.Core.ReportForge.Gotenberg
 
 PDF output for ReportForge through a [Gotenberg](https://gotenberg.dev) 8 server. Chromium runs in its own
 container, and PDF/A is available. Tested with Gotenberg 8.40.
 
 ## Install
 
-    dotnet add package ReportForge.Gotenberg
+    dotnet add package AspNet.Core.ReportForge.Gotenberg
 
 ## Try it locally
     docker run --rm -p 127.0.0.1:3000:3000 gotenberg/gotenberg:8
 
 ```csharp
-using ReportForge;
+using AspNet.Core.ReportForge;
 
 builder.Services.AddReportForge().AddGotenbergPdfConverter("http://127.0.0.1:3000");
 ```

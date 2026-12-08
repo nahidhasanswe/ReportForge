@@ -1,4 +1,4 @@
-namespace ReportForge.Rendering;
+namespace AspNet.Core.ReportForge.Rendering;
 
 /// <summary>One registered component report.</summary>
 internal sealed record ComponentReport(string Path, Type Component);

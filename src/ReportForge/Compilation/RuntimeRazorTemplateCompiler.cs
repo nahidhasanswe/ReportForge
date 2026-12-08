@@ -6,10 +6,10 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
-using ReportForge.Discovery;
-using ReportForge.Security;
+using AspNet.Core.ReportForge.Discovery;
+using AspNet.Core.ReportForge.Security;
 
-namespace ReportForge.Compilation;
+namespace AspNet.Core.ReportForge.Compilation;
 
 /// <summary>
 /// Compiles templates with MVC's Razor runtime compilation, which is obsolete since .NET 10.

@@ -11,6 +11,7 @@ ReportForge/
 ├── tests/                    five test projects
 ├── samples/ReportForge.DemoApp/
 ├── docs/                     this document
+├── tools/pack.sh             builds all packages into artifacts/
 ├── tools/update-monaco.sh    rebuilds the bundled code editor
 ├── .github/workflows/ci.yml  build, test and pack on Linux, Windows and macOS
 ├── Dockerfile.tests          runs the tests on Linux
@@ -26,20 +27,23 @@ ReportForge/
 ## Packages
 
 ```text
-ReportForge.Playwright ───────────┐
-ReportForge.Gotenberg ────────────┤
-ReportForge.EntityFrameworkCore ──┼──► ReportForge ──► ReportForge.Abstractions
-ReportForge.Mcp ──────────────────┘
+AspNet.Core.ReportForge.Playwright ───────────┐
+AspNet.Core.ReportForge.Gotenberg ────────────┤
+AspNet.Core.ReportForge.EntityFrameworkCore ──┼──► AspNet.Core.ReportForge ──► AspNet.Core.ReportForge.Abstractions
+AspNet.Core.ReportForge.Mcp ──────────────────┘
 ```
+
+Package IDs, DLL names and namespaces start with `AspNet.Core.ReportForge`. Project folders, project files and the
+solution keep the shorter `ReportForge` names.
 
 | Package | Purpose | Main third-party dependency |
 | :--- | :--- | :--- |
-| [`ReportForge.Abstractions`](../src/ReportForge.Abstractions/README.md) | Contracts and options | none beyond Microsoft.Extensions |
-| [`ReportForge`](../src/ReportForge/README.md) | Rendering, catalog, preview studio, queue, report checker | Razor runtime compilation, PdfPig, QRCoder |
-| [`ReportForge.Playwright`](../src/ReportForge.Playwright/README.md) | PDF with in-process Chromium | Microsoft.Playwright |
-| [`ReportForge.Gotenberg`](../src/ReportForge.Gotenberg/README.md) | PDF through a Gotenberg server | none |
-| [`ReportForge.EntityFrameworkCore`](../src/ReportForge.EntityFrameworkCore/README.md) | Reports from stored procedures | EF Core (relational) |
-| [`ReportForge.Mcp`](../src/ReportForge.Mcp/README.md) | Development-only tools for AI assistants | ModelContextProtocol.AspNetCore |
+| [`AspNet.Core.ReportForge.Abstractions`](../src/ReportForge.Abstractions/README.md) | Contracts and options | none beyond Microsoft.Extensions |
+| [`AspNet.Core.ReportForge`](../src/ReportForge/README.md) | Rendering, catalog, preview studio, queue, report checker | Razor runtime compilation, PdfPig, QRCoder |
+| [`AspNet.Core.ReportForge.Playwright`](../src/ReportForge.Playwright/README.md) | PDF with in-process Chromium | Microsoft.Playwright |
+| [`AspNet.Core.ReportForge.Gotenberg`](../src/ReportForge.Gotenberg/README.md) | PDF through a Gotenberg server | none |
+| [`AspNet.Core.ReportForge.EntityFrameworkCore`](../src/ReportForge.EntityFrameworkCore/README.md) | Reports from stored procedures | EF Core (relational) |
+| [`AspNet.Core.ReportForge.Mcp`](../src/ReportForge.Mcp/README.md) | Development-only tools for AI assistants | ModelContextProtocol.AspNetCore |
 
 ## `src/ReportForge.Abstractions`
 
@@ -73,17 +77,17 @@ ReportForge.Mcp ──────────────────┘
 | `Queue/` | Background worker, job endpoints, in-memory job store, file blob store |
 | `Testing/ReportVerifier.cs` | Renders every report as a check, for CI |
 | `ReportRazorHelper.cs` | The `@Report` helper: images, QR codes |
-| `build/ReportForge.targets` | Keeps `Reports/` out of the host build and copies it to the output |
+| `build/AspNet.Core.ReportForge.targets` | Keeps `Reports/` out of the host build and copies it to the output |
 | `skill/SKILL.md` | Report writing guide for AI assistants |
 
 ## Other packages
 
 | Project | Files |
 | :--- | :--- |
-| `ReportForge.Playwright` | `ChromiumBrowserProvider` (one browser, replaced if it dies), `PlaywrightPdfConverter`, `PrintParameters` (streams the PDF), `ReportForgeBrowser` (installs Chromium) |
-| `ReportForge.Gotenberg` | `GotenbergPdfConverter`, `DocumentPolicy` (scripts and outside hosts, per document), options and registration |
-| `ReportForge.EntityFrameworkCore` | `EfStoredProcedureExecutor`, `DbDataReaderMapper`, `ProcedureParameters`, `ReportProcedure` (`.sp.json`), `SpPreviewHandler` (studio **Run SP**), `SpSchemaInspector` |
-| `ReportForge.Mcp` | `ReportTools` (the tools), `ReportForgeMcpExtensions` (endpoint and its access guard) |
+| `AspNet.Core.ReportForge.Playwright` | `ChromiumBrowserProvider` (one browser, replaced if it dies), `PlaywrightPdfConverter`, `PrintParameters` (streams the PDF), `ReportForgeBrowser` (installs Chromium) |
+| `AspNet.Core.ReportForge.Gotenberg` | `GotenbergPdfConverter`, `DocumentPolicy` (scripts and outside hosts, per document), options and registration |
+| `AspNet.Core.ReportForge.EntityFrameworkCore` | `EfStoredProcedureExecutor`, `DbDataReaderMapper`, `ProcedureParameters`, `ReportProcedure` (`.sp.json`), `SpPreviewHandler` (studio **Run SP**), `SpSchemaInspector` |
+| `AspNet.Core.ReportForge.Mcp` | `ReportTools` (the tools), `ReportForgeMcpExtensions` (endpoint and its access guard) |
 
 ## `samples/ReportForge.DemoApp`
 

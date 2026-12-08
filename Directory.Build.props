@@ -1,14 +1,20 @@
 <Project>
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <!-- Folders and project files are named ReportForge.*; namespaces carry the prefix. -->
+    <RootNamespace>AspNet.Core.$(MSBuildProjectName)</RootNamespace>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- All packages are released together. -->
-    <Version>0.1.0</Version>
+    <Version>0.1.0-preview.1</Version>
     <Authors>Nahid Hasan</Authors>
     <Copyright>Copyright (c) 2026 Nahid Hasan</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageTags>aspnetcore;razor;pdf;reporting;reports;html-to-pdf</PackageTags>
+    <!-- Symbols for debugging into the library, published beside each package. -->
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <PackageReadmeFile Condition="Exists('$(MSBuildProjectDirectory)/README.md')">README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup Condition="Exists('$(MSBuildProjectDirectory)/README.md')">

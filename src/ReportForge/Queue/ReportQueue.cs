@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 using System.Threading.Channels;
 using Microsoft.Extensions.Options;
 
-namespace ReportForge.Queue;
+namespace AspNet.Core.ReportForge.Queue;
 
 internal sealed record QueuedReport(ReportJob Job, ReportJobSubmission Submission);
 

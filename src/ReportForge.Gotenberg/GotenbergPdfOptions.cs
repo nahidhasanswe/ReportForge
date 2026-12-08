@@ -1,4 +1,4 @@
-namespace ReportForge.Pdf;
+namespace AspNet.Core.ReportForge.Pdf;
 
 /// <summary>How to reach Gotenberg. It receives complete reports with their data: use a private network or HTTPS.</summary>
 public sealed class GotenbergPdfOptions

@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace ReportForge.Tests;
+namespace AspNet.Core.ReportForge.Tests;
 
 /// <summary>This project references only the core library, as an application without PDF output would.</summary>
 public sealed class PackageSplitTests : IAsyncLifetime
@@ -14,7 +14,7 @@ public sealed class PackageSplitTests : IAsyncLifetime
     [Fact]
     public void Core_and_contracts_do_not_depend_on_a_browser()
     {
-        var core = typeof(ReportForge.Rendering.ReportEngine).Assembly;
+        var core = typeof(AspNet.Core.ReportForge.Rendering.ReportEngine).Assembly;
         var references = core.GetReferencedAssemblies().Concat(typeof(IReportEngine).Assembly.GetReferencedAssemblies());
 
         Assert.DoesNotContain(references, a => a.Name!.Contains("Playwright"));

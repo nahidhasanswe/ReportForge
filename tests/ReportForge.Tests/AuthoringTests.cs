@@ -4,7 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-namespace ReportForge.Tests;
+namespace AspNet.Core.ReportForge.Tests;
 
 public abstract class AuthoringFixture : IAsyncLifetime
 {
@@ -31,7 +31,7 @@ public abstract class AuthoringFixture : IAsyncLifetime
 
     public virtual Task InitializeAsync()
     {
-        Write("_ViewImports.cshtml", "@inject ReportForge.ReportRazorHelper Report\n");
+        Write("_ViewImports.cshtml", "@inject AspNet.Core.ReportForge.ReportRazorHelper Report\n");
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
             ApplicationName = typeof(AuthoringFixture).Assembly.GetName().Name,

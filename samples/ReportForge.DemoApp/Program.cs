@@ -1,9 +1,9 @@
 using Microsoft.EntityFrameworkCore;
-using ReportForge;
-using ReportForge.DemoApp;
-using ReportForge.DemoApp.Components;
-using ReportForge.DemoApp.Data;
-using ReportForge.Testing;
+using AspNet.Core.ReportForge;
+using AspNet.Core.ReportForge.DemoApp;
+using AspNet.Core.ReportForge.DemoApp.Components;
+using AspNet.Core.ReportForge.DemoApp.Data;
+using AspNet.Core.ReportForge.Testing;
 
 // One-off setup: dotnet run -- install-browser [--with-deps]   (--with-deps: Linux, as root)
 if (args is ["install-browser", ..]) return ReportForgeBrowser.Install(args.Contains("--with-deps"));

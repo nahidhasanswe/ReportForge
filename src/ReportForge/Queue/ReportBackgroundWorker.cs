@@ -2,7 +2,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace ReportForge.Queue;
+namespace AspNet.Core.ReportForge.Queue;
 
 /// <summary>Renders queued reports and removes expired ones.</summary>
 internal sealed class ReportBackgroundWorker(

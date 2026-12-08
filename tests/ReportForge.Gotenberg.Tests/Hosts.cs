@@ -1,10 +1,10 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using ReportForge.DemoApp.Components;
+using AspNet.Core.ReportForge.DemoApp.Components;
 using UglyToad.PdfPig;
 
-namespace ReportForge.Gotenberg.Tests;
+namespace AspNet.Core.ReportForge.Gotenberg.Tests;
 
 /// <summary>Skipped, visibly, unless REPORTFORGE_TEST_GOTENBERG names a server (see docker-compose.gotenberg.yml).</summary>
 public sealed class GotenbergFactAttribute : FactAttribute

@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace ReportForge.Queue;
+namespace AspNet.Core.ReportForge.Queue;
 
 internal sealed class InMemoryReportJobStore : IReportJobStore
 {

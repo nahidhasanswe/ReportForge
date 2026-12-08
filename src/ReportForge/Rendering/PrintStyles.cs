@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace ReportForge.Rendering;
+namespace AspNet.Core.ReportForge.Rendering;
 
 /// <summary>Default print CSS. It goes first in the document so report styles override it.</summary>
 internal static partial class PrintStyles

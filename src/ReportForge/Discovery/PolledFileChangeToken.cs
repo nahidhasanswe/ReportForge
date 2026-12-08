@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Primitives;
 
-namespace ReportForge.Discovery;
+namespace AspNet.Core.ReportForge.Discovery;
 
 /// <summary>
 /// Used with <see cref="TemplateReloadMode.OnDemand"/>: nothing is watched, and the file is compared with what

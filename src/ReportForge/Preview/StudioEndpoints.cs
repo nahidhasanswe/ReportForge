@@ -6,12 +6,12 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using ReportForge.Compilation;
-using ReportForge.Discovery;
-using ReportForge.Rendering;
-using ReportForge.Security;
+using AspNet.Core.ReportForge.Compilation;
+using AspNet.Core.ReportForge.Discovery;
+using AspNet.Core.ReportForge.Rendering;
+using AspNet.Core.ReportForge.Security;
 
-namespace ReportForge.Preview;
+namespace AspNet.Core.ReportForge.Preview;
 
 internal sealed record RenderRequest(string Report, string? Json, string? Format, bool EnableJavaScript, string? Tenant = null);
 
@@ -27,7 +27,7 @@ internal static class StudioEndpoints
 
     private static readonly Lazy<string> Page = new(() =>
     {
-        using var stream = typeof(StudioEndpoints).Assembly.GetManifestResourceStream("ReportForge.Studio.index.html")!;
+        using var stream = typeof(StudioEndpoints).Assembly.GetManifestResourceStream("AspNet.Core.ReportForge.Studio.index.html")!;
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
     });
@@ -46,7 +46,7 @@ internal static class StudioEndpoints
         group.MapPost("/api/render", (RenderRequest request, HttpContext http, IReportCatalog catalog, IReportEngine engine,
             IOptions<ReportForgeOptions> options, ReportPathResolver paths, ILoggerFactory logs) =>
             RenderAsync(request, AssetsBase(BasePath(http), request.Tenant), catalog, engine, options.Value, paths,
-                logs.CreateLogger("ReportForge.Studio"), http.RequestAborted));
+                logs.CreateLogger("AspNet.Core.ReportForge.Studio"), http.RequestAborted));
         group.MapPost("/api/save-sample", SaveSampleAsync);
         group.MapGet("/api/watch", (IReportCatalog catalog, IHostApplicationLifetime lifetime) =>
             new ChangeStream(catalog, lifetime));

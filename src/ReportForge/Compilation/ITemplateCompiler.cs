@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ViewEngines;
 
-namespace ReportForge.Compilation;
+namespace AspNet.Core.ReportForge.Compilation;
 
 /// <summary>A compiled report: the view to execute and the type its <c>@model</c> declares.</summary>
 internal sealed record CompiledTemplate(IView View, Type ModelType);

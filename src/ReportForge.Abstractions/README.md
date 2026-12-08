@@ -1,17 +1,17 @@
-# ReportForge.Abstractions
+# AspNet.Core.ReportForge.Abstractions
 
 The contracts of [ReportForge](#related-packages): interfaces, options, records and exceptions, with no rendering
 code. Trim and Native AOT safe.
 
 ## When to use it
 Reference it from class libraries that **ask for** reports (or implement a converter or store) but should not
-depend on the rendering engine. An application that renders adds `ReportForge` instead, which includes this package.
+depend on the rendering engine. An application that renders adds `AspNet.Core.ReportForge` instead, which includes this package.
 
-    dotnet add package ReportForge.Abstractions
+    dotnet add package AspNet.Core.ReportForge.Abstractions
 
 ## Using it from a library
 ```csharp
-using ReportForge;
+using AspNet.Core.ReportForge;
 
 public sealed class InvoiceMailer(IReportEngine reports)
 {
@@ -35,7 +35,7 @@ public sealed class InvoiceMailer(IReportEngine reports)
 
 ## Writing a converter
 ```csharp
-using ReportForge;
+using AspNet.Core.ReportForge;
 
 public sealed class MyPdfConverter(IReportAssetProvider assets) : IPdfConverter
 {
@@ -65,8 +65,8 @@ All derive from `ReportException` except the last.
 | `ReportQueueFullException` | The background queue or the user's share is full |
 
 ## Related packages
-`ReportForge` (rendering), `ReportForge.Playwright` and `ReportForge.Gotenberg` (PDF),
-`ReportForge.EntityFrameworkCore` (stored procedures), `ReportForge.Mcp` (AI assistants).
+`AspNet.Core.ReportForge` (rendering), `AspNet.Core.ReportForge.Playwright` and `AspNet.Core.ReportForge.Gotenberg` (PDF),
+`AspNet.Core.ReportForge.EntityFrameworkCore` (stored procedures), `AspNet.Core.ReportForge.Mcp` (AI assistants).
 
 ## Licence
 MIT. Copyright (c) 2026 Nahid Hasan.

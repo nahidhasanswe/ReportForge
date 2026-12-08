@@ -1,4 +1,4 @@
-namespace ReportForge;
+namespace AspNet.Core.ReportForge;
 
 /// <summary>Settings specific to the Chromium converter. Shared PDF settings are in <see cref="ReportForgeOptions"/>.</summary>
 public sealed class PlaywrightPdfOptions

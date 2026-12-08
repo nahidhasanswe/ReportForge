@@ -1,4 +1,4 @@
-namespace ReportForge;
+namespace AspNet.Core.ReportForge;
 
 /// <summary>Installs the Chromium build that matches this version of the library.</summary>
 public static class ReportForgeBrowser

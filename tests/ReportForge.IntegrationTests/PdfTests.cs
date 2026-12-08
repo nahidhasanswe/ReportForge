@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace ReportForge.IntegrationTests;
+namespace AspNet.Core.ReportForge.IntegrationTests;
 
 public sealed class PdfTests : IAsyncLifetime
 {

@@ -11,7 +11,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace ReportForge.IntegrationTests;
+namespace AspNet.Core.ReportForge.IntegrationTests;
 
 /// <summary>An application with the studio mapped, listening on a loopback port.</summary>
 public sealed class StudioHost : IAsyncDisposable

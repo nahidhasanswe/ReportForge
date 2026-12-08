@@ -1,13 +1,13 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
-using ReportForge;
-using ReportForge.Assets;
-using ReportForge.Compilation;
-using ReportForge.Discovery;
-using ReportForge.Preview;
-using ReportForge.Rendering;
-using ReportForge.Security;
+using AspNet.Core.ReportForge;
+using AspNet.Core.ReportForge.Assets;
+using AspNet.Core.ReportForge.Compilation;
+using AspNet.Core.ReportForge.Discovery;
+using AspNet.Core.ReportForge.Preview;
+using AspNet.Core.ReportForge.Rendering;
+using AspNet.Core.ReportForge.Security;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -16,7 +16,7 @@ public static class ReportForgeServiceCollectionExtensions
 {
     /// <summary>
     /// Adds the report engine. Requires an ASP.NET Core host. For PDF output also add a converter, for example
-    /// <c>AddPlaywrightPdfConverter()</c> from the ReportForge.Playwright package.
+    /// <c>AddPlaywrightPdfConverter()</c> from the AspNet.Core.ReportForge.Playwright package.
     /// </summary>
     public static IReportForgeBuilder AddReportForge(
         this IServiceCollection services, Action<ReportForgeOptions>? configure = null)

@@ -3,7 +3,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
-namespace ReportForge.Data;
+namespace AspNet.Core.ReportForge.Data;
 
 /// <summary>The studio's <b>Run SP</b>. Only the procedure named by the report can be run.</summary>
 internal sealed class SpPreviewHandler<TContext>(

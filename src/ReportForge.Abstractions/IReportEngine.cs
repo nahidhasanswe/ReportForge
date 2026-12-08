@@ -1,4 +1,4 @@
-namespace ReportForge;
+namespace AspNet.Core.ReportForge;
 
 /// <summary>Renders report templates found in the reports directory.</summary>
 public interface IReportEngine

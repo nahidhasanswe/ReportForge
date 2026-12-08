@@ -2,9 +2,9 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using ReportForge.Testing;
+using AspNet.Core.ReportForge.Testing;
 
-namespace ReportForge.Tests;
+namespace AspNet.Core.ReportForge.Tests;
 
 public sealed class VerifierTests : IAsyncDisposable
 {

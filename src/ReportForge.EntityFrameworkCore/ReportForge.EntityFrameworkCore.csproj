@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <RootNamespace>ReportForge.Data</RootNamespace>
-    <PackageId>ReportForge.EntityFrameworkCore</PackageId>
+    <RootNamespace>AspNet.Core.ReportForge.Data</RootNamespace>
+    <AssemblyName>AspNet.Core.ReportForge.EntityFrameworkCore</AssemblyName>
+    <PackageId>AspNet.Core.ReportForge.EntityFrameworkCore</PackageId>
     <Description>Renders ReportForge reports from stored procedures, using an Entity Framework Core DbContext.</Description>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>

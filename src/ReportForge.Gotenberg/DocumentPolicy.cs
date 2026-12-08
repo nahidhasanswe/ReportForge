@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.RegularExpressions;
 
-namespace ReportForge.Pdf;
+namespace AspNet.Core.ReportForge.Pdf;
 
 /// <summary>
 /// Applies per document what Gotenberg only offers for the whole server: scripts off unless asked for, and no

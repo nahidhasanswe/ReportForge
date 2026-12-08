@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace ReportForge.Security;
+namespace AspNet.Core.ReportForge.Security;
 
 /// <summary>The <c>_Tenants/{key}/</c> overlay: one rule for templates and assets.</summary>
 internal static partial class Tenants

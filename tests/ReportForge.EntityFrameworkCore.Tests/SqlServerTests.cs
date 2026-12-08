@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using UglyToad.PdfPig;
 
-namespace ReportForge.EntityFrameworkCore.Tests;
+namespace AspNet.Core.ReportForge.EntityFrameworkCore.Tests;
 
 public sealed record InvoiceHeader(string Number, string Customer, DateOnly IssuedOn, string? Notes);
 public sealed record InvoiceItem(string Description, int Quantity, decimal Price);
@@ -125,7 +125,7 @@ public sealed class SqlServerTests(SqlDatabase database) : IClassFixture<SqlData
     {
         await using var app = await SpApp.StartAsync(database.ConnectionString);
         app.Write("Typed.cshtml", """
-            @using ReportForge.EntityFrameworkCore.Tests
+            @using AspNet.Core.ReportForge.EntityFrameworkCore.Tests
             @model InvoiceModel
             <p>@Model.Header.Number @Model.Header.IssuedOn.Year @Model.Items.Sum(i => i.Quantity * i.Price)</p>
             """);

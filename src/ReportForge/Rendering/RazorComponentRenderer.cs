@@ -4,9 +4,9 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using ReportForge.Security;
+using AspNet.Core.ReportForge.Security;
 
-namespace ReportForge.Rendering;
+namespace AspNet.Core.ReportForge.Rendering;
 
 /// <summary>Renders registered, compiled <c>.razor</c> components with Blazor's <see cref="HtmlRenderer"/>.</summary>
 internal sealed class RazorComponentRenderer(

@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace ReportForge.Tests;
+namespace AspNet.Core.ReportForge.Tests;
 
 /// <summary>A converter written outside the library only has to produce bytes.</summary>
 public sealed class CustomConverterTests : IAsyncLifetime

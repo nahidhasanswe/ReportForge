@@ -1,9 +1,9 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Playwright;
-using ReportForge.Rendering;
+using AspNet.Core.ReportForge.Rendering;
 
-namespace ReportForge.Pdf;
+namespace AspNet.Core.ReportForge.Pdf;
 
 /// <summary>
 /// Prints HTML with Chromium. The document and its assets are served from a virtual origin by
@@ -49,7 +49,7 @@ internal sealed class PlaywrightPdfConverter(
         ArgumentNullException.ThrowIfNull(request);
         // Better to fail than to hand back an ordinary PDF to someone who needs an archival one.
         if (request.Options.PdfA is not null)
-            throw new ReportPdfException("PDF/A output needs the ReportForge.Gotenberg converter.");
+            throw new ReportPdfException("PDF/A output needs the AspNet.Core.ReportForge.Gotenberg converter.");
         var print = PrintParameters.From(request.Options, _options.DefaultPdfFormat);
         var limit = TimeLimit(request.Options);
         if (limit <= TimeSpan.Zero) throw new ArgumentException("The PDF timeout must be positive.", nameof(request));

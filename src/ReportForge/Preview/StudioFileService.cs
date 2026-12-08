@@ -2,11 +2,11 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
-using ReportForge.Discovery;
-using ReportForge.Rendering;
-using ReportForge.Security;
+using AspNet.Core.ReportForge.Discovery;
+using AspNet.Core.ReportForge.Rendering;
+using AspNet.Core.ReportForge.Security;
 
-namespace ReportForge.Preview;
+namespace AspNet.Core.ReportForge.Preview;
 
 /// <summary>A file's text and the stamp a later save must quote.</summary>
 internal sealed record StudioFile(string Path, string Content, string Version);

@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
-namespace ReportForge.Mcp.Tests;
+namespace AspNet.Core.ReportForge.Mcp.Tests;
 
 internal sealed class McpHost : IAsyncDisposable
 {

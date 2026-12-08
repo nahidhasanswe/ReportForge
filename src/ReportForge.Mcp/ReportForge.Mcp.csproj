@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <PackageId>ReportForge.Mcp</PackageId>
+    <AssemblyName>AspNet.Core.ReportForge.Mcp</AssemblyName>
+    <PackageId>AspNet.Core.ReportForge.Mcp</PackageId>
     <Description>A development-only MCP endpoint that lets AI coding assistants render and check ReportForge reports.</Description>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>

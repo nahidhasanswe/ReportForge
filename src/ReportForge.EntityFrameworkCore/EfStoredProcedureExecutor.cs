@@ -3,9 +3,9 @@ using System.Dynamic;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
-using ReportForge.Security;
+using AspNet.Core.ReportForge.Security;
 
-namespace ReportForge.Data;
+namespace AspNet.Core.ReportForge.Data;
 
 internal sealed class EfStoredProcedureExecutor<TContext>(TContext db, ReportPathResolver paths) : IStoredProcedureExecutor
     where TContext : DbContext

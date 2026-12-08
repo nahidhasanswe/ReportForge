@@ -1,9 +1,9 @@
 using System.Reflection.Metadata;
-using ReportForge.Preview;
+using AspNet.Core.ReportForge.Preview;
 
 [assembly: MetadataUpdateHandler(typeof(StudioHotReload))]
 
-namespace ReportForge.Preview;
+namespace AspNet.Core.ReportForge.Preview;
 
 /// <summary>Told by the runtime when hot reload has applied new code, so that the studio can render again.</summary>
 internal static class StudioHotReload

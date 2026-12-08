@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Components;
-using ReportForge;
-using ReportForge.Rendering;
+using AspNet.Core.ReportForge;
+using AspNet.Core.ReportForge.Rendering;
 
 namespace Microsoft.Extensions.DependencyInjection;
 

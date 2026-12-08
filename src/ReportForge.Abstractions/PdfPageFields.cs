@@ -1,4 +1,4 @@
-namespace ReportForge;
+namespace AspNet.Core.ReportForge;
 
 /// <summary>
 /// Placeholders Chromium fills in. They work only in <see cref="PdfRenderOptions.HeaderHtml"/> and

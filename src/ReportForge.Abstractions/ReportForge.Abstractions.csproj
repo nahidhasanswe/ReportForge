@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <RootNamespace>ReportForge</RootNamespace>
-    <PackageId>ReportForge.Abstractions</PackageId>
+    <RootNamespace>AspNet.Core.ReportForge</RootNamespace>
+    <AssemblyName>AspNet.Core.ReportForge.Abstractions</AssemblyName>
+    <PackageId>AspNet.Core.ReportForge.Abstractions</PackageId>
     <Description>ReportForge contracts: engine, catalog, renderer, PDF converter and options.</Description>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- Contracts only, so trimming and Native AOT safe; the analyzers enforce it. -->

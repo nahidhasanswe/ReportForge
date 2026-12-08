@@ -1,4 +1,4 @@
-namespace ReportForge;
+namespace AspNet.Core.ReportForge;
 
 /// <summary>The procedure that feeds a report, as the studio shows it.</summary>
 /// <param name="Procedure">Its name.</param>
@@ -7,7 +7,7 @@ public sealed record SpPreview(string Procedure, string ParametersJson);
 
 /// <summary>
 /// Lets the preview studio fill the sample data from a database. Implemented by
-/// ReportForge.EntityFrameworkCore. The studio calls it only in Development and when <see cref="Enabled"/>.
+/// AspNet.Core.ReportForge.EntityFrameworkCore. The studio calls it only in Development and when <see cref="Enabled"/>.
 /// </summary>
 public interface ISpPreviewHandler
 {

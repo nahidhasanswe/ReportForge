@@ -1,6 +1,6 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using ReportForge;
-using ReportForge.Pdf;
+using AspNet.Core.ReportForge;
+using AspNet.Core.ReportForge.Pdf;
 
 namespace Microsoft.Extensions.DependencyInjection;
 

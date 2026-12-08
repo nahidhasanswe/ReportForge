@@ -11,12 +11,12 @@ Renders Razor report templates from a folder, or compiled `.razor` components, t
 
 | Package | Contains | Add it when |
 | :--- | :--- | :--- |
-| `ReportForge.Abstractions` | Interfaces and options, trim and AOT safe | A library only needs the contracts |
-| `ReportForge` | Razor rendering, report catalog, preview studio | You render HTML |
-| `ReportForge.Playwright` | PDF output with headless Chromium (includes `ReportForge`) | You render PDF |
-| `ReportForge.Gotenberg` | PDF output through a Gotenberg server (includes `ReportForge`) | Chromium should run in its own container, or you need PDF/A |
-| `ReportForge.Mcp` | Development-only endpoint for AI coding assistants | An assistant should render and check your reports |
-| `ReportForge.EntityFrameworkCore` | Data from stored procedures (includes `ReportForge`) | Your reports read from a database |
+| `AspNet.Core.ReportForge.Abstractions` | Interfaces and options, trim and AOT safe | A library only needs the contracts |
+| `AspNet.Core.ReportForge` | Razor rendering, report catalog, preview studio | You render HTML |
+| `AspNet.Core.ReportForge.Playwright` | PDF output with headless Chromium (includes `AspNet.Core.ReportForge`) | You render PDF |
+| `AspNet.Core.ReportForge.Gotenberg` | PDF output through a Gotenberg server (includes `AspNet.Core.ReportForge`) | Chromium should run in its own container, or you need PDF/A |
+| `AspNet.Core.ReportForge.Mcp` | Development-only endpoint for AI coding assistants | An assistant should render and check your reports |
+| `AspNet.Core.ReportForge.EntityFrameworkCore` | Data from stored procedures (includes `AspNet.Core.ReportForge`) | Your reports read from a database |
 
 Each package has its own guide: [Abstractions](src/ReportForge.Abstractions/README.md) ·
 [core](src/ReportForge/README.md) · [Playwright](src/ReportForge.Playwright/README.md) ·
@@ -26,9 +26,9 @@ Each package has its own guide: [Abstractions](src/ReportForge.Abstractions/READ
 ## Getting started
 The packages are **not published yet**. Build them and add the folder as a package source for your application:
 
-    for p in src/*/*.csproj; do dotnet pack "$p" -c Release -o artifacts; done
+    tools/pack.sh                                   # builds the packages into artifacts/
     dotnet nuget add source "$PWD/artifacts" --name reportforge-local     # once
-    dotnet add YourApp package ReportForge.Playwright
+    dotnet add YourApp package AspNet.Core.ReportForge.Playwright
 
 Then follow "Your first report" in the [core package guide](src/ReportForge/README.md#your-first-report), or run
 the demo ([Working on this repository](#run)).
@@ -185,7 +185,7 @@ partials, stylesheets, images and fonts. Everything else comes from the shared f
 - Templates are still C#: tenants must not be able to write these files themselves.
 
 ## Template helpers
-Add `@inject ReportForge.ReportRazorHelper Report` to `Reports/_ViewImports.cshtml`.
+Add `@inject AspNet.Core.ReportForge.ReportRazorHelper Report` to `Reports/_ViewImports.cshtml`.
 - `<img src="@Report.ImageBase64("_Assets/logo.png")">` embeds an image; the path starts at the reports folder.
 - `@Report.QrCode(Model.Url, size: 110)` draws a QR code as inline SVG.
 - Page numbers: CSS counters in the report, or `PdfPageFields.PageNumber` / `TotalPages` inside
@@ -328,7 +328,7 @@ right, and does not see files named by `srcset` or built by scripts. The demo ha
 ## AI coding assistants
 - `dotnet msbuild -t:ReportForgeAddSkill` copies a guide to writing reports into `.claude/skills/reportforge/`
   (`-p:ReportForgeSkillDirectory=...` for another place). Nothing is copied unless you run it.
-- `ReportForge.Mcp` lets an assistant render and check reports; see [its README](src/ReportForge.Mcp/README.md).
+- `AspNet.Core.ReportForge.Mcp` lets an assistant render and check reports; see [its README](src/ReportForge.Mcp/README.md).
   The demo serves it at `/report-mcp`.
 
 ## Run

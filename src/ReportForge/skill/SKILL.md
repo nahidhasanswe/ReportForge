@@ -69,7 +69,7 @@ table { width: 100%; border-collapse: collapse; }
 - **Non-Latin text:** ship the font in `_Fonts/` and declare it with `@font-face`.
 
 ## Helpers
-With `@inject ReportForge.ReportRazorHelper Report` (usually in `_ViewImports.cshtml`):
+With `@inject AspNet.Core.ReportForge.ReportRazorHelper Report` (usually in `_ViewImports.cshtml`):
 - `<img src="@Report.ImageBase64("_Assets/logo.png")">`
 - `@Report.QrCode(Model.Url, size: 110)`
 

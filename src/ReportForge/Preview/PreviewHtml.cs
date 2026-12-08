@@ -1,8 +1,8 @@
 using System.Net;
 using System.Text.RegularExpressions;
-using ReportForge.Rendering;
+using AspNet.Core.ReportForge.Rendering;
 
-namespace ReportForge.Preview;
+namespace AspNet.Core.ReportForge.Preview;
 
 /// <summary>
 /// Makes report HTML work in the browser the way it does in the PDF: asset URLs point at the studio's

@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using Microsoft.Playwright;
 
-namespace ReportForge.IntegrationTests;
+namespace AspNet.Core.ReportForge.IntegrationTests;
 
 /// <summary>Drives the real studio page in Chromium.</summary>
 public sealed class StudioBrowserTests : IAsyncLifetime

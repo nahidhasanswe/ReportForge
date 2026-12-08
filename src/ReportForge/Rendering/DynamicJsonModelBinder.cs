@@ -4,7 +4,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace ReportForge.Rendering;
+namespace AspNet.Core.ReportForge.Rendering;
 
 /// <summary>Produces the object a template's <c>Model</c> will be.</summary>
 internal static class DynamicJsonModelBinder

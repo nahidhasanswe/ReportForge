@@ -3,8 +3,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using ReportForge;
-using ReportForge.Mcp;
+using AspNet.Core.ReportForge;
+using AspNet.Core.ReportForge.Mcp;
 
 namespace Microsoft.Extensions.DependencyInjection
 {
@@ -47,7 +47,7 @@ namespace Microsoft.AspNetCore.Builder
     }
 }
 
-namespace ReportForge.Mcp
+namespace AspNet.Core.ReportForge.Mcp
 {
     internal static class ReportMcpGuard
     {

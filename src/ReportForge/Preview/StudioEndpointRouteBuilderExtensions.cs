@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
-using ReportForge.Preview;
+using AspNet.Core.ReportForge.Preview;
 
 namespace Microsoft.AspNetCore.Builder;
 
@@ -19,7 +19,7 @@ public static class ReportForgeStudioEndpointRouteBuilderExtensions
         this IEndpointRouteBuilder endpoints, string path = "/report-studio")
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-        if (endpoints.ServiceProvider.GetService<ReportForge.IReportEngine>() is null)
+        if (endpoints.ServiceProvider.GetService<AspNet.Core.ReportForge.IReportEngine>() is null)
             throw new InvalidOperationException("Call services.AddReportForge() before MapReportForgeStudio().");
 
         var group = endpoints.MapGroup(path).ExcludeFromDescription();

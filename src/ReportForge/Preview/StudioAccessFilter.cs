@@ -5,7 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace ReportForge.Preview;
+namespace AspNet.Core.ReportForge.Preview;
 
 /// <summary>Decides who may use the studio, and rejects cross-site writes.</summary>
 internal sealed class StudioAccessFilter(

@@ -1,4 +1,4 @@
-namespace ReportForge;
+namespace AspNet.Core.ReportForge;
 
 /// <summary>HTML ready to be turned into a PDF.</summary>
 /// <param name="Html">The rendered report.</param>

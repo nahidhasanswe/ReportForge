@@ -1,9 +1,9 @@
 using Microsoft.Extensions.Options;
-using ReportForge.Assets;
-using ReportForge.Security;
+using AspNet.Core.ReportForge.Assets;
+using AspNet.Core.ReportForge.Security;
 using UglyToad.PdfPig.Writer;
 
-namespace ReportForge.Rendering;
+namespace AspNet.Core.ReportForge.Rendering;
 
 /// <summary>Picks a renderer for the HTML and hands it to the PDF converter.</summary>
 internal sealed class ReportEngine(
@@ -145,7 +145,7 @@ internal sealed class ReportEngine(
 
     private IPdfConverter Converter() => converters.LastOrDefault()
         ?? throw new ReportPdfException(
-            "No PDF converter is registered. Add the ReportForge.Playwright package and call " +
+            "No PDF converter is registered. Add the AspNet.Core.ReportForge.Playwright package and call " +
             "AddReportForge(...).AddPlaywrightPdfConverter().");
 
     private static void ThrowIfNotWritable(Stream destination)

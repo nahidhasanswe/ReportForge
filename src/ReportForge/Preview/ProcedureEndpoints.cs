@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-namespace ReportForge.Preview;
+namespace AspNet.Core.ReportForge.Preview;
 
 internal sealed record RunProcedureRequest(string Report, string? Parameters);
 
@@ -50,7 +50,7 @@ internal static class ProcedureEndpoints
         if (catalog.GetReports().All(r => r.RelativePath != request.Report))
             return Results.NotFound();
 
-        var logger = logs.CreateLogger("ReportForge.Studio");
+        var logger = logs.CreateLogger("AspNet.Core.ReportForge.Studio");
         logger.LogInformation("{User} ran the procedure of {Report} from the studio",
             http.User.Identity?.Name ?? "anonymous", request.Report);
         try

@@ -2,9 +2,9 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using ReportForge.Tests.Components;
+using AspNet.Core.ReportForge.Tests.Components;
 
-namespace ReportForge.Tests;
+namespace AspNet.Core.ReportForge.Tests;
 
 public sealed record Stamp(string Text);
 

@@ -1,9 +1,9 @@
 using System.Data;
 using System.Dynamic;
 using System.Text.Json;
-using ReportForge.Data;
+using AspNet.Core.ReportForge.Data;
 
-namespace ReportForge.EntityFrameworkCore.Tests;
+namespace AspNet.Core.ReportForge.EntityFrameworkCore.Tests;
 
 /// <summary>The shaping rules, with an in-memory reader instead of a database.</summary>
 public sealed class MappingTests

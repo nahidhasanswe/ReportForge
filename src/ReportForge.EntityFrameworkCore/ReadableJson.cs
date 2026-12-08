@@ -2,7 +2,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Unicode;
 
-namespace ReportForge.Data;
+namespace AspNet.Core.ReportForge.Data;
 
 /// <summary>JSON that keeps text in every language readable; characters unsafe in HTML stay escaped.</summary>
 internal static class ReadableJson

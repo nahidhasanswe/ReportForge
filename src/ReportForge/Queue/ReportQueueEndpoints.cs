@@ -9,10 +9,10 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
-using ReportForge;
-using ReportForge.Queue;
+using AspNet.Core.ReportForge;
+using AspNet.Core.ReportForge.Queue;
 
-namespace ReportForge
+namespace AspNet.Core.ReportForge
 {
     /// <summary>What a client asks the queue to produce.</summary>
     /// <param name="Report">A report from the catalog.</param>
@@ -66,7 +66,7 @@ namespace Microsoft.AspNetCore.Builder
     }
 }
 
-namespace ReportForge.Queue
+namespace AspNet.Core.ReportForge.Queue
 {
     internal static class ReportQueueEndpoints
     {

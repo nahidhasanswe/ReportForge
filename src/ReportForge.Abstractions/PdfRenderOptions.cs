@@ -1,4 +1,4 @@
-namespace ReportForge;
+namespace AspNet.Core.ReportForge;
 
 /// <summary>Page margins as CSS lengths, for example <c>"15mm"</c>.</summary>
 public sealed record PdfMargins(string Top, string Right, string Bottom, string Left)

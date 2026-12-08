@@ -3,7 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 
-namespace ReportForge.Gotenberg.Tests;
+namespace AspNet.Core.ReportForge.Gotenberg.Tests;
 
 /// <summary>Against a real Gotenberg, mostly beside the in-process Chromium.</summary>
 public sealed class ServerTests

@@ -1,9 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
-using ReportForge;
-using ReportForge.Data;
-using ReportForge.Security;
+using AspNet.Core.ReportForge;
+using AspNet.Core.ReportForge.Data;
+using AspNet.Core.ReportForge.Security;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -30,7 +30,7 @@ public static class ReportForgeEfCoreServiceCollectionExtensions
         services.TryAddScoped<ISpSchemaInspector>(sp => new SpSchemaInspector<TContext>(sp.GetRequiredService<TContext>()));
         services.TryAddScoped<ISpPreviewHandler>(sp => new SpPreviewHandler<TContext>(
             sp.GetRequiredService<TContext>(), sp.GetRequiredService<IStoredProcedureExecutor>(), allowSpExecutionInPreview,
-            sp.GetRequiredService<ILoggerFactory>().CreateLogger("ReportForge.Studio")));
+            sp.GetRequiredService<ILoggerFactory>().CreateLogger("AspNet.Core.ReportForge.Studio")));
         return services;
     }
 }

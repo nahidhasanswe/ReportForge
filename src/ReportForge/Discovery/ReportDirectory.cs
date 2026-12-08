@@ -1,4 +1,4 @@
-namespace ReportForge.Discovery;
+namespace AspNet.Core.ReportForge.Discovery;
 
 /// <summary>Size and write time; a difference means the file changed.</summary>
 internal readonly record struct FileStamp(long Length, DateTime LastWriteUtc);

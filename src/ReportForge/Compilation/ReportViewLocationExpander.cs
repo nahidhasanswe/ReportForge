@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Mvc.Razor;
-using ReportForge.Security;
+using AspNet.Core.ReportForge.Security;
 
-namespace ReportForge.Compilation;
+namespace AspNet.Core.ReportForge.Compilation;
 
 /// <summary>
 /// Lets reports refer to layouts and partials by name. Applies only while a report renders,

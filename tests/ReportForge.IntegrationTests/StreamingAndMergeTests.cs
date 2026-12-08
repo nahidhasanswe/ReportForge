@@ -5,11 +5,11 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using ReportForge.Pdf;
+using AspNet.Core.ReportForge.Pdf;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Actions;
 
-namespace ReportForge.IntegrationTests;
+namespace AspNet.Core.ReportForge.IntegrationTests;
 
 // One test counts the temporary files on the machine, so nothing else may be printing meanwhile.
 [CollectionDefinition(nameof(StreamingAndMergeTests), DisableParallelization = true)]
@@ -175,7 +175,7 @@ public sealed class StreamingAndMergeTests : IAsyncLifetime
     [InlineData("25.4mm", 1.0001)]
     [InlineData("2.54CM", 1.0001)]
     public void Lengths_are_converted_like_Playwright(string? length, double inches) =>
-        Assert.Equal(inches, ReportForge.Rendering.PaperSize.Inches(length), 4);
+        Assert.Equal(inches, AspNet.Core.ReportForge.Rendering.PaperSize.Inches(length), 4);
 
     [Theory]
     [InlineData("ten")]

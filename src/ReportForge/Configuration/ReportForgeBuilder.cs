@@ -1,5 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
 
-namespace ReportForge;
+namespace AspNet.Core.ReportForge;
 
 internal sealed record ReportForgeBuilder(IServiceCollection Services) : IReportForgeBuilder;

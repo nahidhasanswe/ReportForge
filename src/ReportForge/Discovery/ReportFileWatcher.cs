@@ -4,9 +4,9 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
-using ReportForge.Security;
+using AspNet.Core.ReportForge.Security;
 
-namespace ReportForge.Discovery;
+namespace AspNet.Core.ReportForge.Discovery;
 
 /// <summary>
 /// The single source of "files changed". Operating system events (or a timer) only trigger a rescan;

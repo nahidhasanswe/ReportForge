@@ -1,8 +1,8 @@
 using System.Text.Json;
 using Microsoft.Playwright;
-using ReportForge.Rendering;
+using AspNet.Core.ReportForge.Rendering;
 
-namespace ReportForge.Pdf;
+namespace AspNet.Core.ReportForge.Pdf;
 
 /// <summary>
 /// Chromium's print command, read back in pieces. Playwright's own <c>PdfAsync</c> sends the same command but

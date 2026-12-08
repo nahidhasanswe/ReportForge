@@ -7,10 +7,10 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
-using ReportForge.Compilation;
-using ReportForge.Security;
+using AspNet.Core.ReportForge.Compilation;
+using AspNet.Core.ReportForge.Security;
 
-namespace ReportForge.Rendering;
+namespace AspNet.Core.ReportForge.Rendering;
 
 /// <summary>Renders <c>.cshtml</c> templates from the reports directory, outside of an HTTP request.</summary>
 internal sealed class RazorFileRenderer(IServiceScopeFactory scopes, ITemplateCompiler compiler, ReportPathResolver paths)

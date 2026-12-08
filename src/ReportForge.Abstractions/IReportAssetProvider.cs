@@ -1,4 +1,4 @@
-namespace ReportForge;
+namespace AspNet.Core.ReportForge;
 
 /// <summary>A file a rendered report may load.</summary>
 public sealed record ReportAsset(string FullPath, string ContentType);

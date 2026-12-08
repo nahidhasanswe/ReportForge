@@ -1,4 +1,4 @@
-namespace ReportForge;
+namespace AspNet.Core.ReportForge;
 
 /// <summary>Settings for one render, for HTML and PDF alike.</summary>
 public record RenderOptions

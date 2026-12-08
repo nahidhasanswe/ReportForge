@@ -1,4 +1,4 @@
-namespace ReportForge.Queue;
+namespace AspNet.Core.ReportForge.Queue;
 
 /// <summary>PDFs as files that only the application's user can read.</summary>
 internal sealed class FileReportBlobStore(string directory) : IReportBlobStore

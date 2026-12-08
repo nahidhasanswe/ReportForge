@@ -2,9 +2,9 @@ using System.Data;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
-using ReportForge.Data;
+using AspNet.Core.ReportForge.Data;
 
-namespace ReportForge
+namespace AspNet.Core.ReportForge
 {
     /// <summary>Writes the starting point of a <c>.sp.json</c> from a procedure's parameters. SQL Server only.</summary>
     public interface ISpSchemaInspector
@@ -18,7 +18,7 @@ namespace ReportForge
     }
 }
 
-namespace ReportForge.Data
+namespace AspNet.Core.ReportForge.Data
 {
     internal sealed class SpSchemaInspector<TContext>(TContext db) : ISpSchemaInspector
         where TContext : DbContext

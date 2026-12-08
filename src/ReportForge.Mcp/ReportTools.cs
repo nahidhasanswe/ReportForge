@@ -3,12 +3,12 @@ using System.Text;
 using Microsoft.AspNetCore.Http;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
-using ReportForge.Security;
-using ReportForge.Testing;
+using AspNet.Core.ReportForge.Security;
+using AspNet.Core.ReportForge.Testing;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
-namespace ReportForge.Mcp;
+namespace AspNet.Core.ReportForge.Mcp;
 
 /// <summary>The tools. None of them writes anything; an assistant edits the files itself.</summary>
 [McpServerToolType]

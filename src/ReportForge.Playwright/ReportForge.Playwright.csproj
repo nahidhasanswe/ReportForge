@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <!-- Deliberately not "ReportForge.Playwright": that namespace would hide Microsoft.Playwright's Playwright class. -->
-    <RootNamespace>ReportForge.Pdf</RootNamespace>
-    <PackageId>ReportForge.Playwright</PackageId>
+    <!-- Deliberately not "AspNet.Core.ReportForge.Playwright": that namespace would hide Microsoft.Playwright's Playwright class. -->
+    <RootNamespace>AspNet.Core.ReportForge.Pdf</RootNamespace>
+    <AssemblyName>AspNet.Core.ReportForge.Playwright</AssemblyName>
+    <PackageId>AspNet.Core.ReportForge.Playwright</PackageId>
     <Description>PDF output for ReportForge using headless Chromium through Playwright.</Description>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>

@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <RootNamespace>ReportForge.Pdf</RootNamespace>
-    <PackageId>ReportForge.Gotenberg</PackageId>
+    <RootNamespace>AspNet.Core.ReportForge.Pdf</RootNamespace>
+    <AssemblyName>AspNet.Core.ReportForge.Gotenberg</AssemblyName>
+    <PackageId>AspNet.Core.ReportForge.Gotenberg</PackageId>
     <Description>PDF output for ReportForge through a Gotenberg server.</Description>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>

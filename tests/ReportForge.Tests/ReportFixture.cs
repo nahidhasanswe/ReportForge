@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-namespace ReportForge.Tests;
+namespace AspNet.Core.ReportForge.Tests;
 
 public record Line(string Item, int Qty, decimal Price);
 public enum Status { Draft, Paid }
@@ -29,7 +29,7 @@ public sealed class ReportFixture : IAsyncLifetime
 
     public Task InitializeAsync()
     {
-        Write("_ViewImports.cshtml", "@using ReportForge.Tests\n");
+        Write("_ViewImports.cshtml", "@using AspNet.Core.ReportForge.Tests\n");
         Write("_ViewStart.cshtml", "@{ ViewData[\"Start\"] = \"view-start\"; }\n");
         Write("_Layouts/_Main.cshtml",
             "<main data-start=\"@ViewData[\"Start\"]\">@RenderBody()</main><aside>@await RenderSectionAsync(\"Extra\", required: false)</aside>");

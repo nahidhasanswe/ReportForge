@@ -1,15 +1,15 @@
-# ReportForge.Mcp
+# AspNet.Core.ReportForge.Mcp
 
 An MCP endpoint for development, so an AI coding assistant can render and check your reports while it works on them.
 
 ## Install
 
-    dotnet add package ReportForge.Mcp
-    dotnet add package ReportForge.Playwright
+    dotnet add package AspNet.Core.ReportForge.Mcp
+    dotnet add package AspNet.Core.ReportForge.Playwright
 
 ## Set up
 ```csharp
-using ReportForge;
+using AspNet.Core.ReportForge;
 
 var reportForge = builder.Services.AddReportForge().AddPlaywrightPdfConverter();
 if (builder.Environment.IsDevelopment()) reportForge.AddReportForgeMcp();

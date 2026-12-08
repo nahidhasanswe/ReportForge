@@ -1,4 +1,4 @@
-namespace ReportForge;
+namespace AspNet.Core.ReportForge;
 
 /// <summary>One report inside a merged PDF.</summary>
 /// <param name="ReportPath">Path relative to the reports directory.</param>

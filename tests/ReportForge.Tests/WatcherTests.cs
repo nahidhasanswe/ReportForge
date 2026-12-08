@@ -1,6 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 
-namespace ReportForge.Tests;
+namespace AspNet.Core.ReportForge.Tests;
 
 /// <summary>Runs every scenario with operating system events and with polling.</summary>
 public abstract class WatcherTests(bool polling) : IAsyncLifetime
@@ -118,7 +118,7 @@ public abstract class WatcherTests(bool polling) : IAsyncLifetime
     [Fact]
     public async Task Shutting_down_ends_the_subscription()
     {
-        _fixture.Services.GetRequiredService<ReportForge.Discovery.ReportFileWatcher>().Dispose();
+        _fixture.Services.GetRequiredService<AspNet.Core.ReportForge.Discovery.ReportFileWatcher>().Dispose();
 
         Assert.False(await _next.WaitAsync(TimeSpan.FromSeconds(5)));
         _next = Task.FromResult(false);

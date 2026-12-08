@@ -62,14 +62,13 @@ jobs:
 
       - name: Pack
         if: runner.os == 'Linux'
-        run: |
-          for project in src/*/*.csproj; do
-            dotnet pack "$project" -c Release --no-build -o artifacts
-          done
+        run: tools/pack.sh
 
       - name: Upload package
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@v7
         with:
           name: packages
-          path: artifacts/*.nupkg
+          path: |
+            artifacts/*.nupkg
+            artifacts/*.snupkg

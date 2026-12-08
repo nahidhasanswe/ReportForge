@@ -1,6 +1,6 @@
-using ReportForge.Security;
+using AspNet.Core.ReportForge.Security;
 
-namespace ReportForge.Tests;
+namespace AspNet.Core.ReportForge.Tests;
 
 public sealed class ReportPathResolverTests : IDisposable
 {

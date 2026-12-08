@@ -1,4 +1,4 @@
-namespace ReportForge.DemoApp;
+namespace AspNet.Core.ReportForge.DemoApp;
 
 public record InvoiceLine(string Description, int Quantity, decimal UnitPrice)
 {

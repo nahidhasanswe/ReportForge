@@ -1,13 +1,13 @@
-# ReportForge.Playwright
+# AspNet.Core.ReportForge.Playwright
 
 PDF output for ReportForge using headless Chromium inside your application's machine, through Playwright.
 
 ## Install and set up
 
-    dotnet add package ReportForge.Playwright
+    dotnet add package AspNet.Core.ReportForge.Playwright
 
 ```csharp
-using ReportForge;
+using AspNet.Core.ReportForge;
 
 builder.Services.AddReportForge().AddPlaywrightPdfConverter();
 ```
@@ -48,7 +48,7 @@ builder.Services.AddReportForge()
 Avoid `--no-sandbox` unless you accept running the browser without its protection.
 
 ## Limitations
-- PDF/A is not produced; setting `PdfA` throws. Use `ReportForge.Gotenberg`.
+- PDF/A is not produced; setting `PdfA` throws. Use `AspNet.Core.ReportForge.Gotenberg`.
 - The PDF can be streamed out, but the HTML and assets going in are held in memory several times over.
 - The PDF is first written to the temporary folder (readable only by the application's user), which must be writable.
 

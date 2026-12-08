@@ -2,7 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Playwright;
 
-namespace ReportForge.Pdf;
+namespace AspNet.Core.ReportForge.Pdf;
 
 /// <summary>Owns the single Chromium process. It starts on first use and is replaced if it dies.</summary>
 internal sealed class ChromiumBrowserProvider(IOptions<PlaywrightPdfOptions> options, ILogger<ChromiumBrowserProvider> logger)

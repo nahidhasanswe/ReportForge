@@ -1,4 +1,4 @@
-# ReportForge
+# AspNet.Core.ReportForge
 
 Renders Razor reports to HTML and PDF in ASP.NET Core: `.cshtml` templates dropped into a folder, or compiled
 `.razor` components. Includes a report catalog, a live preview studio, background rendering and a checker for CI.
@@ -8,12 +8,12 @@ Renders Razor reports to HTML and PDF in ASP.NET Core: `.cshtml` templates dropp
 ## Install
 Requires .NET 10 and an ASP.NET Core application (`Microsoft.NET.Sdk.Web`).
 
-    dotnet add package ReportForge.Playwright     # includes ReportForge; or ReportForge.Gotenberg
+    dotnet add package AspNet.Core.ReportForge.Playwright     # includes AspNet.Core.ReportForge; or AspNet.Core.ReportForge.Gotenberg
 
 ## Your first report
 **1. Register** (`Program.cs`):
 ```csharp
-using ReportForge;
+using AspNet.Core.ReportForge;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddReportForge(o => o.ReportsDirectory = "Reports")
@@ -94,7 +94,7 @@ var options = new PdfRenderOptions { Tenant = tenantKey, Watermark = "DRAFT" };
 Files in `Reports/_Tenants/{key}/` replace shared files with the same path. **Take the tenant from the signed-in
 user, never from the request.** A watermark is a visual mark, not protection.
 
-With `@inject ReportForge.ReportRazorHelper Report`: `@Report.QrCode(Model.Url)` and
+With `@inject AspNet.Core.ReportForge.ReportRazorHelper Report`: `@Report.QrCode(Model.Url)` and
 `<img src="@Report.ImageBase64("_Assets/logo.png")">`. `InlineLocalAssets` makes self-contained HTML, for email.
 
 ## Razor components
@@ -149,12 +149,12 @@ Endpoints: `POST enqueue`, `GET jobs/{id}`, `GET jobs/{id}/events`, `GET jobs/{i
 ```csharp
 (await ReportVerifier.VerifyAsync(app.Services, new() { RenderPdf = true })).EnsureSucceeded();
 ```
-(`using ReportForge.Testing;`) It fails on render errors, missing sample data or local files, and when no reports
+(`using AspNet.Core.ReportForge.Testing;`) It fails on render errors, missing sample data or local files, and when no reports
 are found. It does not judge how a page looks.
 
 ## AI coding assistants
 `dotnet msbuild -t:ReportForgeAddSkill` copies a report-writing guide to `.claude/skills/reportforge/`.
-See also `ReportForge.Mcp`.
+See also `AspNet.Core.ReportForge.Mcp`.
 
 ## Settings (`ReportForgeOptions`)
 

@@ -1,6 +1,6 @@
-using ReportForge.Security;
+using AspNet.Core.ReportForge.Security;
 
-namespace ReportForge.Assets;
+namespace AspNet.Core.ReportForge.Assets;
 
 internal sealed class ReportAssetProvider(ReportPathResolver paths) : IReportAssetProvider
 {

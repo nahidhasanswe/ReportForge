@@ -1,10 +1,10 @@
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using ReportForge.Assets;
-using ReportForge.Security;
+using AspNet.Core.ReportForge.Assets;
+using AspNet.Core.ReportForge.Security;
 
-namespace ReportForge.Testing;
+namespace AspNet.Core.ReportForge.Testing;
 
 /// <summary>What <see cref="ReportVerifier"/> checks.</summary>
 public sealed class ReportVerifierOptions

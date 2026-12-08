@@ -1,8 +1,8 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
-using ReportForge;
-using ReportForge.Queue;
+using AspNet.Core.ReportForge;
+using AspNet.Core.ReportForge.Queue;
 
 namespace Microsoft.Extensions.DependencyInjection;
 

@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Net;
 
-namespace ReportForge.Rendering;
+namespace AspNet.Core.ReportForge.Rendering;
 
 /// <summary>A diagonal text over every page. Fixed elements repeat on each printed page.</summary>
 internal static class Watermark

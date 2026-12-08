@@ -2,8 +2,9 @@
   <PropertyGroup>
     <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <PackageId>ReportForge</PackageId>
-    <Description>Renders Razor report templates from a folder, with a report catalog and preview studio. Add ReportForge.Playwright for PDF output.</Description>
+    <AssemblyName>AspNet.Core.ReportForge</AssemblyName>
+    <PackageId>AspNet.Core.ReportForge</PackageId>
+    <Description>Renders Razor report templates from a folder, with a report catalog and preview studio. Add AspNet.Core.ReportForge.Playwright for PDF output.</Description>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
@@ -14,22 +15,22 @@
     <PackageReference Include="QRCoder" Version="1.9.0" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="Preview/Studio/index.html" LogicalName="ReportForge.Studio.index.html" />
+    <EmbeddedResource Include="Preview/Studio/index.html" LogicalName="AspNet.Core.ReportForge.Studio.index.html" />
     <ProjectReference Include="../ReportForge.Abstractions/ReportForge.Abstractions.csproj" />
     <!-- Monaco editor, vendored by tools/update-monaco.sh -->
-    <EmbeddedResource Include="Preview/Studio/monaco/vs/**/*.gz" LogicalName="ReportForge.Editor/vs/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Preview/Studio/monaco/vs/**/*.gz" LogicalName="AspNet.Core.ReportForge.Editor/vs/%(RecursiveDir)%(Filename)%(Extension)" />
     <None Include="Preview/Studio/monaco/LICENSE;Preview/Studio/monaco/ThirdPartyNotices.txt" Pack="true" PackagePath="third-party/monaco-editor/" />
     <InternalsVisibleTo Include="ReportForge.Tests" />
     <InternalsVisibleTo Include="ReportForge.IntegrationTests" />
     <!-- Shares the path and tenant checks. -->
-    <InternalsVisibleTo Include="ReportForge.EntityFrameworkCore" />
+    <InternalsVisibleTo Include="AspNet.Core.ReportForge.EntityFrameworkCore" />
     <!-- Converters share paper sizes, temporary files and asset handling. -->
-    <InternalsVisibleTo Include="ReportForge.Playwright" />
-    <InternalsVisibleTo Include="ReportForge.Gotenberg" />
+    <InternalsVisibleTo Include="AspNet.Core.ReportForge.Playwright" />
+    <InternalsVisibleTo Include="AspNet.Core.ReportForge.Gotenberg" />
     <InternalsVisibleTo Include="ReportForge.Gotenberg.Tests" />
-    <None Include="build/ReportForge.targets" Pack="true" PackagePath="build/;buildTransitive/" />
+    <None Include="build/AspNet.Core.ReportForge.targets" Pack="true" PackagePath="build/;buildTransitive/" />
     <!-- Beside build/, where the ReportForgeAddSkill target looks for it. -->
     <None Include="skill/SKILL.md" Pack="true" PackagePath="skill/" />
-    <InternalsVisibleTo Include="ReportForge.Mcp" />
+    <InternalsVisibleTo Include="AspNet.Core.ReportForge.Mcp" />
   </ItemGroup>
 </Project>

@@ -1,4 +1,4 @@
-namespace ReportForge;
+namespace AspNet.Core.ReportForge;
 
 /// <summary>
 /// Renders a report with data from the stored procedure named in its <c>{name}.sp.json</c>.

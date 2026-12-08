@@ -1,10 +1,10 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
-using ReportForge.Rendering;
-using ReportForge.Security;
+using AspNet.Core.ReportForge.Rendering;
+using AspNet.Core.ReportForge.Security;
 
-namespace ReportForge.Discovery;
+namespace AspNet.Core.ReportForge.Discovery;
 
 /// <summary>Registered components, plus the directory read on every call so that it can never be out of date.</summary>
 internal sealed partial class FileSystemReportCatalog(

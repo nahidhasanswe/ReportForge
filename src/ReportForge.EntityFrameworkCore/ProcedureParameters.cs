@@ -2,7 +2,7 @@ using System.Data.Common;
 using System.Reflection;
 using System.Text.Json;
 
-namespace ReportForge.Data;
+namespace AspNet.Core.ReportForge.Data;
 
 /// <summary>Turns the caller's parameter object, or JSON from a preview, into command parameters.</summary>
 internal static class ProcedureParameters

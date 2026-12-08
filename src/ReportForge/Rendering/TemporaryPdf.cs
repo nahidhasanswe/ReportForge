@@ -1,4 +1,4 @@
-namespace ReportForge.Rendering;
+namespace AspNet.Core.ReportForge.Rendering;
 
 internal static class TemporaryPdf
 {

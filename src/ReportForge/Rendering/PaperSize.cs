@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace ReportForge.Rendering;
+namespace AspNet.Core.ReportForge.Rendering;
 
 /// <summary>Paper formats and CSS lengths in inches, the same for every PDF converter.</summary>
 internal static class PaperSize

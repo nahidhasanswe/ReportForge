@@ -3,10 +3,10 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using Microsoft.Extensions.Options;
-using ReportForge.Assets;
-using ReportForge.Rendering;
+using AspNet.Core.ReportForge.Assets;
+using AspNet.Core.ReportForge.Rendering;
 
-namespace ReportForge.Pdf;
+namespace AspNet.Core.ReportForge.Pdf;
 
 /// <summary>
 /// Prints through Gotenberg's Chromium route. Gotenberg keeps uploads in one flat folder, so the report's local

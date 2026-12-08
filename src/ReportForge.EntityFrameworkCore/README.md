@@ -1,18 +1,18 @@
-# ReportForge.EntityFrameworkCore
+# AspNet.Core.ReportForge.EntityFrameworkCore
 
 Fills ReportForge reports from stored procedures, using your `DbContext`'s connection and transaction.
 Tested with SQL Server 2025.
 
 ## Install
 
-    dotnet add package ReportForge.EntityFrameworkCore
-    dotnet add package ReportForge.Playwright
+    dotnet add package AspNet.Core.ReportForge.EntityFrameworkCore
+    dotnet add package AspNet.Core.ReportForge.Playwright
     dotnet add package Microsoft.EntityFrameworkCore.SqlServer
 
 ## Set up
 ```csharp
 using Microsoft.EntityFrameworkCore;
-using ReportForge;
+using AspNet.Core.ReportForge;
 
 builder.Services.AddDbContext<AppDb>(o => o.UseSqlServer(builder.Configuration.GetConnectionString("Default")));
 builder.Services.AddReportForge().AddPlaywrightPdfConverter();

@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-namespace ReportForge.EntityFrameworkCore.Tests;
+namespace AspNet.Core.ReportForge.EntityFrameworkCore.Tests;
 
 /// <summary>Skipped, visibly, unless REPORTFORGE_TEST_SQL names a SQL Server (see docker-compose.sqlserver.yml).</summary>
 public sealed class SqlServerFactAttribute : FactAttribute

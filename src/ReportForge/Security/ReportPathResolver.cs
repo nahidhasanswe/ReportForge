@@ -1,4 +1,4 @@
-namespace ReportForge.Security;
+namespace AspNet.Core.ReportForge.Security;
 
 /// <summary>Maps a caller-supplied relative path to a file that is really inside the reports directory.</summary>
 internal sealed class ReportPathResolver

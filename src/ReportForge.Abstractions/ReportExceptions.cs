@@ -1,4 +1,4 @@
-namespace ReportForge;
+namespace AspNet.Core.ReportForge;
 
 /// <summary>Base class for report errors.</summary>
 public abstract class ReportException(string message, Exception? inner = null) : Exception(message, inner);

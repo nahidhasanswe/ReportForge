@@ -1,6 +1,6 @@
 using System.Dynamic;
 
-namespace ReportForge;
+namespace AspNet.Core.ReportForge;
 
 /// <summary>Names one result set of a stored procedure, in the order the procedure returns them.</summary>
 public sealed record ResultSet

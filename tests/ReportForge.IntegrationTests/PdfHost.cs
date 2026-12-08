@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using UglyToad.PdfPig;
 
-namespace ReportForge.IntegrationTests;
+namespace AspNet.Core.ReportForge.IntegrationTests;
 
 /// <summary>A throwaway reports directory plus a real host and a real Chromium.</summary>
 public sealed class PdfHost : IAsyncDisposable
@@ -51,7 +51,7 @@ public sealed class PdfHost : IAsyncDisposable
         public ConcurrentQueue<string> Messages { get; } = new();
         // Only the library's own messages: the framework warns about unrelated things, e.g. in containers.
         public ILogger CreateLogger(string categoryName) =>
-            categoryName.StartsWith("ReportForge.", StringComparison.Ordinal) ? this : NullLogger.Instance;
+            categoryName.StartsWith("AspNet.Core.ReportForge.", StringComparison.Ordinal) ? this : NullLogger.Instance;
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
         public void Log<TState>(LogLevel level, EventId id, TState state, Exception? ex, Func<TState, Exception?, string> format)

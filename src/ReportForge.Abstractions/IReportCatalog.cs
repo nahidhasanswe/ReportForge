@@ -1,4 +1,4 @@
-namespace ReportForge;
+namespace AspNet.Core.ReportForge;
 
 /// <summary>A report: a template in the reports directory, or a registered component. Paths use '/'.</summary>
 /// <param name="RelativePath">Path to pass to <see cref="IReportEngine"/>.</param>

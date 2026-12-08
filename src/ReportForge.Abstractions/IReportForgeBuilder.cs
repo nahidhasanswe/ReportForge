@@ -1,6 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 
-namespace ReportForge;
+namespace AspNet.Core.ReportForge;
 
 /// <summary>Returned by <c>AddReportForge</c> so that add-on packages can extend it.</summary>
 public interface IReportForgeBuilder

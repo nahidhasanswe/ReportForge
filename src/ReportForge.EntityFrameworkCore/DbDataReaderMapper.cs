@@ -1,7 +1,7 @@
 using System.Data.Common;
 using System.Dynamic;
 
-namespace ReportForge.Data;
+namespace AspNet.Core.ReportForge.Data;
 
 /// <summary>Shapes what a reader returns into the model described by <see cref="IStoredProcedureExecutor"/>.</summary>
 internal static class DbDataReaderMapper

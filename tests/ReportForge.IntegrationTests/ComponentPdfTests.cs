@@ -7,9 +7,9 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Playwright;
-using ReportForge.IntegrationTests.Components;
+using AspNet.Core.ReportForge.IntegrationTests.Components;
 
-namespace ReportForge.IntegrationTests;
+namespace AspNet.Core.ReportForge.IntegrationTests;
 
 public sealed class ComponentPdfTests : IAsyncLifetime
 {

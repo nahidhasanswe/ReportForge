@@ -1,4 +1,4 @@
-namespace ReportForge;
+namespace AspNet.Core.ReportForge;
 
 /// <summary>HTML produced by a renderer.</summary>
 /// <param name="Html">The document.</param>

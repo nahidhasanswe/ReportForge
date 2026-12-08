@@ -8,5 +8,5 @@
     <ProjectReference Include="../../src/ReportForge.Mcp/ReportForge.Mcp.csproj" />
   </ItemGroup>
   <!-- A NuGet consumer gets this automatically; a project reference has to import it. -->
-  <Import Project="../../src/ReportForge/build/ReportForge.targets" />
+  <Import Project="../../src/ReportForge/build/AspNet.Core.ReportForge.targets" />
 </Project>

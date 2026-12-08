@@ -4,12 +4,12 @@ using System.Text;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Html;
 using QRCoder;
-using ReportForge.Rendering;
+using AspNet.Core.ReportForge.Rendering;
 
-namespace ReportForge;
+namespace AspNet.Core.ReportForge;
 
 /// <summary>
-/// Helpers for templates and components. Add <c>@inject ReportForge.ReportRazorHelper Report</c> to the reports
+/// Helpers for templates and components. Add <c>@inject AspNet.Core.ReportForge.ReportRazorHelper Report</c> to the reports
 /// folder's <c>_ViewImports.cshtml</c>, or to a component's <c>_Imports.razor</c>.
 /// </summary>
 public sealed class ReportRazorHelper

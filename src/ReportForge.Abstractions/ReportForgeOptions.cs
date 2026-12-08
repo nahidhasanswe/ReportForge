@@ -1,4 +1,4 @@
-namespace ReportForge;
+namespace AspNet.Core.ReportForge;
 
 /// <summary>How changed template files are noticed.</summary>
 public enum TemplateReloadMode

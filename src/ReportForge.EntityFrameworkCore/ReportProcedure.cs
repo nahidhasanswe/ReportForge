@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace ReportForge;
+namespace AspNet.Core.ReportForge;
 
 /// <summary>A report's <c>{name}.sp.json</c>: which procedure feeds it and what that returns.</summary>
 /// <param name="Name">The procedure.</param>

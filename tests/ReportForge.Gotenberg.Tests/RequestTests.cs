@@ -2,9 +2,9 @@ using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
-using ReportForge.Pdf;
+using AspNet.Core.ReportForge.Pdf;
 
-namespace ReportForge.Gotenberg.Tests;
+namespace AspNet.Core.ReportForge.Gotenberg.Tests;
 
 /// <summary>What is sent, and how answers are treated. Needs no server.</summary>
 public sealed class RequestTests

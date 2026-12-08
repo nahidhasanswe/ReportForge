@@ -1,6 +1,6 @@
 using Microsoft.Playwright;
 
-namespace ReportForge.IntegrationTests;
+namespace AspNet.Core.ReportForge.IntegrationTests;
 
 /// <summary>Drives the template editor in Chromium.</summary>
 public sealed class StudioEditorBrowserTests : IAsyncLifetime

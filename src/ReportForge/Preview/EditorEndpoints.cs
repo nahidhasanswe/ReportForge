@@ -6,7 +6,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace ReportForge.Preview;
+namespace AspNet.Core.ReportForge.Preview;
 
 internal sealed record SaveFileRequest(string Path, string Content, string? Version);
 
@@ -15,7 +15,7 @@ internal sealed record NewFileRequest(string Path);
 /// <summary>Template editing. Writing templates means running code, so it has its own switch.</summary>
 internal static class EditorEndpoints
 {
-    private const string ResourcePrefix = "ReportForge.Editor/";
+    private const string ResourcePrefix = "AspNet.Core.ReportForge.Editor/";
 
     private static readonly Lazy<IReadOnlyDictionary<string, string>> EditorFiles = new(() =>
         typeof(EditorEndpoints).Assembly.GetManifestResourceNames()
@@ -67,7 +67,7 @@ internal static class EditorEndpoints
             var file = await action();
             if (verb is not null)
             {
-                logs!.CreateLogger("ReportForge.Studio").LogInformation("Studio: {User} {Action} {Path}",
+                logs!.CreateLogger("AspNet.Core.ReportForge.Studio").LogInformation("Studio: {User} {Action} {Path}",
                     http!.User.Identity?.Name ?? "anonymous", verb, file.Path);
             }
             return Results.Json(file);

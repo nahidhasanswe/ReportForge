@@ -1,7 +1,7 @@
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Primitives;
 
-namespace ReportForge.Compilation;
+namespace AspNet.Core.ReportForge.Compilation;
 
 /// <summary>
 /// Mounts the reports directory under a virtual prefix so it cannot collide with host views.

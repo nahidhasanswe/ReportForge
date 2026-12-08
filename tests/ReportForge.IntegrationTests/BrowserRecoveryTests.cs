@@ -1,8 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
-using ReportForge.Pdf;
+using AspNet.Core.ReportForge.Pdf;
 
-namespace ReportForge.IntegrationTests;
+namespace AspNet.Core.ReportForge.IntegrationTests;
 
 public sealed class BrowserRecoveryTests
 {

@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 
-namespace ReportForge.Assets;
+namespace AspNet.Core.ReportForge.Assets;
 
 /// <summary>
 /// Replaces references to local files with their content. Handles stylesheet links, <c>src</c> of images and
