@@ -76,26 +76,26 @@ namespace AspNet.Core.ReportForge.Queue
             // Room for the envelope around the model, and for characters of several bytes.
             var sizeLimit = new RequestSizeLimitAttribute(options.MaxRequestModelLength * 4L + 4096);
             group.MapPost("/enqueue", (ReportEnqueueRequest request, HttpContext http, IReportQueue queue,
-                    IReportCatalog catalog) => EnqueueAsync(request, http, queue, catalog, authorize, options))
+                    IReportCatalog catalog, IReportUserAccessor userAccessor) => EnqueueAsync(request, http, queue, catalog, authorize, options, userAccessor))
                 .WithMetadata(sizeLimit);
 
-            group.MapGet("/jobs/{id}", async (string id, HttpContext http, IReportQueue queue) =>
+            group.MapGet("/jobs/{id}", async (string id, HttpContext http, IReportQueue queue, IReportUserAccessor userAccessor) =>
             {
                 NoStore(http);
-                return await OwnAsync(id, http, queue) is { } job ? Results.Json(Status(job)) : Results.NotFound();
+                return await OwnAsync(id, http, queue, userAccessor) is { } job ? Results.Json(Status(job)) : Results.NotFound();
             });
 
             group.MapGet("/jobs/{id}/events", async (string id, HttpContext http, IReportQueue queue,
-                IHostApplicationLifetime lifetime) =>
+                IHostApplicationLifetime lifetime, IReportUserAccessor userAccessor) =>
             {
-                if (await OwnAsync(id, http, queue) is null) return Results.NotFound();
+                if (await OwnAsync(id, http, queue, userAccessor) is null) return Results.NotFound();
                 NoStore(http);
                 return TypedResults.ServerSentEvents(Events(id, queue, lifetime.ApplicationStopping, http.RequestAborted));
             });
 
-            group.MapGet("/jobs/{id}/download", async (string id, HttpContext http, IReportQueue queue) =>
+            group.MapGet("/jobs/{id}/download", async (string id, HttpContext http, IReportQueue queue, IReportUserAccessor userAccessor) =>
             {
-                if (await OwnAsync(id, http, queue) is not { } job) return Results.NotFound();
+                if (await OwnAsync(id, http, queue, userAccessor) is not { } job) return Results.NotFound();
                 if (job.State != ReportJobState.Completed) return Results.Text("The report is not ready.", statusCode: 409);
                 if (await queue.OpenResultAsync(job.Id, http.RequestAborted) is not { } pdf) return Results.NotFound();
                 NoStore(http);
@@ -103,9 +103,9 @@ namespace AspNet.Core.ReportForge.Queue
                     Path.GetFileNameWithoutExtension(job.ReportPath) + ".pdf");
             });
 
-            group.MapDelete("/jobs/{id}", async (string id, HttpContext http, IReportQueue queue) =>
+            group.MapDelete("/jobs/{id}", async (string id, HttpContext http, IReportQueue queue, IReportUserAccessor userAccessor) =>
             {
-                if (await OwnAsync(id, http, queue) is not { } job) return Results.NotFound();
+                if (await OwnAsync(id, http, queue, userAccessor) is not { } job) return Results.NotFound();
                 return await queue.DeleteAsync(job.Id, http.RequestAborted)
                     ? Results.NoContent()
                     : Results.Text("The report has not finished.", statusCode: 409);
@@ -113,9 +113,9 @@ namespace AspNet.Core.ReportForge.Queue
         }
 
         private static async Task<IResult> EnqueueAsync(ReportEnqueueRequest request, HttpContext http, IReportQueue queue,
-            IReportCatalog catalog, ReportEnqueueAuthorizer authorize, ReportQueueOptions options)
+            IReportCatalog catalog, ReportEnqueueAuthorizer authorize, ReportQueueOptions options, IReportUserAccessor userAccessor)
         {
-            if (Owner(http.User) is not { } owner) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (userAccessor.UserId is not { } owner) return Results.StatusCode(StatusCodes.Status403Forbidden);
 
             var json = request.Model is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) } model
                 ? model.GetRawText()
@@ -148,17 +148,9 @@ namespace AspNet.Core.ReportForge.Queue
             }
         }
 
-        /// <summary>A stable identifier of the signed-in user, qualified by who issued it.</summary>
-        private static string? Owner(ClaimsPrincipal user)
-        {
-            if (user.Identity is not { IsAuthenticated: true }) return null;
-            var claim = user.FindFirst(ClaimTypes.NameIdentifier) ?? user.FindFirst("sub") ?? user.FindFirst(ClaimTypes.Name);
-            return string.IsNullOrEmpty(claim?.Value) ? null : $"{claim.Issuer}\n{claim.Value}";
-        }
-
         // Somebody else's job looks exactly like one that does not exist.
-        private static async Task<ReportJob?> OwnAsync(string id, HttpContext http, IReportQueue queue) =>
-            Owner(http.User) is { } owner && await queue.FindAsync(id, http.RequestAborted) is { } job && job.Owner == owner
+        private static async Task<ReportJob?> OwnAsync(string id, HttpContext http, IReportQueue queue, IReportUserAccessor userAccessor) =>
+            userAccessor.UserId is { } owner && await queue.FindAsync(id, http.RequestAborted) is { } job && job.Owner == owner
                 ? job
                 : null;
 

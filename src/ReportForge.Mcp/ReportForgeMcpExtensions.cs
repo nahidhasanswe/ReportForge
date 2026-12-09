@@ -1,3 +1,4 @@
+using AspNet.Core.ReportForge.Access;
 using System.Net;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -54,14 +55,6 @@ namespace AspNet.Core.ReportForge.Mcp
     {
         public static readonly object Passed = new();
 
-        // What proxies and tunnels add. Behind one on this machine, every caller would look local. The X-Original-*
-        // names are what ASP.NET's forwarded headers middleware leaves; see the studio's filter.
-        private static bool CameThroughProxy(IHeaderDictionary headers) =>
-            headers.Keys.Any(name => name.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase)
-                || (name.StartsWith("X-Original-", StringComparison.OrdinalIgnoreCase)
-                    && !name.Equals("X-Original-For", StringComparison.OrdinalIgnoreCase)))
-            || headers.ContainsKey("Forwarded") || headers.ContainsKey("Via") || headers.ContainsKey("X-Real-IP");
-
         public static RequestDelegate Wrap(RequestDelegate next) => http =>
         {
             if (!Allowed(http))
@@ -77,7 +70,7 @@ namespace AspNet.Core.ReportForge.Mcp
         {
             if (!http.RequestServices.GetRequiredService<IHostEnvironment>().IsDevelopment()) return false;
             if (http.Connection.RemoteIpAddress is not { } remote || !IPAddress.IsLoopback(remote)) return false;
-            if (CameThroughProxy(http.Request.Headers)) return false;
+            if (ProxyHeaders.CameThroughProxy(http.Request.Headers)) return false;
             // The names too: a web page can point its own host name at 127.0.0.1.
             if (!IsLocalName(http.Request.Host.Host)) return false;
 

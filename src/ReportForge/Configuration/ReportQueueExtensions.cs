@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using AspNet.Core.ReportForge.Access;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using AspNet.Core.ReportForge;
@@ -32,6 +33,8 @@ public static class ReportForgeQueueExtensions
             .ValidateOnStart();
         if (configure is not null) options.Configure(configure);
 
+        services.AddHttpContextAccessor();
+        services.TryAddSingleton<IReportUserAccessor, ClaimsReportUserAccessor>();
         services.TryAddSingleton<IReportJobStore, InMemoryReportJobStore>();
         services.TryAddSingleton<IReportBlobStore>(sp => new FileReportBlobStore(Path.GetFullPath(
             sp.GetRequiredService<IOptions<ReportQueueOptions>>().Value.ResultsDirectory,

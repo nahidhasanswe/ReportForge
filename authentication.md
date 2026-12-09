@@ -10,7 +10,7 @@ ReportForge has three HTTP surfaces and each protects itself differently today:
 | :--- | :--- | :--- |
 | Report endpoints (queue) | `src/ReportForge/Queue/ReportQueueEndpoints.cs` | `MapReportQueueEndpoints(prefix, authorize)` calls `.RequireAuthorization()`. The host must set up authentication itself. The job owner comes from a hard-coded claim lookup (`Owner()`, line 147: `NameIdentifier` → `sub` → `Name`). |
 | Report studio | `src/ReportForge/Preview/StudioAccessFilter.cs` | With no policy: Development only and loopback only. With `RequireAuthorization(...)`: allowed anywhere. Browser writes need the `X-ReportForge` header and a same-site origin. |
-| MCP | `src/ReportForge.Mcp/ReportForgeMcpExtensions.cs` (`ReportMcpGuard`) | Development and loopback only, with no way to authenticate. It can't be used from CI, a container or a shared dev server. Target: usable outside Development behind a gated option, with OAuth 2.1 discovery. |
+| MCP | `src/ReportForge.Mcp/ReportForgeMcpExtensions.cs` (`ReportMcpGuard`) | Development and loopback only, with no way to authenticate. It can't be used from CI, a container or a shared dev server. Target: usable outside Development behind a gated option (`AllowOutsideDevelopment`), with authorization required. |
 | Demo app endpoints | `samples/.../Program.cs` | `/render.pdf`, `/queue/*` and the others are open. |
 
 The goal is one library that gives all three the same set of sign-in methods (API key, JWT bearer, OpenID Connect, cookie, basic, custom) without bolting a different mechanism onto each package.
@@ -23,9 +23,8 @@ The goal is one library that gives all three the same set of sign-in methods (AP
 4. **Secure by default stays.** With no authentication configured, behavior is unchanged (studio and MCP remain Development + loopback only).
 5. **The studio supports every sign-in method** (API key, bearer token, basic, OIDC, Windows, cookie, custom). Methods the page cannot send itself go through a token-to-cookie exchange (see "Studio sign-in").
 6. **MCP may run outside Development, behind a gated option** (`AllowOutsideDevelopment`). It only takes effect together with an authorization policy; otherwise startup fails.
-7. **OAuth 2.1 discovery for MCP is in scope now.** ReportForge is an OAuth *resource server* only; the authorization server is external.
 
-**Out of scope:** building an authorization server (issuing tokens), SAML, per-report access lists.
+**Out of scope:** building an authorization server (issuing tokens), SAML, per-report access lists, OAuth 2.1 discovery for MCP (Protected Resource Metadata, 401 challenges with resource_metadata, JWT audience validation for MCP resource).
 
 ## Library design
 
@@ -58,16 +57,9 @@ The studio page only makes same-origin cookie calls (`Studio/index.html` `api()`
 - After sign-in everything uses the cookie, so `EventSource`, the CSRF rule (`X-ReportForge` + same-site origin) and the existing filter work unchanged. Credentials are never stored in the page or put in a URL.
 - The exchange is the only studio endpoint that accepts non-cookie schemes. It logs failures without secrets and is meant to be rate limited by the host.
 
-### MCP: gate and OAuth 2.1
+### MCP: gate
 
 - `AddReportForgeMcp(configure)` gets `ReportForgeMcpOptions.AllowOutsideDevelopment` (default `false`). When set, `MapReportForgeMcp` **throws at startup unless the endpoint has `RequireAuthorization(...)`**. Then non-loopback callers, proxy headers and non-local Host names are allowed, because the authorization middleware decides. Still enforced: the `Origin` check (browser pages must match the host), HTTPS outside Development, read-only tools.
-- OAuth 2.1 discovery follows the MCP authorization spec, with ReportForge as resource server only:
-  - **Protected Resource Metadata (RFC 9728)** at `/.well-known/oauth-protected-resource{path}`: resource URL, `authorization_servers`, supported scopes.
-  - On 401: `WWW-Authenticate: Bearer resource_metadata="<metadata url>"` (plus `scope`).
-  - Tokens are validated for **audience = the MCP resource URL** (RFC 8707), plus `iss`, expiry and scope (`reportforge.mcp`, optionally `reportforge.mcp.render`). Tokens issued for other audiences are refused (no token passthrough).
-  - The authorization server (Entra ID, Auth0, Keycloak, Duende…) is external. It must support PKCE and dynamic client registration or client ID metadata documents. The package README documents this with one worked example.
-  - Spike first: check whether `ModelContextProtocol.AspNetCore` 2.4.1 already ships an MCP authentication handler with resource-metadata support and reuse it. Otherwise implement it here (`AddMcpOAuth(options)`).
-  - The API key remains the non-OAuth option for CI.
 
 ### Components
 
@@ -79,7 +71,6 @@ The studio page only makes same-origin cookie calls (`Studio/index.html` `api()`
 | `OpenIdConnect/…` + cookie registration | Browser sign-in for the studio; secure cookie defaults (`HttpOnly`, `SameSite=Lax`, `Secure`) |
 | `BasicAuthenticationHandler` | Dev/internal only; refuses to start outside Development unless explicitly allowed |
 | `StudioSessionEndpoints` | `api/session` exchange and logout, sign-in screen script |
-| `McpOAuthExtensions`, `ProtectedResourceMetadata` | `AddMcpOAuth`, metadata endpoint, `WWW-Authenticate` challenge, audience and scope checks |
 | `ReportForgeClaimsUserAccessor` | Implements `IReportUserAccessor` (new, in Abstractions): `UserId`, `Tenant`, `Roles` from the configured claim types |
 | `ReportForgePolicies`, `PolicyRegistration` | Policy names and `UseDefaultPolicies()` |
 | `AuthenticationBuilderExtensions`, `EndpointConventionBuilderExtensions` | `AddReportForgeAuthentication`, `.RequireReportForge(ReportForgeSurface.Studio\|Queue\|Mcp)` helper that applies the right policy |
@@ -93,10 +84,10 @@ Third-party dependencies: `Microsoft.AspNetCore.Authentication.JwtBearer`, `Micr
 2. **Queue (`ReportForge/Queue/ReportQueueEndpoints.cs`)**: replace the private `Owner()` with `IReportUserAccessor` (default behavior identical to today). Let the tenant come from the user when the authorizer returns no tenant. Keep the required `ReportEnqueueAuthorizer`.
 3. **Studio (`Preview/StudioAccessFilter.cs`, `StudioEndpointRouteBuilderExtensions.cs`, `Studio/index.html`)**: no change to the decision logic (`IAuthorizeData` already counts as authorized); the CSRF check stays. Add the sign-in screen and the `api/session` exchange (see "Studio sign-in"); `api()` shows the sign-in screen on 401. Editing (`StudioAllowEditing`) and Run SP should additionally require the `Admin` policy when the auth library is present.
 4. **MCP (`ReportForge.Mcp/ReportForgeMcpExtensions.cs`)**: this is the biggest change.
-   - Today `ReportMcpGuard` blocks everything but Development + loopback. With `AllowOutsideDevelopment` and an authorization policy on the endpoint, the guard defers to the authorization middleware, the same model as `StudioAccessFilter` (see "MCP: gate and OAuth 2.1").
+   - Today `ReportMcpGuard` blocks everything but Development + loopback. With `AllowOutsideDevelopment` and an authorization policy on the endpoint, the guard defers to the authorization middleware, the same model as `StudioAccessFilter` (see "MCP: gate").
    - Without the option, or without a policy, the guard is unchanged. Browser `Origin` checks stay in force (DNS-rebinding defense); the `ReportForge.Mcp` policy excludes cookie schemes.
    - Pass the authenticated user to `ReportTools` through `IReportUserAccessor` so tools can apply tenant restrictions and audit who rendered what.
-   - Return `401` with `WWW-Authenticate: Bearer resource_metadata="..."` so MCP clients can discover the authorization server and start the OAuth flow.
+   - Return `401` with `WWW-Authenticate: Bearer` so MCP clients can start an authentication flow.
 5. **Demo app (`samples/ReportForge.DemoApp/Program.cs`)**: show API key + JWT for `/queue/*` and `/render.pdf`, every sign-in method for the studio, API key and OAuth for MCP. Keep it runnable without auth in Development via config.
 6. **Solution and packaging**: add project to `ReportForge.sln`, `tools/pack.sh`, `docs/PROJECT_STRUCTURE.md` (package table, dependency diagram, "Other packages"), root `README.md`, and CI matrix.
 
@@ -129,7 +120,6 @@ Third-party dependencies: `Microsoft.AspNetCore.Authentication.JwtBearer`, `Micr
 4. **Surfaces**:
    - 4a. Studio sign-in: `api/session` exchange, sign-in screen, OIDC/Windows challenge.
    - 4b. MCP gate: `AllowOutsideDevelopment`, startup validation, policy, 401 behavior (includes the `RequireAuthorization` spike).
-   - 4c. MCP OAuth discovery: resource metadata, challenge header, audience and scope checks (includes the SDK spike).
 5. **Demo, docs, packaging**: demo app, READMEs, `PROJECT_STRUCTURE.md`, `pack.sh`, sln.
 6. **Review pass**: security-focused review, as was done for earlier findings.
 
@@ -142,6 +132,5 @@ Third-party dependencies: `Microsoft.AspNetCore.Authentication.JwtBearer`, `Micr
   - Queue: user A cannot read, download or delete user B's job; tenant is taken from the claim.
   - Studio: unauthenticated outside Development is refused; cookie POST without `X-ReportForge` is refused; a bearer or API-key request straight to a studio API is refused; each method (API key, bearer, basic, OIDC fake, custom) can sign in through `api/session`; bad credentials are refused; logout clears the cookie.
   - MCP: unauthenticated non-loopback is refused; `AllowOutsideDevelopment` without a policy fails at startup; with a policy, an API key from a non-loopback address succeeds; browser `Origin` from a foreign host is refused.
-  - MCP OAuth: metadata document content, 401 challenge header, wrong audience refused, missing scope refused, expired token refused.
-  - Regression: with no authentication configured, the existing studio and MCP guard tests behave exactly as before.
+    - Regression: with no authentication configured, the existing studio and MCP guard tests behave exactly as before.
 - Run `dotnet build` (warnings are errors) and `dotnet test` for the solution; run the demo app and exercise the three surfaces with `curl` (`-H "X-Api-Key: ..."`, `Authorization: Bearer ...`) and a browser for the studio.

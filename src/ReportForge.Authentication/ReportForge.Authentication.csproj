@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>AspNet.Core.ReportForge.Authentication</AssemblyName>
+    <PackageId>AspNet.Core.ReportForge.Authentication</PackageId>
+    <Description>Authentication and authorization for ReportForge: API key, JWT bearer, OpenID Connect, cookie and basic schemes, with ready-made policies for the studio, the job queue and the MCP endpoint.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.*" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.*" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ReportForge.Abstractions/ReportForge.Abstractions.csproj" />
+  </ItemGroup>
+</Project>
