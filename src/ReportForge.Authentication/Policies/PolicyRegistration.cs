@@ -15,9 +15,9 @@ public static class ReportForgePolicyExtensions
     public static ReportForgeAuthenticationBuilder UseDefaultPolicies(this ReportForgeAuthenticationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<AuthorizationOptions>>(sp =>
+        builder.Services.AddSingleton<IConfigureOptions<AuthorizationOptions>>(sp =>
             new ConfigureOptions<AuthorizationOptions>(authorization =>
-                Configure(authorization, builder.Registry.Schemes, sp.GetRequiredService<IOptions<ReportForgeAuthenticationOptions>>().Value))));
+                Configure(authorization, builder.Registry.Schemes, sp.GetRequiredService<IOptions<ReportForgeAuthenticationOptions>>().Value)));
         return builder;
     }
 
