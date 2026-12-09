@@ -208,6 +208,7 @@
 
   // One sign-in dialog however many requests got a 401. Resolves once the session cookie is set.
   let signingIn = null;
+  let events = null, watchRetry = 0;   // the live-reload stream; reopened after sign-in
   async function signIn(hint) {
     // The studio's own 401 has no body; the session endpoint (when the host maps it) says which sign-in methods exist.
     if (!hint || !Array.isArray(hint.methods)) {
@@ -263,6 +264,7 @@
         dialog.close();
         signingIn = null;
         showSignOut();
+        watchChanges();   // the stream opened before sign-in was refused with a 401 and does not retry by itself
         resolve();
       };
       dialog.addEventListener('cancel', event => event.preventDefault());   // the studio is unusable without a session
@@ -1072,15 +1074,24 @@
   });
 
   let connectedBefore = false;
-  const events = new EventSource(base + 'api/watch');
-  events.addEventListener('change', onFilesChanged);
-  events.addEventListener('code', async () => { codeApplied(); await onFilesChanged(); });
-  events.onopen = () => {
-    $('live').textContent = 'live';
-    if (connectedBefore) { codeApplied(); onFilesChanged(); }   // catch up after a restart of the app
-    connectedBefore = true;
-  };
-  events.onerror = () => { $('live').textContent = 'reconnecting'; };
+  function watchChanges() {
+    clearTimeout(watchRetry);
+    events?.close();
+    const stream = events = new EventSource(base + 'api/watch');
+    stream.addEventListener('change', onFilesChanged);
+    stream.addEventListener('code', async () => { codeApplied(); await onFilesChanged(); });
+    stream.onopen = () => {
+      $('live').textContent = 'live';
+      if (connectedBefore) { codeApplied(); onFilesChanged(); }   // catch up after a restart of the app
+      connectedBefore = true;
+    };
+    stream.onerror = () => {
+      $('live').textContent = 'reconnecting';
+      // A refused connection (401, 5xx) is final for EventSource: open a new one after a pause.
+      if (stream.readyState === EventSource.CLOSED) watchRetry = setTimeout(watchChanges, 3000);
+    };
+  }
+  watchChanges();
 
   async function start() {
     applyPaper();
