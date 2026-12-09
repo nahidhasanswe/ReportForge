@@ -9,11 +9,12 @@ internal static class ReportDirectory
     /// <summary>
     /// All files by relative path. Skips hidden entries. Linked folders could loop or lead outside the directory,
     /// so they are entered only when <paramref name="follow"/> accepts them, never one already entered on the way or
-    /// holding the link itself, and only a few deep.
+    /// holding the link itself, only a few deep and only so many in all.
     /// </summary>
     public static Dictionary<string, FileStamp> Scan(string root, Func<string, bool>? follow = null)
     {
         var files = new Dictionary<string, FileStamp>(StringComparer.Ordinal);
+        var followed = 0;
         // Each folder, with the targets of the links taken to reach it.
         var pending = new Stack<(DirectoryInfo Folder, string[] Links)>([(new DirectoryInfo(root), [])]);
         while (pending.TryPop(out var next))
@@ -27,8 +28,12 @@ internal static class ReportDirectory
                     if (entry is DirectoryInfo folder)
                     {
                         if (folder.LinkTarget is null) pending.Push((folder, links));
-                        else if (follow?.Invoke(Relative(root, folder)) == true && Target(folder, links) is { } target)
+                        else if (followed < MaxFollowed && follow?.Invoke(Relative(root, folder)) == true
+                            && Target(folder, links) is { } target)
+                        {
+                            followed++;
                             pending.Push((folder, [.. links, target]));
+                        }
                     }
                     else if (Stamp((FileInfo)entry) is { } stamp)
                     {
@@ -44,7 +49,9 @@ internal static class ReportDirectory
         return files;
     }
 
-    private const int MaxLinks = 8;
+    // Links lead many ways, so what is followed is limited: how many in a row, and how many in all.
+    private const int MaxLinks = 4;
+    private const int MaxFollowed = 200;
 
     /// <summary>Where a link leads, or null if entering it would go round in circles.</summary>
     private static string? Target(DirectoryInfo link, string[] taken)

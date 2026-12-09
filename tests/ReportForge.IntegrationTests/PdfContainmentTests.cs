@@ -155,6 +155,32 @@ public sealed class PdfContainmentTests
     }
 
     [Fact]
+    public async Task Letters_that_share_bytes_with_spaces_survive_in_a_redirected_stylesheet()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var server = builder.Build();
+        server.MapGet("/old.css", () => Results.Redirect("/new/style.css"));
+        // à ends in the byte A0, х in 85 and Р in A0: as .NET sees them, white space.
+        server.MapGet("/new/style.css", () => Results.Text(
+            "@import 'à.css'; @import url(\"х.css\"); @import url(Р.css);", "text/css; charset=utf-8"));
+        server.MapGet("/new/à.css", () => Results.Text("#a::after { content: 'GOT-A' }", "text/css"));
+        server.MapGet("/new/х.css", () => Results.Text("#b::after { content: 'GOT-B' }", "text/css"));
+        server.MapGet("/new/Р.css", () => Results.Text("#c::after { content: 'GOT-C' }", "text/css"));
+        await server.StartAsync();
+        var address = server.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+        await using var host = new PdfHost(o => o.AllowedHosts.Add("127.0.0.1"));
+        host.Write("U.cshtml", $"<link rel=\"stylesheet\" href=\"{address}/old.css\"><p id=\"a\">1</p><p id=\"b\">2</p><p id=\"c\">3</p>");
+
+        var text = Pdf.Read(await host.Engine.RenderPdfAsync("U.cshtml"))[0].Text;
+
+        Assert.Contains("GOT-A", text);
+        Assert.Contains("GOT-B", text);
+        Assert.Contains("GOT-C", text);
+    }
+
+    [Fact]
     public async Task A_frozen_browser_is_replaced_even_if_callers_give_up_first()
     {
         if (OperatingSystem.IsWindows()) return; // needs SIGSTOP

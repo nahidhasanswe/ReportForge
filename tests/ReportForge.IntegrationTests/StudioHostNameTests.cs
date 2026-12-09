@@ -61,6 +61,24 @@ public sealed class StudioHostNameTests
         Assert.Equal(HttpStatusCode.Forbidden, (await studio.Client.SendAsync(request)).StatusCode);
     }
 
+    [Fact]
+    public async Task A_caller_cannot_vouch_for_itself_with_a_header_of_its_own()
+    {
+        await using var studio = await StudioHost.StartAsync(editing: true);
+        HttpRequestMessage Get(params (string, string)[] headers)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Get, "api/reports");
+            foreach (var (name, value) in headers) request.Headers.Add(name, value);
+            return request;
+        }
+
+        // On its own, what the forwarded headers middleware leaves behind says nothing about a proxy.
+        Assert.Equal(HttpStatusCode.OK, (await studio.Client.SendAsync(Get(("X-Original-For", "203.0.113.9")))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await studio.Client.SendAsync(Get(("X-Original-For", "203.0.113.9"), ("X-Original-Proto", "http")))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await studio.Client.SendAsync(Get(("X-Original-Prefix", "/app")))).StatusCode);
+    }
+
     [Theory]
     [InlineData("localhost")]
     [InlineData("127.0.0.1")]

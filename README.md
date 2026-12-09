@@ -157,15 +157,17 @@ byte[] pdf = await engine.RenderPdfFromSpAsync(procedures, "Invoice/Invoice.csht
   is always a list. A different number of result sets, or two rows for a single one, is an error.
 - Property names are the column names, case-sensitive in dynamic templates. Nulls are null, `date` columns are
   `DateOnly`, a repeated name becomes `Id_1`.
-- A template with `@model` gets its type filled by name, ignoring letter case. These need a column:
-  - a constructor parameter that cannot be null and has no default;
-  - a settable property or field (private setters too) of a value type that cannot be null, such as `int`, `decimal`
-    or `DateTime`. A starting value such as `= 1` does not make it optional.
+- A template with `@model` gets its type filled by name, ignoring letter case, as System.Text.Json does: public
+  settable properties, and the constructor for records. These also need a column, on top of anything marked
+  `required` or `[JsonRequired]`:
+  - a constructor parameter that has no default and cannot be null (code without nullable annotations counts as not
+    null);
+  - a public settable property of a value type that cannot be null, such as `int`, `decimal` or `DateTime`. A
+    starting value such as `= 1` does not make it optional.
 - Anything nullable is optional, so a misspelt optional column prints blank. Mark a property `[JsonIgnore]` to leave it
-  out. A struct with a constructor needs `[JsonConstructor]` unless every parameter has a settable property.
-- A property with no setter is taken to be computed. This checking applies to data passed as objects, as the
-  procedure methods do. JSON, including `.sample.json`, fills a model leniently: what is absent stays zero. **Run SP**
-  in the studio reports what the application would meet.
+  out. Private setters, fields and computed properties are not filled, as for any JSON.
+- This checking applies to data passed as objects, as the procedure methods do. JSON, including `.sample.json`, fills
+  a model leniently: what is absent stays zero. **Run SP** in the studio reports what the application would meet.
 - With SQL Server, `DateTime` parameters are sent as `datetime2`.
 - **Dates in dynamic templates:** the database gives real dates, but the studio and `.sample.json` give text, so
   `@Model.Header.IssuedOn.ToString("d")` fails there. Use a typed model for reports that format dates.

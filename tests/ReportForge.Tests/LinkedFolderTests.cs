@@ -55,6 +55,23 @@ public sealed class LinkedFolderTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Many_links_to_each_other_cost_a_bounded_amount_of_scanning()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        string At(string path) => Path.Combine(_fixture.Root, path);
+        const int folders = 8;
+        for (var i = 0; i < folders; i++) _fixture.Write($"F{i}/R{i}.cshtml", "<p>r</p>");
+        for (var i = 0; i < folders; i++)
+            for (var j = 0; j < folders; j++)
+                if (i != j) Directory.CreateSymbolicLink(At($"F{i}/L{j}"), At($"F{j}"));
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var files = AspNet.Core.ReportForge.Discovery.ReportDirectory.Scan(_fixture.Root, _ => true);
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"{files.Count} entries took {clock.Elapsed}");
+    }
+
+    [Fact]
     public async Task A_look_alike_of_the_tenant_folder_gives_no_assets()
     {
         _fixture.Write("_Tenants/acme/secret.css", "acme");

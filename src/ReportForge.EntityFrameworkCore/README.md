@@ -49,9 +49,11 @@ var data = await procedures.ExecuteAsync("dbo.usp_GetInvoice", new { InvoiceId =
 - The `parameters` in the file are only for previews; rendering sends exactly what you pass.
 - Property names are the column names, case-sensitive in dynamic templates. Nulls are null, `date` is `DateOnly`,
   a repeated column becomes `Id_1`.
-- A template with `@model` is filled by name, ignoring letter case. A column is needed for a constructor parameter
-  that cannot be null and has no default, and for a settable property or field of a value type that cannot be null.
-  Anything nullable is optional. A property with no setter is taken to be computed.
+- A template with `@model` is filled by name, ignoring letter case, as System.Text.Json does. A column is needed for
+  whatever the type marks `required`, for a constructor parameter that cannot be null and has no default, and for a
+  public settable property of a value type that cannot be null. Anything nullable is optional. Private setters, fields
+  and computed properties are not filled. **Run SP** checks the fit against the report's own template, not a tenant's override, and if that check
+  itself cannot render it logs a warning.
 - That applies when the data is passed as an object (`RenderPdfFromSpAsync`, `ExecuteAsync`). Data turned into JSON
   first (`ExecuteJsonAsync`) fills a model leniently: a misspelt column stays zero.
 - With SQL Server, `DateTime` parameters are sent as `datetime2`.

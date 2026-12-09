@@ -15,13 +15,13 @@ internal sealed class StudioAccessFilter(
     internal const string RequestHeader = "X-ReportForge";
 
     // What proxies and tunnels add to the requests they pass on. ASP.NET's forwarded headers middleware renames what
-    // it consumes to X-Original-*. Where it consumed the caller's address, that address is the one checked here, so
-    // only the other renamed headers on their own still hide a proxy.
+    // it consumes to X-Original-*. A caller can send those too, so they count as much as the originals. Only
+    // X-Original-For does not: the address it replaced is the one checked here, and it is of no use to a caller.
     private static bool CameThroughProxy(IHeaderDictionary headers) =>
-        headers.Keys.Any(name => name.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase))
-        || headers.ContainsKey("Forwarded") || headers.ContainsKey("Via") || headers.ContainsKey("X-Real-IP")
-        || ((headers.ContainsKey("X-Original-Proto") || headers.ContainsKey("X-Original-Host"))
-            && !headers.ContainsKey("X-Original-For"));
+        headers.Keys.Any(name => name.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase)
+            || (name.StartsWith("X-Original-", StringComparison.OrdinalIgnoreCase)
+                && !name.Equals("X-Original-For", StringComparison.OrdinalIgnoreCase)))
+        || headers.ContainsKey("Forwarded") || headers.ContainsKey("Via") || headers.ContainsKey("X-Real-IP");
 
     public ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {

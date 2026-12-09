@@ -57,6 +57,18 @@ public sealed class VerifierTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_sprite_file_that_is_missing_is_reported()
+    {
+        Write("Icons.cshtml", "<svg><use href=\"icons.svg#a\"/><use href=\"#local\"/></svg>");
+        Write("Icons.sample.json", "{}");
+
+        var result = await Verify();
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(["icons.svg"], result.Reports[0].MissingAssets);
+    }
+
+    [Fact]
     public async Task A_tenants_own_file_of_such_a_type_is_not_called_missing_either()
     {
         Write("Pic.cshtml", "<img src=\"only.bmp\">");

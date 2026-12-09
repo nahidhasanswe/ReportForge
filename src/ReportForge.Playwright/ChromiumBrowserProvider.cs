@@ -98,7 +98,8 @@ internal sealed class ChromiumBrowserProvider(IOptions<PlaywrightPdfOptions> opt
             if (_browser != suspect) return; // already replaced
             logger.LogWarning("Chromium stopped answering; closing it.");
             // Closing a hung browser takes a while. It is let go of first, so new renders do not wait for it.
-            _discarding = CloseAsync();
+            // Every close is awaited on disposal, not only the latest.
+            _discarding = Task.WhenAll(_discarding, CloseAsync());
         }
         finally
         {
@@ -116,8 +117,9 @@ internal sealed class ChromiumBrowserProvider(IOptions<PlaywrightPdfOptions> opt
             await answer.WaitAsync(ProbeTimeout);
             return true;
         }
-        catch (Exception ex) when (ex is PlaywrightException or System.TimeoutException)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            // A dying browser may fail in other ways than a Playwright error; none of them is an answer.
             return false;
         }
     }

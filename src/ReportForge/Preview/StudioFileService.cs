@@ -185,16 +185,29 @@ internal sealed class StudioFileService(
 
     private static byte[] Encode(string content, byte[]? existing)
     {
-        var firstNewLine = existing is null ? -1 : Array.IndexOf(existing, (byte)'\n');
+        // The existing text, read as it is stored, tells which line ending to keep.
+        var old = existing is not null && IsUtf16(existing) ? Utf16Text(existing) : null;
+        var firstNewLine = old is not null ? old.IndexOf('\n') : existing is null ? -1 : Array.IndexOf(existing, (byte)'\n');
         if (firstNewLine >= 0)
         {
             // Only the two usual endings: other separator characters are part of the text.
             content = content.Replace("\r\n", "\n");
-            if (firstNewLine > 0 && existing![firstNewLine - 1] == '\r') content = content.Replace("\n", "\r\n");
+            var crlf = old is not null ? firstNewLine > 0 && old[firstNewLine - 1] == '\r'
+                : firstNewLine > 0 && existing![firstNewLine - 1] == '\r';
+            if (crlf) content = content.Replace("\n", "\r\n");
         }
 
         var bytes = Encoding.UTF8.GetBytes(content);
         return existing is not null && existing.AsSpan().StartsWith(Bom) ? [.. Bom, .. bytes] : bytes;
+    }
+
+    private static bool IsUtf16(byte[] bytes) =>
+        bytes is [0xFE, 0xFF, ..] || (bytes is [0xFF, 0xFE, ..] and not [0xFF, 0xFE, 0, 0, ..]);
+
+    private static string? Utf16Text(byte[] bytes)
+    {
+        try { return DecodeSample(bytes); }
+        catch (DecoderFallbackException) { return null; }
     }
 
     internal static string VersionOf(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));

@@ -151,7 +151,7 @@ public static class ReportVerifier
     {
         var recorder = new Recorder(assets);
         // The files are only looked up, not read into the document.
-        new AssetInliner(recorder, NullLogger<AssetInliner>.Instance).Inline(html, reportPath, tenant, _ => "found");
+        new AssetInliner(recorder, NullLogger<AssetInliner>.Instance).Inline(html, reportPath, tenant, _ => "found", lookUpSprites: true);
         return [.. recorder.Missing.Distinct().Order(StringComparer.Ordinal)];
     }
 

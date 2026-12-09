@@ -18,51 +18,35 @@ internal static class DynamicJsonModelBinder
     // For data nobody typed by hand: a column that does not match must not become a zero on the document.
     private static readonly JsonSerializerOptions CompleteDataOptions = new(SerializerOptions)
     {
-        IncludeFields = true,
         TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { RequireValues } },
     };
 
     /// <summary>
-    /// What needs a column: a constructor parameter that has no default and cannot be null, and a settable property or
-    /// field of a value type that cannot be null. Anything nullable may be left out.
+    /// Adds to what the type already requires (<c>required</c>, <c>[JsonRequired]</c>), never takes away: a constructor
+    /// parameter that has no default and may not be null needs a column, and so does a public settable property of a
+    /// value type that may not be null. Whatever is not filled by name anyway, such as private setters, fields and
+    /// computed values, is left to the type.
     /// </summary>
     private static void RequireValues(JsonTypeInfo type)
     {
         if (type.Kind != JsonTypeInfoKind.Object) return;
+        var nullability = new NullabilityInfoContext();
         foreach (var property in type.Properties)
         {
-            if (property.AssociatedParameter is { } parameter)
-            {
-                property.IsRequired = !parameter.HasDefaultValue && !parameter.IsNullable;
-                continue;
-            }
-            // A private setter is still the way the value is meant to get in.
-            if (property.Set is null && property.Get is not null && property.AttributeProvider is PropertyInfo declared
-                && declared.DeclaringType!.GetProperty(declared.Name,
-                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)?.GetSetMethod(nonPublic: true) is { } setter)
-            {
-                property.Set = (target, value) => setter.Invoke(target, [value]);
-            }
-            property.IsRequired = property.Set is not null && property.PropertyType.IsValueType
-                && Nullable.GetUnderlyingType(property.PropertyType) is null;
+            if (property.IsRequired) continue;
+            property.IsRequired = property.AssociatedParameter is { } parameter
+                ? !parameter.HasDefaultValue && !MayBeNull(parameter, nullability)
+                : property.Set is not null && property.PropertyType.IsValueType
+                    && Nullable.GetUnderlyingType(property.PropertyType) is null;
         }
-        RefuseEmptyStructs(type);
     }
 
-    // A struct is made without its constructor unless that is marked, so what only the constructor sets stays zero.
-    private static void RefuseEmptyStructs(JsonTypeInfo type)
-    {
-        if (!type.Type.IsValueType) return;
-        var constructors = type.Type.GetConstructors();
-        if (constructors.Any(c => c.IsDefined(typeof(JsonConstructorAttribute)))) return;
-
-        var lost = constructors.SelectMany(c => c.GetParameters())
-            .FirstOrDefault(parameter => !type.Properties.Any(property => property.Set is not null
-                && property.Name.Equals(parameter.Name, StringComparison.OrdinalIgnoreCase)));
-        if (lost is not null)
-            throw new NotSupportedException(
-                $"Mark the constructor of {type.Type.FullName} with [JsonConstructor], or '{lost.Name}' cannot be set.");
-    }
+    // Code without nullable annotations says nothing about it, which is taken to mean that a value is expected.
+    private static bool MayBeNull(JsonParameterInfo parameter, NullabilityInfoContext nullability) =>
+        parameter.ParameterType.IsValueType
+            ? Nullable.GetUnderlyingType(parameter.ParameterType) is not null
+            : parameter.AttributeProvider is ParameterInfo declared
+                && nullability.Create(declared).WriteState == NullabilityState.Nullable;
 
     /// <summary>Templates without <c>@model</c> compile to <c>object</c> and get an ExpandoObject.</summary>
     public static object? FromJson(Type modelType, string json)

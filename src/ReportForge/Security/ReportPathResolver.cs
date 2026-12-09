@@ -66,11 +66,10 @@ internal sealed class ReportPathResolver
         var current = Root;
         for (var i = 0; i < parts.Length; i++)
         {
-            if (!Directory.Exists(current)) return null;
             string? other = null, exact = null;
-            foreach (var entry in Directory.EnumerateFileSystemEntries(current))
+            if (NamesIn(current) is not { } names) return null;
+            foreach (var name in names)
             {
-                var name = Path.GetFileName(entry);
                 if (name == parts[i]) { exact = name; break; }
                 if (SameName(name, parts[i])) other = name;
             }
@@ -80,6 +79,27 @@ internal sealed class ReportPathResolver
             current = Path.Combine(current, found);
         }
         return string.Join('/', parts);
+    }
+
+    // A folder's entries, kept until the folder changes: a report may ask for hundreds of images from one folder.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Changed, string[] Names)> _listings = new();
+
+    private string[]? NamesIn(string folder)
+    {
+        try
+        {
+            if (!Directory.Exists(folder)) return null;
+            var changed = Directory.GetLastWriteTimeUtc(folder);
+            if (_listings.TryGetValue(folder, out var known) && known.Changed == changed) return known.Names;
+            var names = Directory.EnumerateFileSystemEntries(folder).Select(e => Path.GetFileName(e)).ToArray();
+            // A change within the same instant as the listing may be missed, so only older listings are kept.
+            if (DateTime.UtcNow - changed > TimeSpan.FromSeconds(2)) _listings[folder] = (changed, names);
+            return names;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null; // as File.Exists would say: nothing there
+        }
     }
 
     // Ignoring letter case, and whether accented letters are written as one character or two (macOS takes both).

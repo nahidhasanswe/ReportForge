@@ -269,7 +269,7 @@ internal sealed partial class PlaywrightPdfConverter(
     {
         if (redirected && response.Headers.TryGetValue("content-type", out var type)
             && type.StartsWith("text/css", StringComparison.OrdinalIgnoreCase)
-            && Completed(await response.BodyAsync(), url) is { } css)
+            && Completed(await response.BodyAsync(), url, type) is { } css)
         {
             await route.FulfillAsync(new() { Response = response, BodyBytes = css });
             return;
@@ -278,27 +278,36 @@ internal sealed partial class PlaywrightPdfConverter(
     }
 
     /// <summary>The stylesheet with complete addresses, in its own encoding, or null if there was nothing to change.</summary>
-    private static byte[]? Completed(byte[] body, Uri url)
+    private static byte[]? Completed(byte[] body, Uri url, string contentType)
     {
         // Read byte for byte, which keeps any ASCII based encoding as it is; only UTF-16 needs decoding.
         var encoding = body is [0xFF, 0xFE, ..] ? Encoding.Unicode
             : body is [0xFE, 0xFF, ..] ? Encoding.BigEndianUnicode
             : Encoding.Latin1;
         var original = encoding.GetString(body);
+        var legacy = contentType.Contains("iso-8859-1", StringComparison.OrdinalIgnoreCase)
+            || contentType.Contains("latin1", StringComparison.OrdinalIgnoreCase)
+            || contentType.Contains("windows-1252", StringComparison.OrdinalIgnoreCase);
         var changed = CssReference().Replace(original, m =>
         {
             var reference = m.Groups["url"].Value;
-            // An address with other letters in it is taken to be UTF-8.
-            if (encoding.Equals(Encoding.Latin1)) reference = Encoding.UTF8.GetString(Encoding.Latin1.GetBytes(reference));
+            // An address with other letters in it is UTF-8, unless the stylesheet says otherwise.
+            if (encoding.Equals(Encoding.Latin1) && !legacy) reference = Encoding.UTF8.GetString(Encoding.Latin1.GetBytes(reference));
             return reference[0] != '#' && Uri.TryCreate(url, reference, out var absolute)
-                ? m.Groups["start"].Value + absolute.AbsoluteUri
+                ? m.Groups["start"].Value + Ascii(absolute.AbsoluteUri)
                 : m.Value;
         });
         return changed == original ? null : encoding.GetBytes(changed);
     }
 
-    [GeneratedRegex(@"(?<start>url\(\s*[""']?|@import\s+[""'])(?<url>[^""')\s]+)", RegexOptions.IgnoreCase)]
+    // Not \s: that takes the bytes 85 and A0, which end many letters in UTF-8, for white space.
+    // A host name in other letters would not survive being written one byte to a character.
+    private static string Ascii(string address) => string.Concat(Encoding.UTF8.GetBytes(address)
+        .Select(b => b < 128 ? ((char)b).ToString() : $"%{b:X2}"));
+
+    [GeneratedRegex(@"(?<start>url\([ \t\r\n\f]*[""']?|@import[ \t\r\n\f]+[""'])(?<url>[^""') \t\r\n\f]+)", RegexOptions.IgnoreCase)]
     private static partial Regex CssReference();
 
-    public void Dispose() => _slots.Dispose();
+    // The semaphore is not disposed: that would leave renders waiting for a slot waiting for ever.
+    public void Dispose() { }
 }

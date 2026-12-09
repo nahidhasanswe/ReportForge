@@ -56,10 +56,10 @@ namespace AspNet.Core.ReportForge.Mcp
         // What proxies and tunnels add. Behind one on this machine, every caller would look local. The X-Original-*
         // names are what ASP.NET's forwarded headers middleware leaves; see the studio's filter.
         private static bool CameThroughProxy(IHeaderDictionary headers) =>
-            headers.Keys.Any(name => name.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase))
-            || headers.ContainsKey("Forwarded") || headers.ContainsKey("Via") || headers.ContainsKey("X-Real-IP")
-            || ((headers.ContainsKey("X-Original-Proto") || headers.ContainsKey("X-Original-Host"))
-                && !headers.ContainsKey("X-Original-For"));
+            headers.Keys.Any(name => name.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase)
+                || (name.StartsWith("X-Original-", StringComparison.OrdinalIgnoreCase)
+                    && !name.Equals("X-Original-For", StringComparison.OrdinalIgnoreCase)))
+            || headers.ContainsKey("Forwarded") || headers.ContainsKey("Via") || headers.ContainsKey("X-Real-IP");
 
         public static RequestDelegate Wrap(RequestDelegate next) => http =>
         {

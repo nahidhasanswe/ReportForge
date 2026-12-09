@@ -79,7 +79,7 @@ internal sealed class SpPreviewHandler<TContext>(
         catch (Exception ex) when (ex is not (ReportModelException or OperationCanceledException))
         {
             // Not about the data's shape; the preview itself will show it.
-            logger.LogDebug(ex, "{Report} did not render with the procedure's data.", reportPath);
+            logger.LogWarning(ex, "{Report} did not render with the procedure's data, so its fit to the model could not be checked.", reportPath);
         }
     }
 }

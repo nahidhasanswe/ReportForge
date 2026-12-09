@@ -21,7 +21,9 @@ internal sealed partial class AssetInliner(IReportAssetProvider assets, ILogger<
     /// When given, local files are not embedded: each reference is replaced by what this returns, and scripts are
     /// included. Stylesheets are still put inside the document.
     /// </param>
-    public string Inline(string html, string reportPath, string? tenant, Func<ReportAsset, string>? reference = null)
+    /// <param name="lookUpSprites">Also look up the files that <c>&lt;use&gt;</c> points to (for checking only).</param>
+    public string Inline(string html, string reportPath, string? tenant, Func<ReportAsset, string>? reference = null,
+        bool lookUpSprites = false)
     {
         var folder = reportPath[..(reportPath.LastIndexOf('/') + 1)];
 
@@ -37,6 +39,8 @@ internal sealed partial class AssetInliner(IReportAssetProvider assets, ILogger<
         {
             var tag = m.Groups["tag"].Value.ToLowerInvariant();
             if (tag == "script" && reference is null) return m.Value;
+            // A sprite in another file is drawn by no PDF converter here, so it is only looked up, for the checker.
+            if (tag == "use" && !lookUpSprites) return m.Value;
             // Attribute by attribute, so that text inside one of them is never taken for another.
             return Attribute().Replace(m.Value, a => HoldsAddress(tag, a.Groups["name"].Value.ToLowerInvariant())
                 ? Rewritten(a, folder, tenant, reference)
@@ -130,7 +134,7 @@ internal sealed partial class AssetInliner(IReportAssetProvider assets, ILogger<
     private static partial Regex StyleAttribute();
 
     // A ">" inside a quoted value does not end the tag. Atomic, so an unclosed tag costs no backtracking.
-    [GeneratedRegex(@"<(?<tag>img|source|input|image|video|script)(?=[\s/>])(?>=\s*""[^""]*""|=\s*'[^']*'|[^>])*>",
+    [GeneratedRegex(@"<(?<tag>img|source|input|image|video|script|use)(?=[\s/>])(?>=\s*""[^""]*""|=\s*'[^']*'|[^>])*>",
         RegexOptions.IgnoreCase)]
     private static partial Regex AddressedTag();
 

@@ -63,6 +63,45 @@ public sealed class StudioSampleStateTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_reload_that_fails_keeps_the_text_as_a_draft()
+    {
+        await Json.FillAsync("""{"number":"MINE"}""");
+        File.WriteAllText(OrderFile, """{"number":"THEIRS"}""");
+        await _page.ClickAsync("#save");
+        await Assertions.Expect(Note).ToContainTextAsync("changed on disk", Soon);
+
+        await _page.RouteAsync("**/api/sample?*", route => route.FulfillAsync(
+            new() { Status = 500, Body = "{\"error\":\"down\"}", ContentType = "application/json" }));
+        await _page.ClickAsync("#reload");
+        await Task.Delay(500);
+        await _page.UnrouteAsync("**/api/sample?*");
+        // The file changes once more: what is in the box must not be replaced, as it was never given up.
+        File.WriteAllText(OrderFile, """{"number":"THEIRS-2"}""");
+        await Assertions.Expect(Note).ToContainTextAsync("changed on disk", Soon);
+        await Task.Delay(1500);
+
+        Assert.Equal("""{"number":"MINE"}""", await Json.InputValueAsync());
+        Assert.Equal("""{"number":"THEIRS-2"}""", File.ReadAllText(OrderFile));
+        await Assertions.Expect(_page.Locator("#reload")).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    public async Task A_double_click_does_not_overwrite_a_change_the_warning_did_not_mention()
+    {
+        await Json.FillAsync("""{"number":"MINE"}""");
+        File.WriteAllText(OrderFile, """{"number":"THEIRS"}""");
+        await _page.ClickAsync("#save");
+        await Assertions.Expect(Note).ToContainTextAsync("changed on disk", Soon);
+
+        File.WriteAllText(OrderFile, """{"number":"NEWER"}""");
+        await _page.DblClickAsync("#save");
+        await Task.Delay(1500);
+
+        Assert.Equal("""{"number":"NEWER"}""", File.ReadAllText(OrderFile));
+        await Assertions.Expect(Note).ToContainTextAsync("changed on disk");
+    }
+
+    [Fact]
     public async Task A_second_conflict_does_not_hide_the_first()
     {
         await Json.FillAsync("""{"number":"MINE"}""");
