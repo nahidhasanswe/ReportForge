@@ -20,9 +20,12 @@ internal sealed class StudioAccessFilter(
         var http = context.HttpContext;
         var metadata = http.GetEndpoint()?.Metadata;
         // With a policy, the authorization middleware has already checked the user.
-        var authorized = metadata?.GetMetadata<IAuthorizeData>() is not null && metadata.GetMetadata<IAllowAnonymous>() is null;
+        var hasPolicy = metadata?.GetMetadata<IAuthorizeData>() is not null;
+        var authorized = hasPolicy && metadata!.GetMetadata<IAllowAnonymous>() is null;
+        // The static page may load before sign-in, but only when the studio has a policy guarding its API.
+        var openShell = hasPolicy && metadata!.GetMetadata<StudioShellMarker>() is not null;
 
-        if (!authorized)
+        if (!authorized && !openShell)
         {
             if (!environment.IsDevelopment())
                 return Refuse("The report studio needs an authorization policy outside the Development environment.");

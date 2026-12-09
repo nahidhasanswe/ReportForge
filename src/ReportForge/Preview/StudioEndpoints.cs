@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -20,6 +21,12 @@ internal sealed record SaveSampleRequest(string Report, string Json, string? Ver
 
 internal sealed record StudioError(string Type, string Message, IReadOnlyList<ReportDiagnostic>? Diagnostics = null);
 
+/// <summary>Marks the studio page itself, which may load before sign-in once the studio has a policy.</summary>
+internal sealed class StudioShellMarker
+{
+    public static readonly StudioShellMarker Instance = new();
+}
+
 internal static class StudioEndpoints
 {
     private const int MaxSampleCharacters = 1024 * 1024;
@@ -38,7 +45,11 @@ internal static class StudioEndpoints
         string BasePath(HttpContext http) => $"{http.Request.PathBase}{path.TrimEnd('/')}/";
 
         group.MapGet("/", (HttpContext http, IHostEnvironment environment, IOptions<ReportForgeOptions> options) =>
-            Index(http, BasePath(http), EditorEndpoints.IsEnabled(environment, options.Value)));
+            Index(http, BasePath(http), EditorEndpoints.IsEnabled(environment, options.Value)))
+            // The page is static, so a signed-out browser can load it and show the sign-in dialog. Every API
+            // route stays behind the policy and answers 401.
+            .WithMetadata(StudioShellMarker.Instance)
+            .AllowAnonymous();
         EditorEndpoints.Map(group);
         ProcedureEndpoints.Map(group);
         group.MapGet("/api/reports", (IReportCatalog catalog) => Results.Json(catalog.GetReports()));
