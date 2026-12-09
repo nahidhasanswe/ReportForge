@@ -62,6 +62,23 @@ public sealed class StudioApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Outside_Development_a_runtime_error_does_not_reveal_its_detail()
+    {
+        await using var production = await StudioHost.StartAsync("Production", requirePolicy: true);
+        production.Client.DefaultRequestHeaders.Add("X-Role", "admin");
+        production.Write("Boom.cshtml", "@{ throw new InvalidOperationException(\"secret-detail\"); }");
+        await using var development = await StudioHost.StartAsync();
+        development.Write("Boom.cshtml", "@{ throw new InvalidOperationException(\"secret-detail\"); }");
+
+        var hidden = await production.PostAsync("api/render", new { report = "Boom.cshtml", format = "html" });
+        var shown = await development.PostAsync("api/render", new { report = "Boom.cshtml", format = "html" });
+
+        Assert.Equal("runtime", (await Json(hidden)).GetProperty("type").GetString());
+        Assert.DoesNotContain("secret-detail", await hidden.Content.ReadAsStringAsync());
+        Assert.Contains("secret-detail", await shown.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task Compile_errors_give_a_short_file_name_and_line()
     {
         _host.Write("Bad.cshtml", "<p>\n@Missing\n</p>");

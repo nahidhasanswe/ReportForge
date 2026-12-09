@@ -25,6 +25,9 @@ internal sealed class McpGateHost : IAsyncDisposable
     public string Url { get; private set; } = "";
     public ConcurrentQueue<string> Logs { get; } = new();
 
+    public void Write(string relativePath, string content) =>
+        File.WriteAllText(Path.Combine(_temp.FullName, "Reports", relativePath), content);
+
     /// <param name="policy">"none": no authorization on the endpoint; "auth": authenticated users; "open": a policy anonymous callers pass.</param>
     public static async Task<McpGateHost> StartAsync(
         bool allowOutside = true, string policy = "auth", string environment = "Production", bool simulateRemoteHttps = true)
@@ -169,6 +172,25 @@ public sealed class McpGateTests
         Assert.NotEqual(true, result.IsError);
         Assert.Contains("first SAMPLE", string.Concat(result.Content.OfType<TextContentBlock>().Select(c => c.Text)));
         Assert.Contains(host.Logs, l => l.Contains("MCP tool") && l.Contains("alice"));
+    }
+
+    [Fact]
+    public async Task Outside_Development_a_failing_tool_does_not_reveal_its_detail()
+    {
+        await using var host = await McpGateHost.StartAsync();
+        host.Write("Boom.cshtml", "@{ throw new InvalidOperationException(\"secret-detail\"); }");
+        await using var client = await McpClient.CreateAsync(new HttpClientTransport(new HttpClientTransportOptions
+        {
+            Endpoint = new Uri(host.Url + "/report-mcp"),
+            TransportMode = HttpTransportMode.StreamableHttp,
+            AdditionalHeaders = new Dictionary<string, string> { ["X-User"] = "alice" },
+        }));
+
+        var result = await client.CallToolAsync("render_html", new Dictionary<string, object?> { ["report"] = "Boom.cshtml" });
+
+        Assert.True(result.IsError);
+        Assert.DoesNotContain("secret-detail", string.Concat(result.Content.OfType<TextContentBlock>().Select(c => c.Text)));
+        Assert.Contains(host.Logs, l => l.Contains("secret-detail") || l.Contains("MCP tool"));
     }
 
     [Fact]

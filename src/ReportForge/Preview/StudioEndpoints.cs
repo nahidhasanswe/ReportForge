@@ -56,9 +56,9 @@ internal static class StudioEndpoints
         group.MapGet("/api/sample", SampleAsync);
         group.MapGet("/api/tenants", (ReportPathResolver paths) => Results.Json(TenantsOf(paths.Root)));
         group.MapPost("/api/render", (RenderRequest request, HttpContext http, IReportCatalog catalog, IReportEngine engine,
-            IOptions<ReportForgeOptions> options, ReportPathResolver paths, ILoggerFactory logs) =>
+            IOptions<ReportForgeOptions> options, ReportPathResolver paths, ILoggerFactory logs, IHostEnvironment environment) =>
             RenderAsync(request, AssetsBase(BasePath(http), request.Tenant), catalog, engine, options.Value, paths,
-                logs.CreateLogger("AspNet.Core.ReportForge.Studio"), http.RequestAborted));
+                logs.CreateLogger("AspNet.Core.ReportForge.Studio"), environment.IsDevelopment(), http.RequestAborted));
         group.MapPost("/api/save-sample", SaveSampleAsync);
         group.MapGet("/api/watch", (IReportCatalog catalog, IHostApplicationLifetime lifetime) =>
             new ChangeStream(catalog, lifetime));
@@ -109,7 +109,17 @@ internal static class StudioEndpoints
         string? json = null, version = null;
         if (found.SampleJsonPath is { } sample)
         {
-            var bytes = await File.ReadAllBytesAsync(Path.Combine(paths.Root, paths.Resolve(sample, ".sample.json")), cancellationToken);
+            byte[] bytes;
+            try
+            {
+                bytes = await File.ReadAllBytesAsync(Path.Combine(paths.Root, paths.Resolve(sample, ".sample.json")), cancellationToken);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                // Deleted, renamed or locked since the catalog was read.
+                return Results.Json(new StudioError("not-found", $"'{sample}' could not be read."),
+                    statusCode: StatusCodes.Status404NotFound);
+            }
             try
             {
                 json = StudioFileService.DecodeSample(bytes);
@@ -127,7 +137,7 @@ internal static class StudioEndpoints
 
     private static async Task<IResult> RenderAsync(
         RenderRequest request, string assetsBase, IReportCatalog catalog, IReportEngine engine,
-        ReportForgeOptions options, ReportPathResolver paths, ILogger logger, CancellationToken cancellationToken)
+        ReportForgeOptions options, ReportPathResolver paths, ILogger logger, bool detailed, CancellationToken cancellationToken)
     {
         if (Find(catalog, request.Report) is not { } report) return NotAReport(request.Report);
 
@@ -165,13 +175,14 @@ internal static class StudioEndpoints
         catch (ReportPdfException ex)
         {
             logger.LogWarning(ex, "PDF preview failed for {Report}.", report.RelativePath);
-            return Error("pdf", ex.Message);
+            // The message can carry the converter's address and what it answered; the log has it.
+            return Error("pdf", detailed ? ex.Message : "The PDF could not be produced. See the server log.");
         }
         catch (Exception ex)
         {
             // Anything thrown by template code, such as a missing property on a dynamic model.
             logger.LogWarning(ex, "Preview failed for {Report}.", report.RelativePath);
-            return Error("runtime", $"{ex.GetType().Name}: {ex.Message}");
+            return Error("runtime", detailed ? $"{ex.GetType().Name}: {ex.Message}" : "The report failed to render. See the server log.");
         }
 
         static IResult Error(string type, string message, IReadOnlyList<ReportDiagnostic>? diagnostics = null) =>

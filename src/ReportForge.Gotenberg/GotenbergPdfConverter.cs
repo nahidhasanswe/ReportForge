@@ -141,8 +141,11 @@ internal sealed class GotenbergPdfConverter(
             if (settings.WaitForSelector is { } selector) Add(form, "waitForSelector", selector);
             if (settings.PdfA is { } format) Add(form, "pdfa", format);
 
-            if (settings.HeaderHtml is { } header) AddHtml(form, Page(header), "header.html");
-            if (settings.FooterHtml is { } footer) AddHtml(form, Page(footer), "footer.html");
+            // The same policy as the body: a header or footer could otherwise load a host or run a script the body may not.
+            if (settings.HeaderHtml is { } header)
+                AddHtml(form, DocumentPolicy.Apply(Page(header), settings.EnableJavaScript, options.Value.AllowedHosts), "header.html");
+            if (settings.FooterHtml is { } footer)
+                AddHtml(form, DocumentPolicy.Apply(Page(footer), settings.EnableJavaScript, options.Value.AllowedHosts), "footer.html");
 
             var message = new HttpRequestMessage(HttpMethod.Post, Route) { Content = form };
             if (gotenberg.Value.Username is { } user)

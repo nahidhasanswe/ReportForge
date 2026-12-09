@@ -127,9 +127,10 @@ namespace AspNet.Core.ReportForge.Queue
             var known = catalog is FileSystemReportCatalog files
                 ? files.Contains(request.Report)
                 : catalog.GetReports().Any(r => r.RelativePath == request.Report);
+            // Authorize first, so a user who may not render cannot tell a report that exists from one that does not.
+            var renderOptions = await authorize(http, request);
+            if (renderOptions is null) return Results.StatusCode(StatusCodes.Status403Forbidden);
             if (!known) return Results.NotFound();
-            if (await authorize(http, request) is not { } renderOptions)
-                return Results.StatusCode(StatusCodes.Status403Forbidden);
 
             try
             {

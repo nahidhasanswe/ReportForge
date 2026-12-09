@@ -236,8 +236,10 @@ public sealed class QueueTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await app.Enqueue(user: null)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await app.Enqueue(user: "nameless")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await app.Enqueue("Secret.cshtml")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await app.Enqueue("_Layouts/_L.cshtml")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await app.Enqueue("../Hello.cshtml")).StatusCode);
+        // Refused the same way whether or not the report exists, so the answer does not reveal which ones do.
+        Assert.Equal(HttpStatusCode.Forbidden, (await app.Enqueue("Missing.cshtml")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await app.Enqueue("_Layouts/_L.cshtml")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await app.Enqueue("../Hello.cshtml")).StatusCode);
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await app.Enqueue(model: new { Name = new string('x', 200) })).StatusCode);
         // What a form on another site could send.
         var form = await app.Send(HttpMethod.Post, "enqueue",

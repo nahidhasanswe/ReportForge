@@ -77,7 +77,7 @@ internal sealed partial class PlaywrightPdfConverter(
                 _ = browsers.DiscardIfHungAsync();
                 throw new OperationCanceledException("PDF rendering was cancelled.", ex, cancellationToken);
             }
-            catch (Exception ex) when (timeout.IsCancellationRequested || ex is System.TimeoutException)
+            catch (Exception ex) when (timeout.IsCancellationRequested || ex is System.TimeoutException or TimeoutException)
             {
                 // A browser can hang without disconnecting. Left alone it would fail every report from now on.
                 await browsers.DiscardIfHungAsync();

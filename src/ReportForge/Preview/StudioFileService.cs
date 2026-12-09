@@ -137,8 +137,7 @@ internal sealed class StudioFileService(
     public Task<StudioFile> SaveSampleAsync(string path, string content, string? expectedVersion, CancellationToken cancellationToken)
     {
         var (relative, full) = Locate(path, ".sample.json");
-        // A component report may have no folder in the reports directory yet.
-        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        // WriteAsync creates a missing folder, but only once the checks have passed.
         return WriteAsync(relative, full, content, expectedVersion, cancellationToken);
     }
 

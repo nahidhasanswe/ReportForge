@@ -113,7 +113,12 @@ internal sealed class ReportTools(
         }
         catch (Exception ex) when (ex is not (OperationCanceledException or McpException))
         {
-            throw new McpException($"{ex.GetType().Name}: {ex.Message}");
+            // Template and data problems are what the assistant needs; anything else (paths, hosts, connection details) stays in the log.
+            if (ex is ReportCompilationException or ReportModelException) throw new McpException($"{ex.GetType().Name}: {ex.Message}");
+            logger.LogWarning(ex, "MCP tool {Tool} failed.", name);
+            throw new McpException(http.HttpContext?.RequestServices.GetService(typeof(Microsoft.Extensions.Hosting.IHostEnvironment)) is Microsoft.Extensions.Hosting.IHostEnvironment { EnvironmentName: "Development" }
+                ? $"{ex.GetType().Name}: {ex.Message}"
+                : "The tool failed. See the server log.");
         }
     }
 

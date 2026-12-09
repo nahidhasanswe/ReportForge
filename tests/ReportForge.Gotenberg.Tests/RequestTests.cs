@@ -185,6 +185,28 @@ public sealed class RequestTests
         Assert.DoesNotContain("script-src &#39;none&#39;", server.Body);
     }
 
+    [Fact]
+    public async Task The_header_and_footer_carry_the_same_rules_as_the_document()
+    {
+        var server = new FakeServer();
+        await using var host = await Start(server, configure: o => o.AllowedHosts.Add("cdn.example.test"));
+        host.Write("H.cshtml", "<!DOCTYPE html><html><body>h</body></html>");
+
+        await host.Engine.RenderPdfAsync("H.cshtml", options: new PdfRenderOptions
+        {
+            HeaderHtml = "<span>head</span><script>x()</script>", FooterHtml = "<span>foot</span>",
+        });
+
+        var parts = Regex.Split(server.Body, "(?=Content-Disposition)").Where(p => p.Contains("header.html") || p.Contains("footer.html")).ToArray();
+        Assert.Equal(2, parts.Length);
+        Assert.All(parts, p =>
+        {
+            Assert.Contains("Content-Security-Policy", p);
+            Assert.Contains("script-src &#39;none&#39;", p);
+            Assert.Contains("cdn.example.test", p);
+        });
+    }
+
     // A refresh navigates the page, and a Content Security Policy cannot stop navigation. Such a document is
     // refused before anything is sent, rather than printing whatever the target answers.
     [Theory]
