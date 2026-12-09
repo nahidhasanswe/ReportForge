@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using AspNet.Core.ReportForge.Queue;
 
 namespace AspNet.Core.ReportForge.IntegrationTests;
@@ -75,6 +77,31 @@ public sealed class QueueStorageTests
 
         Assert.Null(await store.FindAsync(id));
     }
+
+    [Fact]
+    public async Task A_job_the_store_keeps_refusing_is_given_up_on_instead_of_retried_for_ever()
+    {
+        await using var app = await QueueApp.StartAsync(o => o.Retention = TimeSpan.FromMilliseconds(400), store: new RefusesOneJobStore());
+        var worker = app.Services.GetServices<IHostedService>().OfType<ReportBackgroundWorker>().Single();
+
+        await app.EnqueueId(); // refused
+        for (var i = 0; i < 50 && worker.UnrecordedCount == 0; i++) await Task.Delay(100);
+        Assert.Equal(1, worker.UnrecordedCount);
+
+        for (var i = 0; i < 100 && worker.UnrecordedCount > 0; i++) await Task.Delay(100);
+        Assert.Equal(0, worker.UnrecordedCount);
+    }
+
+    [Fact]
+    public async Task A_request_size_limit_that_is_not_positive_stops_the_application_starting()
+    {
+        await Assert.ThrowsAsync<Microsoft.Extensions.Options.OptionsValidationException>(
+            () => QueueApp.StartAsync(o => o.MaxRequestModelLength = 0));
+    }
+
+    [Fact]
+    public void The_queue_full_error_is_a_report_error() =>
+        Assert.IsAssignableFrom<ReportException>(new ReportQueueFullException("full"));
 
     [Fact]
     public async Task A_job_the_store_could_not_record_does_not_stay_queued()

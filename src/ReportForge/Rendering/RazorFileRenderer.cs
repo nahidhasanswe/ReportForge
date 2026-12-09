@@ -26,7 +26,7 @@ internal sealed class RazorFileRenderer(IServiceScopeFactory scopes, ITemplateCo
 
     public Task<RenderedReport> RenderFromJsonAsync(string reportPath, string json, RenderOptions options,
         CancellationToken cancellationToken = default) =>
-        ExecuteAsync(reportPath, options, type => DynamicJsonModelBinder.FromJson(type, json), cancellationToken);
+        ExecuteAsync(reportPath, options, type => DynamicJsonModelBinder.FromJson(type, json, options.JsonBinding), cancellationToken);
 
     /// <param name="reportPath">As supplied by the caller; checked here.</param>
     /// <param name="options">Carries the tenant.</param>

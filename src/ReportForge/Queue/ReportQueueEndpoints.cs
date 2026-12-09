@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using AspNet.Core.ReportForge;
+using AspNet.Core.ReportForge.Discovery;
 using AspNet.Core.ReportForge.Queue;
 
 namespace AspNet.Core.ReportForge
@@ -123,7 +124,11 @@ namespace AspNet.Core.ReportForge.Queue
                 return Results.Text("The report data is too large.", statusCode: StatusCodes.Status413PayloadTooLarge);
 
             // Only what the catalog lists: no layouts, partials or other paths.
-            if (catalog.GetReports().All(r => r.RelativePath != request.Report)) return Results.NotFound();
+            // The built-in catalog answers without scanning the directory, which would cost every request a full read.
+            var known = catalog is FileSystemReportCatalog files
+                ? files.Contains(request.Report)
+                : catalog.GetReports().Any(r => r.RelativePath == request.Report);
+            if (!known) return Results.NotFound();
             if (await authorize(http, request) is not { } renderOptions)
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
 

@@ -66,6 +66,7 @@ internal sealed class QueueApp : IAsyncDisposable
     public string Results => Path.Combine(Folder.FullName, "App_Data", "report-jobs");
     public GatedConverter Converter { get; } = new();
     public IReportQueue Queue => _app.Services.GetRequiredService<IReportQueue>();
+    public IServiceProvider Services => _app.Services;
     public HttpClient Client { get; private set; } = null!;
 
     public static async Task<QueueApp> StartAsync(

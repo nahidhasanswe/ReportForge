@@ -62,7 +62,8 @@ public sealed record ReportJob(string Id, string ReportPath, string? Owner, Repo
 
 /// <summary>
 /// Produces reports in the background. The queue lives in this process: jobs that have not finished are lost when
-/// it stops, and other instances of the application do not see them.
+/// it stops, and other instances of the application do not see them. It is meant for a single instance; see
+/// <see cref="IReportJobStore"/> for what that means for a shared job store.
 /// </summary>
 public interface IReportQueue
 {
@@ -87,6 +88,12 @@ public interface IReportQueue
 /// Keeps job records. The built-in store is in memory. A persistent one keeps history across restarts, where
 /// unfinished jobs are then reported as failed; it does not make them run again.
 /// </summary>
+/// <remarks>
+/// The queue is for a single instance of the application. On start-up it fails every unfinished job in the store
+/// that was created before it started, taking them for jobs of an earlier run, so a store shared by several running
+/// instances (or by a rolling deployment's old and new instance) would have one instance fail the running jobs of
+/// another. Give each instance its own store, or one that is scoped to the instance.
+/// </remarks>
 public interface IReportJobStore
 {
     /// <summary>Adds or replaces a record.</summary>
@@ -150,6 +157,6 @@ public sealed class ReportQueueOptions
     /// </summary>
     public string ResultsDirectory { get; set; } = Path.Combine("App_Data", "report-jobs");
 
-    /// <summary>Largest model, in characters of JSON, that the HTTP endpoint accepts.</summary>
+    /// <summary>Largest model, in characters of JSON, that the HTTP endpoint accepts. Must be positive.</summary>
     public int MaxRequestModelLength { get; set; } = 1024 * 1024;
 }

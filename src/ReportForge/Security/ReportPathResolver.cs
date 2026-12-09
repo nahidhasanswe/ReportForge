@@ -84,21 +84,49 @@ internal sealed class ReportPathResolver
     // A folder's entries, kept until the folder changes: a report may ask for hundreds of images from one folder.
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Changed, string[] Names)> _listings = new();
 
+    private const int MaxListings = 1024;
+
+    internal int CachedListings => _listings.Count;
+
     private string[]? NamesIn(string folder)
     {
         try
         {
-            if (!Directory.Exists(folder)) return null;
+            if (!Directory.Exists(folder))
+            {
+                // Never trust what was kept for a folder that is not there, and do not keep it.
+                _listings.TryRemove(folder, out _);
+                return null;
+            }
             var changed = Directory.GetLastWriteTimeUtc(folder);
             if (_listings.TryGetValue(folder, out var known) && known.Changed == changed) return known.Names;
             var names = Directory.EnumerateFileSystemEntries(folder).Select(e => Path.GetFileName(e)).ToArray();
+            ForgetMissingBelow(folder, names);
             // A change within the same instant as the listing may be missed, so only older listings are kept.
-            if (DateTime.UtcNow - changed > TimeSpan.FromSeconds(2)) _listings[folder] = (changed, names);
+            if (DateTime.UtcNow - changed > TimeSpan.FromSeconds(2))
+            {
+                // Names can come from requests, so what is kept must not grow with them.
+                if (_listings.Count >= MaxListings) _listings.Clear();
+                _listings[folder] = (changed, names);
+            }
             return names;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return null; // as File.Exists would say: nothing there
+        }
+    }
+
+    // A folder that is no longer listed in its parent is gone, with everything below it.
+    private void ForgetMissingBelow(string folder, string[] names)
+    {
+        if (_listings.IsEmpty) return;
+        var below = folder + Path.DirectorySeparatorChar;
+        foreach (var key in _listings.Keys)
+        {
+            if (!key.StartsWith(below, StringComparison.Ordinal)) continue;
+            var first = key[below.Length..].Split(Path.DirectorySeparatorChar, 2)[0];
+            if (!names.Contains(first, StringComparer.Ordinal)) _listings.TryRemove(key, out _);
         }
     }
 

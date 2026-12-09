@@ -33,6 +33,35 @@ internal sealed partial class FileSystemReportCatalog(
         return templates.Concat(compiled).OrderBy(r => r.RelativePath, StringComparer.Ordinal).ToList();
     }
 
+    /// <summary>
+    /// Whether <see cref="GetReports"/> lists this exact path, without reading the directory or any template: for
+    /// callers that check a name from a request.
+    /// </summary>
+    internal bool Contains(string relativePath)
+    {
+        if (components.Find(relativePath) is not null) return true;
+        try
+        {
+            if (!relativePath.EndsWith(TemplateExtension, StringComparison.OrdinalIgnoreCase)
+                || paths.Resolve(relativePath) != relativePath
+                || relativePath.Split('/').Any(part => part.StartsWith('_') || part.StartsWith('.'))
+                || paths.AsOnDisk(relativePath) != relativePath)
+                return false;
+
+            // The scan does not enter linked folders.
+            var folder = Path.GetDirectoryName(Path.Combine(paths.Root, relativePath));
+            for (; folder is not null && folder.Length > paths.Root.Length; folder = Path.GetDirectoryName(folder))
+                if (new DirectoryInfo(folder).LinkTarget is not null) return false;
+
+            var file = new FileInfo(Path.Combine(paths.Root, relativePath));
+            return file.Exists && (file.LinkTarget is null || file.ResolveLinkTarget(returnFinalTarget: true) is FileInfo { Exists: true });
+        }
+        catch (Exception ex) when (ex is ReportPathException or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Where a report's sample data lives: beside it, whatever kind it is.</summary>
     internal static string SamplePathOf(string reportPath) => reportPath[..reportPath.LastIndexOf('.')] + ".sample.json";
 

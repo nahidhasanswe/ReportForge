@@ -71,6 +71,44 @@ public sealed class LinkedFolderTests : IAsyncLifetime
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"{files.Count} entries took {clock.Elapsed}");
     }
 
+    private sealed class Capture : Microsoft.Extensions.Logging.ILogger
+    {
+        public List<string> Warnings { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId,
+            TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == Microsoft.Extensions.Logging.LogLevel.Warning) Warnings.Add(formatter(state, exception));
+        }
+    }
+
+    [Fact]
+    public void Many_links_to_one_folder_are_not_a_limit_but_many_folders_are_and_it_is_said_once()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        string At(string path) => Path.Combine(_fixture.Root, path);
+        _fixture.Write("Shared/S.cshtml", "<p>s</p>");
+        for (var i = 0; i < 250; i++) Directory.CreateSymbolicLink(At($"Alias{i}"), At("Shared"));
+        var log = new Capture();
+
+        var files = AspNet.Core.ReportForge.Discovery.ReportDirectory.Scan(_fixture.Root, _ => true, log);
+
+        Assert.Contains("Alias249/S.cshtml", files.Keys);
+        Assert.Empty(log.Warnings);
+
+        for (var i = 0; i < 250; i++)
+        {
+            _fixture.Write($"Own{i}/O.cshtml", "<p>o</p>");
+            Directory.CreateSymbolicLink(At($"Link{i}"), At($"Own{i}"));
+        }
+        AspNet.Core.ReportForge.Discovery.ReportDirectory.Scan(_fixture.Root, _ => true, log);
+        AspNet.Core.ReportForge.Discovery.ReportDirectory.Scan(_fixture.Root, _ => true, log);
+
+        Assert.Single(log.Warnings);
+        Assert.Contains("different linked folders", log.Warnings[0]);
+    }
+
     [Fact]
     public async Task A_look_alike_of_the_tenant_folder_gives_no_assets()
     {

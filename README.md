@@ -52,6 +52,27 @@ Without a PDF converter the PDF methods throw. To use another one, register your
 
 ## Templates
 - A template with `@model T` gets a `T`; without it, `Model` is dynamic.
+- `AddReportForge` compiles templates with MVC's Razor, so it calls `AddControllersWithViews` and
+  `AddRazorRuntimeCompilation` on your host: your own MVC views are then compiled at run time too, and MVC settings
+  are shared. Its options are validated when the host starts.
+- **JSON for a typed `@model` must be complete.** The `...FromJson...` methods, queue payloads and `ReportVerifier`
+  apply the same rules as for object data (see [Stored procedures](#stored-procedures)): a constructor value, a
+  `required`/`[JsonRequired]` member, or a settable value-type property (`int`, `decimal`, `DateTime`, ...) that is
+  missing is an error, never a 0 on the document. Members the model does not have are ignored, except that
+  `ReportVerifier` also rejects them (`RenderOptions.JsonBinding = JsonModelBinding.Exact`) so a misspelt column in a
+  `.sample.json` fails CI. The studio previews with `JsonModelBinding.Lenient`, so hand-typed samples can be tried
+  piece by piece; set it yourself on `RenderOptions` only where you want that, never for documents that matter.
+- **Dynamic `@model` from JSON:** every number is a `decimal` (`7` and `7.0` both divide as `7 / 2 = 3.5`; money keeps its
+  digits). A number that is not finite or has more than 28 digits is an error, not an infinity or a rounded value.
+  Code that needs an `int` from `Model.count` has to cast it: `(int)Model.count`.
+- **Dates in typed JSON:** a `DateTime` keeps the clock time as written (`2024-03-05T23:30:00-05:00` is 23:30, not
+  server time); a trailing `Z` gives `DateTimeKind.Utc`, anything else has no kind. Prefer `DateTimeOffset` when the
+  offset matters.
+- **Structs** are filled through settable properties only. A struct that has nothing settable (values set by a constructor,
+  get-only properties or public fields) can never be filled from data, and is an error instead of silent zeros; use a class
+  or record, or give it settable properties. `KeyValuePair`, `Point` and structs with settable properties are fine. Private
+  setters and fields of classes are not filled, as for any JSON.
+- A `.razor` report whose `Model` parameter is a value type needs a model: passing `null` is an error, as for `.cshtml`.
 - Layouts and partials can be named (`_Layouts/`, `_Partials/`, or the report's own folder) or given as a relative path.
 - A report cannot use the host application's own `Views/Shared` partials by name.
 
@@ -166,8 +187,9 @@ byte[] pdf = await engine.RenderPdfFromSpAsync(procedures, "Invoice/Invoice.csht
     starting value such as `= 1` does not make it optional.
 - Anything nullable is optional, so a misspelt optional column prints blank. Mark a property `[JsonIgnore]` to leave it
   out. Private setters, fields and computed properties are not filled, as for any JSON.
-- This checking applies to data passed as objects, as the procedure methods do. JSON, including `.sample.json`, fills
-  a model leniently: what is absent stays zero. **Run SP** in the studio reports what the application would meet.
+- This checking applies to data passed as objects, as the procedure methods do, and to JSON used for real rendering
+  (`...FromJson...`, queue payloads, `ReportVerifier`). The studio fills a model leniently so that samples can be explored:
+  what is absent stays zero there. **Run SP** in the studio reports what the application would meet.
 - With SQL Server, `DateTime` parameters are sent as `datetime2`.
 - **Dates in dynamic templates:** the database gives real dates, but the studio and `.sample.json` give text, so
   `@Model.Header.IssuedOn.ToString("d")` fails there. Use a typed model for reports that format dates.
@@ -191,7 +213,9 @@ await engine.RenderPdfAsync("Invoice/Invoice.cshtml", model, new PdfRenderOption
 await engine.RenderHtmlAsync("Invoice/Invoice.cshtml", model, new RenderOptions { Tenant = user.TenantKey });
 ```
 For tenant `acme`, a file in `_Tenants/acme/` replaces the shared file with the same path: templates, layouts,
-partials, stylesheets, images and fonts. Everything else comes from the shared folders.
+partials, stylesheets, images and fonts. Everything else comes from the shared folders. A replacement template also
+inherits the `_ViewImports.cshtml` and `_ViewStart.cshtml` of its folder in the shared reports (unless the tenant
+folder has its own); top-level ones apply as usual.
 - **Take the tenant from the signed-in user.** The library keeps a render inside its own tenant's folder, but it
   cannot know who may use which tenant.
 - To let a tenant replace a layout or partial, refer to it by name (`Layout = "_Frame"`, `PartialAsync("_Foot")`),
@@ -201,6 +225,8 @@ partials, stylesheets, images and fonts. Everything else comes from the shared f
 ## Template helpers
 Add `@inject AspNet.Core.ReportForge.ReportRazorHelper Report` to `Reports/_ViewImports.cshtml`.
 - `<img src="@Report.ImageBase64("_Assets/logo.png")">` embeds an image; the path starts at the reports folder.
+- In a unit test of your own component or code, create the helper with
+  `ReportRazorHelper.Create(assetProvider, tenant)` (it is otherwise only built by the engine).
 - `@Report.QrCode(Model.Url, size: 110)` draws a QR code as inline SVG.
 - Page numbers: CSS counters in the report, or `PdfPageFields.PageNumber` / `TotalPages` inside
   `PdfRenderOptions.HeaderHtml` / `FooterHtml`.
@@ -212,7 +238,10 @@ Add `@inject AspNet.Core.ReportForge.ReportRazorHelper Report` to `Reports/_View
   email. It handles `<link rel="stylesheet">`, image `src`, video posters, SVG `image`, and CSS `url()` and `@import`; scripts, `srcset` and SVG `use` are not
   inlined.
 - `ReloadMode = TemplateReloadMode.OnDemand` stops the background file watching and checks files when they are
-  rendered. The default is `Watch`.
+  rendered. The default is `Watch`. In this mode a file saved in the instant between a template being read and its
+  time stamp being noted can be missed until it is saved again.
+- Linked (symbolic) folders are followed only a few levels deep and up to 200 different targets (2000 links in all);
+  beyond that the watcher logs one warning and does not watch the rest.
 
 ## Large and combined documents
 ```csharp
@@ -271,8 +300,13 @@ app.MapReportQueueEndpoints("/api/reports", (http, request) => ValueTask.FromRes
 - Add rate limiting if users are not trusted. The limits are per user, not for total disk use.
 
 **Limits and lifetime** (`ReportQueueOptions`)
-- **The queue is in memory.** Unfinished jobs are lost when the application stops, and a second instance does not
-  see them: run one instance, or keep each user on the same one.
+- **The queue is in memory and for one instance.** Unfinished jobs are lost when the application stops, and a second
+  instance does not see them: run one instance, or keep each user on the same one. A job store shared by several
+  running instances is not supported: on start-up each instance fails the unfinished jobs it finds that are older than
+  itself, which would be the other instances' running jobs. Give each instance its own store.
+- JSON posted to `enqueue` is held to the same completeness rules as `...FromJson...` (a missing number fails the job
+  instead of printing 0). A job whose state the store keeps refusing is given up on after ten attempts, with one
+  error in the log.
 - Finished jobs and PDFs are removed after `Retention` (1 hour).
 - PDFs are stored in `App_Data/report-jobs`. They contain report data: keep that folder out of source control.
 - Half of `MaxConcurrentPdfRenders` is used by default, so direct requests still get through.
@@ -342,8 +376,9 @@ public async Task All_reports_render()
     (await ReportVerifier.VerifyAsync(app.Services, new() { RenderPdf = true })).EnsureSucceeded();
 }
 ```
-Every report is rendered with its `.sample.json`. It fails for a report that does not render, has no sample data,
-or refers to a local file that is not there, and when no reports are found. It cannot tell whether a page *looks*
+Every report is rendered with its `.sample.json`. It fails for a report that does not render, has no sample data
+or data that does not fit the model (a missing or misspelt column, including optional ones), or refers to a local file
+that is not there, and when no reports are found. It cannot tell whether a page *looks*
 right, and does not see files named by `srcset` or built by scripts. The demo has `dotnet run -- verify`.
 
 ## AI coding assistants

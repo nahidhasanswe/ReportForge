@@ -32,8 +32,4 @@ public sealed class ReportCompilationException(IReadOnlyList<ReportDiagnostic> d
 }
 
 /// <summary>The background queue, or the owner's share of it, is full.</summary>
-public sealed class ReportQueueFullException : Exception
-{
-    /// <summary>Creates the exception.</summary>
-    public ReportQueueFullException(string message) : base(message) { }
-}
+public sealed class ReportQueueFullException(string message) : ReportException(message);

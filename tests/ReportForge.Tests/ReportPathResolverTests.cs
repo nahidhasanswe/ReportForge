@@ -55,6 +55,39 @@ public sealed class ReportPathResolverTests : IDisposable
     }
 
     [Fact]
+    public void Remembers_only_so_many_folder_listings()
+    {
+        for (var i = 0; i < 1300; i++)
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(_root, $"d{i}"));
+            File.WriteAllText(Path.Combine(folder.FullName, "f.txt"), "x");
+            Directory.SetLastWriteTimeUtc(folder.FullName, DateTime.UtcNow.AddHours(-1));
+            Assert.Equal($"d{i}/f.txt", _resolver.AsOnDisk($"d{i}/f.txt"));
+        }
+
+        Assert.InRange(_resolver.CachedListings, 1, 1024);
+    }
+
+    [Fact]
+    public void Forgets_a_folder_that_has_been_deleted()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_root, "gone"));
+        File.WriteAllText(Path.Combine(folder.FullName, "f.txt"), "x");
+        Directory.SetLastWriteTimeUtc(folder.FullName, DateTime.UtcNow.AddHours(-1));
+        Assert.Equal("gone/f.txt", _resolver.AsOnDisk("gone/f.txt"));
+        var before = _resolver.CachedListings;
+
+        folder.Delete(recursive: true);
+
+        Assert.Null(_resolver.AsOnDisk("gone/f.txt"));
+        Assert.Equal(before - 1, _resolver.CachedListings);
+        // Made again with the same time stamp, as a restore from a backup would.
+        Directory.CreateDirectory(folder.FullName);
+        File.WriteAllText(Path.Combine(folder.FullName, "g.txt"), "x");
+        Assert.Equal("gone/g.txt", _resolver.AsOnDisk("gone/g.txt"));
+    }
+
+    [Fact]
     public void Accepts_a_root_that_is_itself_a_symlink()
     {
         if (OperatingSystem.IsWindows()) return;

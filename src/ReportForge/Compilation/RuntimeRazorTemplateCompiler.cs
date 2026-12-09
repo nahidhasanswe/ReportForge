@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using AspNet.Core.ReportForge.Discovery;
@@ -30,15 +31,20 @@ internal sealed class RuntimeRazorTemplateCompiler(IRazorViewEngine viewEngine) 
 
 #pragma warning disable ASPDEPR003
         mvc.AddRazorRuntimeCompilation();
-        services.AddOptions<MvcRazorRuntimeCompilationOptions>().Configure<ReportPathResolver, ReportFileWatcher, IOptions<ReportForgeOptions>>(
-            (options, paths, watcher, settings) =>
+        services.AddOptions<MvcRazorRuntimeCompilationOptions>().Configure<ReportPathResolver, ReportFileWatcher, IOptions<ReportForgeOptions>, IHostEnvironment>(
+            (options, paths, watcher, settings, host) =>
         {
             if (!Directory.Exists(paths.Root))
                 throw new DirectoryNotFoundException($"ReportForge reports directory '{paths.Root}' does not exist.");
             Func<string, IChangeToken> watch = settings.Value.ReloadMode == TemplateReloadMode.OnDemand
                 ? path => new PolledFileChangeToken(Path.Combine(paths.Root, path.TrimStart('/')))
                 : watcher.Watch;
-            options.FileProviders.Add(new PrefixedFileProvider(Prefix, new PhysicalFileProvider(paths.Root), watch));
+            // Razor names a view by its place below the content root when it has one, and looks for _ViewStart there.
+            var below = Path.GetRelativePath(host.ContentRootPath, paths.Root).Replace(Path.DirectorySeparatorChar, '/');
+            var hostPrefix = below is "." || below.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(below)
+                ? null
+                : "/" + below;
+            options.FileProviders.Add(new PrefixedFileProvider(Prefix, new PhysicalFileProvider(paths.Root), watch, hostPrefix));
         });
 #pragma warning restore ASPDEPR003
     }

@@ -21,17 +21,18 @@ internal sealed class RazorComponentRenderer(
         CancellationToken cancellationToken = default) =>
         ExecuteAsync(reportPath, options, (component, modelType) =>
         {
-            if (model is null) return null;
-            return modelType is null
-                ? throw new ReportModelException($"{component.Name} has no [Parameter] property named {ModelName}.")
-                : DynamicJsonModelBinder.FromObject(modelType, model);
+            // A null model goes through the same check as for a .cshtml: a value type cannot be left at its default.
+            if (modelType is not null) return DynamicJsonModelBinder.FromObject(modelType, model);
+            return model is null
+                ? null
+                : throw new ReportModelException($"{component.Name} has no [Parameter] property named {ModelName}.");
         }, cancellationToken);
 
     public Task<RenderedReport> RenderFromJsonAsync(string reportPath, string json, RenderOptions options,
         CancellationToken cancellationToken = default) =>
         ExecuteAsync(reportPath, options, (component, modelType) =>
         {
-            if (modelType is not null) return DynamicJsonModelBinder.FromJson(modelType, json);
+            if (modelType is not null) return DynamicJsonModelBinder.FromJson(modelType, json, options.JsonBinding);
             if (IsEmptyObject(json)) return null;
             throw new ReportModelException($"{component.Name} has no [Parameter] property named {ModelName}.");
         }, cancellationToken);
