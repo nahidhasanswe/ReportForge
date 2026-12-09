@@ -82,6 +82,7 @@
   #signin form { display: grid; gap: 8px; }
   #signin h2 { margin: 0; font-size: 15px; }
   #signin input, #signin select { width: 100%; }
+  #signinProviders { display: grid; gap: 4px; margin-top: 8px; }
   #signinError { color: var(--bad); min-height: 1.4em; }
 </style>
 </head>
@@ -182,6 +183,7 @@
     <input id="signinSecret" type="password" placeholder="Token" autocomplete="off" required>
     <div id="signinError" role="alert"></div>
     <button id="signinSubmit" type="submit">Sign in</button>
+    <div id="signinProviders" hidden></div>
   </form>
 </dialog>
 
@@ -216,6 +218,17 @@
     };
     kind.onchange = update;
     update();
+    // "Sign in with…" for providers the server offers: a full-page redirect that returns here with the cookie set.
+    const providers = $('signinProviders');
+    providers.replaceChildren();
+    const names = { oidc: 'Sign in with your organisation', windows: 'Sign in with Windows' };
+    for (const provider of (hint && hint.challenges) || []) {
+      const link = document.createElement('a');
+      link.textContent = names[provider] || provider;
+      link.href = base + 'api/session/challenge?provider=' + encodeURIComponent(provider) + '&returnUrl=' + encodeURIComponent(location.pathname + location.search);
+      providers.append(link);
+    }
+    providers.hidden = providers.children.length === 0;
     return signingIn = new Promise(resolve => {
       $('signinForm').onsubmit = async event => {
         event.preventDefault();

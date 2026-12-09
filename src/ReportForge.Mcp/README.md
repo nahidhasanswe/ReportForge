@@ -39,8 +39,19 @@ also give the assistant the writing guide: `dotnet msbuild -t:ReportForgeAddSkil
 No tool writes files; the assistant edits them itself. Pages are returned as text, not pictures.
 
 ## Security
-It answers only in Development and only to this machine; there is no setting to open it further.
-**There is no sign-in:** any program or user on the machine can use it and render reports with data they choose.
+By default it answers only in Development and only to this machine. **There is no sign-in in that mode:** any program or user on the machine can use it and render reports with data they choose.
+
+### Outside Development
+To serve it elsewhere, opt in and guard it with an authorization policy:
+
+```csharp
+reportForge.AddReportForgeMcp(o => o.AllowOutsideDevelopment = true);
+app.MapReportForgeMcp().RequireReportForge(ReportForgeSurface.Mcp);   // or .RequireAuthorization("your-policy")
+```
+
+Startup fails if the endpoint has no authorization policy. The `Mcp` policy from `AspNet.Core.ReportForge.Authentication`
+accepts an API key or bearer token, never a cookie. Outside Development requests must also arrive over HTTPS and must
+not be cross-site. The remaining rules below still apply.
 Requests carrying proxy headers (`X-Forwarded-*`, `Forwarded`, `Via`, `X-Real-IP`, `X-Original-*` except
 `X-Original-For`) are refused by design, even from a correctly configured local proxy, so a caller cannot vouch for
 itself: reach the endpoint directly on `localhost`, not through a proxy. Requests from a browser page of another site
