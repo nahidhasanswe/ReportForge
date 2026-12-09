@@ -10,7 +10,17 @@ internal sealed class SpPreviewHandler<TContext>(
     TContext db, IStoredProcedureExecutor executor, IReportEngine engine, bool enabled, ILogger logger) : ISpPreviewHandler
     where TContext : DbContext
 {
+    private const string SqlServerProvider = "Microsoft.EntityFrameworkCore.SqlServer";
+
     public bool Enabled => enabled;
+
+    /// <summary>
+    /// Whether rolling back failed because the procedure had already ended the transaction: a database error, or an
+    /// <see cref="InvalidOperationException"/> that says the transaction is gone. Anything else is a different fault.
+    /// </summary>
+    internal static bool EndedByProcedure(Exception exception) =>
+        exception is DbException
+        || (exception is InvalidOperationException && exception.Message.Contains("transaction", StringComparison.OrdinalIgnoreCase));
 
     public async Task<SpPreview?> DescribeAsync(string reportPath, CancellationToken cancellationToken = default)
     {
@@ -41,28 +51,41 @@ internal sealed class SpPreviewHandler<TContext>(
         }
 
         var strategy = db.Database.CreateExecutionStrategy();
-        var data = await strategy.ExecuteAsync<(object? Model, string Json)>(async () =>
+        (object? Model, string Json) data;
+        try
         {
-            // A preview must not change data. This undoes ordinary changes; it cannot undo a COMMIT inside the
-            // procedure or effects outside the database.
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-            try
+            data = await strategy.ExecuteAsync<(object? Model, string Json)>(async () =>
             {
-                var model = await executor.ExecuteAsync(procedure.Name, parameters, procedure.ResultSets, cancellationToken);
-                return (model, JsonSerializer.Serialize(model, ReadableJson.Indented));
-            }
-            finally
-            {
+                // A preview must not change data. This undoes ordinary changes. A COMMIT inside the procedure would
+                // end that transaction for good, so on SQL Server another one is opened inside it: a single COMMIT of
+                // the procedure then only closes the inner one. It cannot undo effects outside the database, and a
+                // procedure that commits more than once, or until @@TRANCOUNT is 0, still can.
+                await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
                 try
                 {
-                    await transaction.RollbackAsync(CancellationToken.None);
+                    if (db.Database.ProviderName == SqlServerProvider)
+                        await db.Database.ExecuteSqlRawAsync("BEGIN TRANSACTION", cancellationToken);
+                    var model = await executor.ExecuteAsync(procedure.Name, parameters, procedure.ResultSets, cancellationToken);
+                    return (model, JsonSerializer.Serialize(model, ReadableJson.Indented));
                 }
-                catch (Exception ex) when (ex is DbException or InvalidOperationException)
+                finally
                 {
-                    logger.LogWarning(ex, "{Procedure} ended the preview transaction itself; its changes may remain.", procedure.Name);
+                    try
+                    {
+                        await transaction.RollbackAsync(CancellationToken.None);
+                    }
+                    catch (Exception ex) when (EndedByProcedure(ex))
+                    {
+                        logger.LogWarning(ex, "{Procedure} ended the preview transaction itself; its changes may remain.", procedure.Name);
+                    }
                 }
-            }
-        });
+            });
+        }
+        catch (DbException ex) when (cancellationToken.IsCancellationRequested)
+        {
+            // The database reports a cancelled command as an error of its own.
+            throw new OperationCanceledException("The preview was cancelled.", ex, cancellationToken);
+        }
 
         await CheckModelAsync(reportPath, data.Model, cancellationToken);
         return data.Json;

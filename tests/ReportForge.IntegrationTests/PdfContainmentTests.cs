@@ -155,6 +155,25 @@ public sealed class PdfContainmentTests
     }
 
     [Fact]
+    public async Task A_loop_of_redirects_is_reported_as_one_not_as_a_blocked_host()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var server = builder.Build();
+        server.MapGet("/loop.css", () => Results.Redirect("/loop.css"));
+        await server.StartAsync();
+        var address = server.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+        await using var host = new PdfHost(o => o.AllowedHosts.Add("127.0.0.1"));
+        host.Write("L.cshtml", $"<link rel=\"stylesheet\" href=\"{address}/loop.css\"><p>x</p>");
+
+        await host.Engine.RenderPdfAsync("L.cshtml");
+
+        Assert.Contains(host.Logs, m => m.Contains("too many redirects"));
+        Assert.DoesNotContain(host.Logs, m => m.Contains("blocked request"));
+    }
+
+    [Fact]
     public async Task Letters_that_share_bytes_with_spaces_survive_in_a_redirected_stylesheet()
     {
         var builder = WebApplication.CreateBuilder();

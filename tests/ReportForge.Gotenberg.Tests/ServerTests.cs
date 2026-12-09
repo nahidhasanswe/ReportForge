@@ -170,8 +170,10 @@ public sealed class ServerTests
         Assert.Contains("/style.css", site.Paths);
     }
 
+    // Proves only that the server's files do not end up in a PDF: Gotenberg may refuse such a document (which is
+    // good too) or print it without the frame. Which of the two happens is not this library's to guarantee.
     [GotenbergFact]
-    public async Task Files_of_the_server_cannot_be_read()
+    public async Task Files_of_the_server_never_end_up_in_the_pdf()
     {
         await using var host = await ReportHost.StartAsync(GotenbergFactAttribute.Server, scripts: true);
         host.Write("P.cshtml", "<iframe src=\"file:///etc/passwd\" style=\"width:600px;height:400px\"></iframe><p>after</p>");

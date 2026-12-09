@@ -18,7 +18,8 @@ internal static class ProcedureParameters
             IEnumerable<KeyValuePair<string, object?>> dictionary => dictionary,
             JsonElement json => FromJson(json),
             IDictionary dictionary => Entries(dictionary),
-            IEnumerable<KeyValuePair<string, string>> text => text.Select(p => KeyValuePair.Create(p.Key, (object?)p.Value)),
+            // Any other collection of name and value pairs, such as an IReadOnlyDictionary<string, int>.
+            IEnumerable pairs when IsNamedPairs(parameters.GetType()) => NamedPairs(pairs),
             // Its properties, such as Count, are not parameters.
             string or ValueType or IEnumerable => throw new ArgumentException(
                 "Pass parameters as an object with a property for each, or as a dictionary.", nameof(parameters)),
@@ -44,6 +45,20 @@ internal static class ProcedureParameters
         }
     }
 
+    private static bool IsNamedPairs(Type type) => type.GetInterfaces().Any(i =>
+        i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>)
+        && i.GetGenericArguments()[0] is { IsGenericType: true } pair
+        && pair.GetGenericTypeDefinition() == typeof(KeyValuePair<,>) && pair.GetGenericArguments()[0] == typeof(string));
+
+    private static IEnumerable<KeyValuePair<string, object?>> NamedPairs(IEnumerable pairs)
+    {
+        foreach (var pair in pairs)
+        {
+            var type = pair.GetType();
+            yield return KeyValuePair.Create((string)type.GetProperty("Key")!.GetValue(pair)!, type.GetProperty("Value")!.GetValue(pair));
+        }
+    }
+
     private static IEnumerable<KeyValuePair<string, object?>> Entries(IDictionary dictionary)
     {
         foreach (DictionaryEntry entry in dictionary)
@@ -63,7 +78,10 @@ internal static class ProcedureParameters
         JsonValueKind.String => value.GetString(),
         JsonValueKind.Number when value.TryGetInt32(out var i) => i,
         JsonValueKind.Number when value.TryGetInt64(out var l) => l,
-        JsonValueKind.Number => value.GetDecimal(),
+        JsonValueKind.Number when value.TryGetDecimal(out var d) => d,
+        // Beyond what decimal holds (about 7.9e28), such as 1e30. No SQL type takes it either.
+        JsonValueKind.Number => throw new ReportDataException(
+            $"Parameter '{name}' is a number too large to pass to a procedure: {value.GetRawText()}."),
         JsonValueKind.True => true,
         JsonValueKind.False => false,
         JsonValueKind.Null => null,

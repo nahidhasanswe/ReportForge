@@ -218,6 +218,109 @@ public sealed class SqlServerTests(SqlDatabase database) : IClassFixture<SqlData
         Assert.Equal(0, await AuditRows());
     }
 
+    private async Task<int> AuditRows(string note)
+    {
+        await using var connection = new SqlConnection(database.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new SqlCommand("SELECT COUNT(*) FROM dbo.Audit WHERE Note = @n", connection);
+        command.Parameters.AddWithValue("@n", note);
+        return (int)(await command.ExecuteScalarAsync())!;
+    }
+
+    private async Task DeleteAudit(string note)
+    {
+        await using var connection = new SqlConnection(database.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new SqlCommand("DELETE dbo.Audit WHERE Note = @n", connection);
+        command.Parameters.AddWithValue("@n", note);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    [SqlServerFact]
+    public async Task A_commit_inside_the_procedure_does_not_make_a_preview_permanent()
+    {
+        const string Note = "commit-in-preview";
+        await using var app = await SpApp.StartAsync(database.ConnectionString);
+        app.Write("Commits.cshtml", "<p>@Model.RowCount</p>");
+        app.Write("Commits.sp.json", $$"""{ "storedProcedure": "dbo.usp_CommitsItself", "parameters": { "Note": "{{Note}}" } }""");
+        await using var scope = app.Services.CreateAsyncScope();
+        var handler = scope.ServiceProvider.GetRequiredService<ISpPreviewHandler>();
+
+        try
+        {
+            // SQL Server may complain afterwards that the procedure ended with another transaction count.
+            try { await handler.RunAsync("Commits.cshtml", null); }
+            catch (SqlException) { }
+
+            Assert.Equal(0, await AuditRows(Note));
+        }
+        finally
+        {
+            await DeleteAudit(Note);
+        }
+    }
+
+    [SqlServerFact]
+    public Task Cancelling_a_running_procedure_is_a_cancellation_not_a_sql_error() => WithExecutor(async (sp, db) =>
+    {
+        // At different moments: before the command is sent, while it waits, while the first rows come.
+        foreach (var milliseconds in new[] { 1, 5, 20, 60, 150, 400, 1000 })
+        {
+            using var cancel = new CancellationTokenSource(milliseconds);
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                () => sp.ExecuteAsync("dbo.usp_Waits", cancellationToken: cancel.Token));
+        }
+
+        Assert.Equal(ConnectionState.Closed, db.Database.GetDbConnection().State);
+    });
+
+    [SqlServerFact]
+    public async Task Cancelling_a_preview_is_a_cancellation_too()
+    {
+        await using var app = await SpApp.StartAsync(database.ConnectionString);
+        app.Write("Waits.cshtml", "<p>@Model.RowCount</p>");
+        app.Write("Waits.sp.json", """{ "storedProcedure": "dbo.usp_Waits" }""");
+        await using var scope = app.Services.CreateAsyncScope();
+        var handler = scope.ServiceProvider.GetRequiredService<ISpPreviewHandler>();
+        using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => handler.RunAsync("Waits.cshtml", null, cancel.Token));
+    }
+
+    [SqlServerFact]
+    public Task A_column_the_provider_cannot_read_is_named_in_the_error() => WithExecutor(async (sp, db) =>
+    {
+        var ex = await Assert.ThrowsAsync<ReportDataException>(() => sp.ExecuteAsync("dbo.usp_Geo"));
+
+        Assert.Contains("Place", ex.Message);
+        Assert.Contains("dbo.usp_Geo", ex.Message);
+        Assert.Equal(ConnectionState.Closed, db.Database.GetDbConnection().State);
+    });
+
+    [SqlServerFact]
+    public Task A_caller_supplied_parameter_can_be_used_again_after_a_failed_call() => WithExecutor(async (sp, _) =>
+    {
+        using var nested = JsonDocument.Parse("""{ "list": [1] }""");
+        var ready = new SqlParameter("@InvoiceId", 5);
+
+        await Assert.ThrowsAsync<ReportDataException>(() => sp.ExecuteAsync("dbo.usp_Invoice",
+            new Dictionary<string, object?> { ["InvoiceId"] = ready, ["Other"] = nested.RootElement.GetProperty("list").Clone() }));
+        var model = Row(await sp.ExecuteAsync("dbo.usp_Invoice", new { InvoiceId = ready }, [ResultSet.Single("Header"), ResultSet.List("Items")]));
+
+        Assert.Equal("INV-5", Row(model["Header"])["Number"]);
+    });
+
+    [SqlServerFact]
+    public Task Text_longer_than_a_varchar_parameter_is_cut_by_sql_server_and_numbers_that_do_not_fit_are_refused() => WithExecutor(async (sp, _) =>
+    {
+        // Documented behaviour of SQL Server, not of this library: the parameter takes the procedure's type.
+        var cut = Row(await sp.ExecuteAsync("dbo.usp_Small", new { Name = "abcdefgh", Count = 3 }, [ResultSet.Single("R")]));
+
+        Assert.Equal("abcde", Row(cut["R"])["Name"]);
+        await Assert.ThrowsAsync<SqlException>(() => sp.ExecuteAsync("dbo.usp_Small", new { Name = "a", Count = 300 }));
+    });
+
     [Theory]
     [InlineData(false, "Development")]
     [InlineData(true, "Production")]

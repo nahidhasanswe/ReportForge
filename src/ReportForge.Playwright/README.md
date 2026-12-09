@@ -39,7 +39,12 @@ are drawn inside the margins and cannot load report files.
   usable network (a proxy that leads nowhere, no direct WebRTC), so scripts cannot get round this with workers or
   WebRTC; allowed resources are fetched by your application, directly, without the system's proxy. A proxy argument
   of your own in `BrowserArguments` removes this protection.
-- A browser that stops answering is replaced after a render times out or is cancelled.
+- A browser that stops answering is replaced after a render times out or is cancelled. It must fail two checks in a
+  row, so a busy machine does not lose a healthy one. The frozen browser and the Playwright driver that started it
+  are then ended by force (their process ids are recorded at launch; on Windows only the browser's tree is), not
+  merely let go of, and so are they if they do not close when the application stops.
+- If Chromium cannot be started for any reason (not installed, driver missing, a folder not writable), the render
+  fails with a `ReportPdfException` that says how to install it.
 - **JavaScript is off** unless `PdfRenderOptions.EnableJavaScript`; with scripts, `WaitForSelector` delays printing.
 - `MaxConcurrentPdfRenders` and `PdfTimeout` (or `PdfRenderOptions.Timeout`) limit the load.
 

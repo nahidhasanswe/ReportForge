@@ -8,6 +8,9 @@ namespace AspNet.Core.ReportForge;
 /// <param name="SampleParameters">Example values for previews only.</param>
 public sealed record ReportProcedure(string Name, IReadOnlyList<ResultSet> ResultSets, JsonElement? SampleParameters)
 {
+    // A dot in a folder name, as in "v1.2/Invoice", is not an extension.
+    internal static bool HasExtension(string reportPath) => reportPath.LastIndexOf('.') > reportPath.LastIndexOf('/');
+
     internal static string PathOf(string reportPath) => reportPath[..reportPath.LastIndexOf('.')] + ".sp.json";
 
     internal static ReportProcedure Parse(string json, string fileName)

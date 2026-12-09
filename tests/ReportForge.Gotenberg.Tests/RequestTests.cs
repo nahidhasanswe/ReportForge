@@ -2,6 +2,8 @@ using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Logging;
 using AspNet.Core.ReportForge.Pdf;
 
@@ -181,6 +183,95 @@ public sealed class RequestTests
         Assert.Contains("http://cdn.example.test:* https://cdn.example.test:*", withoutScripts);
         Assert.DoesNotContain("bad host", withoutScripts);
         Assert.DoesNotContain("script-src &#39;none&#39;", server.Body);
+    }
+
+    // A refresh navigates the page, and a Content Security Policy cannot stop navigation. Such a document is
+    // refused before anything is sent, rather than printing whatever the target answers.
+    [Theory]
+    [InlineData("<p>x</p><meta http-equiv=\"refresh\" content=\"0;url=http://169.254.169.254/latest/meta-data/\">")]
+    [InlineData("<html><head><META HTTP-EQUIV=\"REFRESH\" CONTENT=\"0; URL=http://evil.test/\"></head><body>b</body></html>")]
+    [InlineData("<meta http-equiv='refresh' content='0;url=https://evil.test/x'>")]
+    [InlineData("<meta http-equiv=refresh content=0;url=http://evil.test/>")]
+    [InlineData("<body><p>text</p><meta http-equiv=\"refresh\" content=\"5; http://evil.test/\"></body>")]
+    [InlineData("<meta http-equiv=\"refresh\" content=\"0;url='http://evil.test/'\">")]
+    [InlineData("<meta content=\"0;url=http://evil.test/\" http-equiv=\"refresh\" >")]
+    [InlineData("<meta http-equiv=\"re&#102;resh\" content=\"0;url=http://evil.test/\">")]
+    [InlineData("<meta http-equiv=\"refresh\" content=\"0;url=//evil.test/\">")]
+    [InlineData("<meta http-equiv=\"refresh\" content=\"0;url=file:///etc/passwd\">")]
+    [InlineData("<meta http-equiv=\"refresh\" content=\"0;url=/local/path\">")]
+    [InlineData("<meta http-equiv=\"refresh\" content=\"0;url=http://evil.test/\" data-x=\">\">")]
+    public async Task A_meta_refresh_to_anywhere_not_allowed_refuses_the_render(string markup)
+    {
+        var server = new FakeServer();
+        await using var host = await Start(server, configure: o => o.AllowedHosts.Add("cdn.example.test"));
+        host.Write("M.cshtml", markup);
+
+        var ex = await Assert.ThrowsAsync<ReportPdfException>(() => host.Engine.RenderPdfAsync("M.cshtml"));
+
+        Assert.Contains("refresh", ex.Message);
+        Assert.Contains("M.cshtml", ex.Message);
+        Assert.Null(server.Request); // nothing was sent
+    }
+
+    [Theory]
+    [InlineData("<meta http-equiv=\"refresh\" content=\"0;url=http://cdn.example.test/page\">")]
+    [InlineData("<meta http-equiv=\"refresh\" content=\"30\">")]
+    [InlineData("<meta http-equiv=\"content-type\" content=\"text/html\"><meta name=\"refresh\" content=\"0;url=http://evil.test/\">")]
+    [InlineData("<p>&lt;meta http-equiv=\"refresh\" content=\"0;url=http://evil.test/\"&gt;</p>")]
+    public async Task Other_meta_tags_and_a_refresh_to_an_allowed_host_are_left_alone(string markup)
+    {
+        var server = new FakeServer();
+        await using var host = await Start(server, configure: o => o.AllowedHosts.Add("cdn.example.test"));
+        host.Write("M.cshtml", markup);
+
+        await host.Engine.RenderPdfAsync("M.cshtml");
+
+        Assert.NotNull(server.Request);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_meta_refresh_in_a_header_or_footer_refuses_the_render_too(bool header)
+    {
+        var server = new FakeServer();
+        await using var host = await Start(server);
+        host.Write("M.cshtml", "<p>m</p>");
+        const string Refresh = "<meta http-equiv=\"refresh\" content=\"0;url=http://evil.test/\">";
+
+        var ex = await Assert.ThrowsAsync<ReportPdfException>(() => host.Engine.RenderPdfAsync("M.cshtml", options: new PdfRenderOptions
+        {
+            HeaderHtml = header ? Refresh : null,
+            FooterHtml = header ? null : Refresh,
+        }));
+
+        Assert.Contains(header ? "header" : "footer", ex.Message);
+        Assert.Null(server.Request);
+    }
+
+    private sealed class CapturingBuilder(IServiceProvider services) : HttpMessageHandlerBuilder
+    {
+        public override string? Name { get; set; } = "GotenbergPdfConverter";
+        public override HttpMessageHandler PrimaryHandler { get; set; } = null!;
+        public override IList<DelegatingHandler> AdditionalHandlers { get; } = [];
+        public override IServiceProvider Services { get; } = services;
+        public override HttpMessageHandler Build() => PrimaryHandler;
+    }
+
+    [Fact]
+    public async Task The_http_client_does_not_keep_connections_for_ever()
+    {
+        await using var host = await ReportHost.StartAsync(null, null, forge => forge.AddGotenbergPdfConverter("http://gotenberg.invalid:3000"));
+        var builder = new CapturingBuilder(host.Services);
+
+        foreach (var action in host.Services.GetRequiredService<IOptionsMonitor<HttpClientFactoryOptions>>()
+                     .Get("GotenbergPdfConverter").HttpMessageHandlerBuilderActions)
+            action(builder);
+
+        var primary = Assert.IsType<SocketsHttpHandler>(builder.PrimaryHandler);
+        Assert.False(primary.AllowAutoRedirect);
+        // A connection kept for ever would not follow the server to a new address.
+        Assert.InRange(primary.PooledConnectionLifetime, TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(15));
     }
 
     [Theory]

@@ -242,9 +242,16 @@ internal sealed partial class PlaywrightPdfConverter(
     {
         // Playwright's own limit of 30 seconds would not follow the report's.
         var milliseconds = (float)TimeLimit(request.Options).TotalMilliseconds;
-        for (var redirects = 0; redirects <= MaxRedirects; redirects++)
+        for (var redirects = 0; ; redirects++)
         {
             if (url.Scheme is not ("http" or "https") || !_options.AllowedHosts.Contains(url.Host)) break;
+            if (redirects > MaxRedirects)
+            {
+                logger.LogWarning("{Report}: too many redirects (more than {Max}) before {Url}; the request was aborted.",
+                    request.ReportPath, MaxRedirects, url.GetLeftPart(UriPartial.Path));
+                await route.AbortAsync();
+                return;
+            }
 
             var response = await route.FetchAsync(new() { Url = url.AbsoluteUri, MaxRedirects = 0, Timeout = milliseconds });
             if (response.Status is not (301 or 302 or 303 or 307 or 308) ||

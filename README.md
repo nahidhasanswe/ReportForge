@@ -84,9 +84,10 @@ Run the server with at least these options, and the `GOTENBERG_API_BASIC_AUTH_US
 - With `--chromium-deny-private-ips`, an internal host in `AllowedHosts` also needs `--chromium-allow-list`.
 - Referenced files are uploaded with the document: stylesheets, `src` of images and scripts, and CSS `url()`.
   `srcset`, `<object data>` and paths built by scripts are **not** found.
-- Scripts and other sites are blocked by a Content Security Policy added to each document. It does not stop a
-  page redirecting itself with `<meta http-equiv="refresh">`; `--chromium-deny-private-ips` limits where to.
-  With scripts off, frames and `<object>` are blocked too.
+- Scripts and other sites are blocked by a Content Security Policy added to each document. With scripts off,
+  frames and `<object>` are blocked too. A policy cannot stop a page navigating, so a document (or header or
+  footer) with a `<meta http-equiv="refresh">` to anywhere but an allowed host is **refused** with a
+  `ReportPdfException`, before anything is sent.
 - Fonts that are not in your reports come from the server's image, so output can differ from your machine.
 - Renders with `EnableJavaScript` are refused unless `GotenbergPdfOptions.AllowJavaScript` is set, because a
   script can navigate anywhere the server can reach. Restrict the server before opting in; see the
@@ -181,8 +182,9 @@ byte[] pdf = await engine.RenderPdfFromSpAsync(procedures, "Invoice/Invoice.csht
 
 **Run SP in the studio** fills the sample data from the database. It needs `allowSpExecutionInPreview` and the
 Development environment. Only the report's own procedure can be run, but with any parameter values, so anyone who
-can use the studio can read what those procedures return. Changes are rolled back, except what a procedure commits
-itself or does outside the database; use a read-only login where you can. **Save sample to disk** afterwards would
+can use the studio can read what those procedures return. Changes are rolled back (on SQL Server inside a second, inner
+transaction, so one `COMMIT` in the procedure does not make them permanent), except what a procedure commits
+repeatedly or does outside the database; use a read-only login where you can. **Save sample to disk** afterwards would
 write real data into your repository.
 
 ## Tenants

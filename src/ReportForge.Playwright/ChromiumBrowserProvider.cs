@@ -18,12 +18,25 @@ internal sealed class ChromiumBrowserProvider(IOptions<PlaywrightPdfOptions> opt
         "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
     ];
 
-    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// How long one probe may take. Under load a healthy browser can be slow, so a probe that fails is repeated once
+    /// before the browser is given up on.
+    /// </summary>
+    internal TimeSpan ProbeTimeout { get; init; } = TimeSpan.FromSeconds(3);
+
+    /// <summary>How the browser is asked whether it answers; replaceable for tests.</summary>
+    internal Func<IBrowser, Task> Ask { get; init; } =
+        async browser => await (await browser.NewBrowserCDPSessionAsync()).DetachAsync();
+
+    /// <summary>How Playwright is started; replaceable for tests.</summary>
+    internal Func<Task<IPlaywright>> CreatePlaywright { get; init; } = Playwright.CreateAsync;
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private IPlaywright? _playwright;
     private IBrowser? _browser;
+    private BrowserProcesses? _processes;
     private Task<IBrowser>? _starting;
     private readonly Lock _probe = new();
     private Task _probing = Task.CompletedTask;
@@ -62,16 +75,22 @@ internal sealed class ChromiumBrowserProvider(IOptions<PlaywrightPdfOptions> opt
             if (_browser is not null) logger.LogWarning("Chromium disconnected; starting a new one.");
             await CloseAsync();
 
-            _playwright = await Playwright.CreateAsync();
-            return _browser = await _playwright.Chromium.LaunchAsync(
+            _playwright = await CreatePlaywright();
+            var browser = await _playwright.Chromium.LaunchAsync(
                 new() { Args = [.. Contained, .. options.Value.BrowserArguments] });
+            _processes = await BrowserProcesses.RecordAsync(browser, logger);
+            return _browser = browser;
         }
-        catch (Exception ex) when (ex is PlaywrightException or System.TimeoutException)
+        catch (Exception ex) when (ex is not ReportPdfException)
         {
+            // Not only Playwright's own errors: a missing driver or an unwritable folder are IO errors.
             await CloseAsync();
+            var install = $"call {nameof(ReportForgeBrowser)}.{nameof(ReportForgeBrowser.Install)}() once on this machine";
             var hint = ex.Message.Contains("Executable doesn't exist", StringComparison.Ordinal)
-                ? $" Chromium is not installed: call {nameof(ReportForgeBrowser)}.{nameof(ReportForgeBrowser.Install)}() once on this machine."
-                : "";
+                ? $" Chromium is not installed: {install}."
+                : ex is PlaywrightException or System.TimeoutException
+                    ? ""
+                    : $" If the Playwright driver or Chromium is missing, {install}. ({ex.GetType().Name}: {ex.Message})";
             throw new ReportPdfException("Chromium could not be started." + hint, ex);
         }
     }
@@ -90,16 +109,18 @@ internal sealed class ChromiumBrowserProvider(IOptions<PlaywrightPdfOptions> opt
 
     private async Task ProbeAsync()
     {
-        if (_browser is not { IsConnected: true } suspect || await AnswersAsync(suspect)) return;
+        if (_browser is not { IsConnected: true } suspect) return;
+        // One slow answer is no proof: a busy machine can be slower than the limit. Two in a row are.
+        if (await AnswersAsync(suspect) || await AnswersAsync(suspect)) return;
 
         await _gate.WaitAsync();
         try
         {
             if (_browser != suspect) return; // already replaced
             logger.LogWarning("Chromium stopped answering; closing it.");
-            // Closing a hung browser takes a while. It is let go of first, so new renders do not wait for it.
-            // Every close is awaited on disposal, not only the latest.
-            _discarding = Task.WhenAll(_discarding, CloseAsync());
+            // It does not answer, so asking it to close would only wait: its processes are ended. It is let go of
+            // first, so new renders do not wait for that. Every close is awaited on disposal, not only the latest.
+            _discarding = Task.WhenAll(_discarding, CloseAsync(unresponsive: true));
         }
         finally
         {
@@ -107,10 +128,9 @@ internal sealed class ChromiumBrowserProvider(IOptions<PlaywrightPdfOptions> opt
         }
     }
 
-    private static async Task<bool> AnswersAsync(IBrowser browser)
+    private async Task<bool> AnswersAsync(IBrowser browser)
     {
-        async Task AskAsync() => await (await browser.NewBrowserCDPSessionAsync()).DetachAsync();
-        var answer = AskAsync();
+        var answer = Ask(browser);
         _ = answer.ContinueWith(t => t.Exception, TaskContinuationOptions.OnlyOnFaulted);
         try
         {
@@ -124,22 +144,31 @@ internal sealed class ChromiumBrowserProvider(IOptions<PlaywrightPdfOptions> opt
         }
     }
 
-    private Task CloseAsync()
+    private Task CloseAsync(bool unresponsive = false)
     {
-        // Taken before the first wait: whoever comes next must not be handed, or have closed under them, these two.
-        var (browser, playwright) = (_browser, _playwright);
+        // Taken before the first wait: whoever comes next must not be handed, or have closed under them, these.
+        var (browser, playwright, processes) = (_browser, _playwright, _processes);
         _browser = null;
         _playwright = null;
-        return CloseAsync(browser, playwright);
+        _processes = null;
+        return CloseAsync(browser, playwright, processes, unresponsive, logger);
     }
 
-    private static async Task CloseAsync(IBrowser? browser, IPlaywright? playwright)
+    private static async Task CloseAsync(
+        IBrowser? browser, IPlaywright? playwright, BrowserProcesses? processes, bool unresponsive, ILogger logger)
     {
-        if (browser is not null)
+        var closed = false;
+        if (browser is not null && !unresponsive)
         {
-            try { await browser.CloseAsync().WaitAsync(CloseTimeout); }
+            try
+            {
+                await browser.CloseAsync().WaitAsync(CloseTimeout);
+                closed = true;
+            }
             catch (Exception ex) when (ex is PlaywrightException or System.TimeoutException) { /* gone or hung */ }
         }
+        // Disposing Playwright ends neither a frozen browser nor the driver that waits for it.
+        if (!closed) processes?.Kill(logger);
         playwright?.Dispose();
     }
 

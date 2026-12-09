@@ -1,4 +1,5 @@
 using System.Data;
+using System.Data.Common;
 using System.Dynamic;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -24,16 +25,21 @@ internal sealed class EfStoredProcedureExecutor<TContext>(TContext db, ReportPat
             command.CommandText = procedure;
             command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
             if (db.Database.GetCommandTimeout() is { } timeout) command.CommandTimeout = timeout;
-            ProcedureParameters.Add(command, parameters);
 
             try
             {
+                ProcedureParameters.Add(command, parameters);
                 await using var reader = await command.ExecuteReaderAsync(cancellationToken);
                 return await DbDataReaderMapper.ReadAsync(reader, procedure, resultSets ?? [], cancellationToken);
             }
+            catch (DbException ex) when (cancellationToken.IsCancellationRequested)
+            {
+                // The database reports a cancelled command as an error of its own ("a severe error occurred").
+                throw new OperationCanceledException($"{procedure} was cancelled.", ex, cancellationToken);
+            }
             finally
             {
-                // A DbParameter supplied by the caller may be used again.
+                // A DbParameter supplied by the caller may be used again, also after a failure part-way through.
                 command.Parameters.Clear();
             }
         }
@@ -46,7 +52,7 @@ internal sealed class EfStoredProcedureExecutor<TContext>(TContext db, ReportPat
     public async Task<ReportProcedure?> FindReportProcedureAsync(string reportPath, CancellationToken cancellationToken = default)
     {
         var report = paths.Resolve(reportPath);
-        if (Tenants.Contains(report) || report.LastIndexOf('.') < 0)
+        if (Tenants.Contains(report) || !ReportProcedure.HasExtension(report))
             throw new ReportPathException($"'{reportPath}' is not a report.");
 
         var relative = paths.Resolve(ReportProcedure.PathOf(report));

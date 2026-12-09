@@ -71,6 +71,17 @@ public sealed class SqlDatabase : IAsyncLifetime
         END
         """,
         """
+        CREATE PROCEDURE dbo.usp_CommitsItself @Note nvarchar(100) AS
+        BEGIN
+            INSERT dbo.Audit (Note) VALUES (@Note);
+            COMMIT;
+            SELECT 1 AS Done;
+        END
+        """,
+        "CREATE PROCEDURE dbo.usp_Waits AS BEGIN SELECT 1 AS Started; WAITFOR DELAY '00:00:30'; END",
+        "CREATE PROCEDURE dbo.usp_Geo AS SELECT 1 AS Ok, geography::Point(47.6, -122.3, 4326) AS Place",
+        "CREATE PROCEDURE dbo.usp_Small @Name varchar(5), @Count tinyint AS SELECT @Name AS Name, @Count AS Count",
+        """
         CREATE PROCEDURE dbo.usp_Typed @Id int, @Day date, @Flag bit, @Money decimal(18,4), @Missing nvarchar(10) = N'default' AS
         SELECT @Id AS Id, @Day AS Day, @Flag AS Flag, @Money AS Money, @Missing AS Missing
         """,

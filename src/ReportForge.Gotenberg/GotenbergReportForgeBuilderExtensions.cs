@@ -35,8 +35,9 @@ public static class GotenbergReportForgeBuilderExtensions
                 client.BaseAddress = sp.GetRequiredService<IOptions<GotenbergPdfOptions>>().Value.BaseAddress;
                 client.Timeout = Timeout.InfiniteTimeSpan; // each document has its own limit
             })
-            // A redirect would send the report and the password somewhere else.
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+            // A redirect would send the report and the password somewhere else. Connections are renewed now and then,
+            // so that the client follows a server that moves to another address.
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) });
 
         services.Replace(ServiceDescriptor.Singleton<IPdfConverter>(sp => new GotenbergPdfConverter(
             sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(GotenbergPdfConverter)),

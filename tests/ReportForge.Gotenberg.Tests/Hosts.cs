@@ -23,6 +23,7 @@ public sealed class ReportHost : IAsyncDisposable
     private WebApplication _app = null!;
 
     public IReportEngine Engine => _app.Services.GetRequiredService<IReportEngine>();
+    public IServiceProvider Services => _app.Services;
     public string Root => Path.Combine(_temp.FullName, "Reports");
 
     public void Write(string relativePath, string content)

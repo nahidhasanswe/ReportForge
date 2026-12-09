@@ -61,7 +61,14 @@ a validator; use one such as veraPDF if you depend on it. PDF/A documents cannot
   `src` of images and scripts, video posters, and CSS `url()`. **`srcset`, `<object data>`, SVG `<use>` and paths built by scripts are not found.** For `<use>`, put the symbols in
   the report or its layout and refer to them as `#id`: Gotenberg's Chromium does not draw a sprite from another file.
 - Script and site rules are applied by a Content Security Policy added to each document. With scripts off, frames
-  and `<object>` are blocked too. A `<meta http-equiv="refresh">` is not stopped by it.
+  and `<object>` are blocked too.
+- A policy cannot stop a page from navigating. A `<meta http-equiv="refresh">` in the report, its header or its
+  footer that leads anywhere but to an absolute http(s) address on `AllowedHosts` (another host, a relative or
+  `file:` address) makes the render fail with a `ReportPdfException`, before the document is sent. It is refused
+  rather than removed, so that the PDF is never silently different from what was written. A refresh without an
+  address (a reload) is left alone. The tag is found by pattern, also when its attributes are quoted differently
+  or in other letter case; markup in a comment is refused too.
+- The HTTP client renews its connections every 5 minutes, so a server that moves to another address is followed.
 - Fonts not shipped with your reports come from the server's image, so output can differ.
 
 ## Errors

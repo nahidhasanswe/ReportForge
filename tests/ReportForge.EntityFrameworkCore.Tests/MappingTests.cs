@@ -2,6 +2,7 @@ using System.Data;
 using System.Dynamic;
 using System.Text.Json;
 using AspNet.Core.ReportForge.Data;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AspNet.Core.ReportForge.EntityFrameworkCore.Tests;
 
@@ -67,6 +68,51 @@ public sealed class MappingTests
         Assert.Throws<ReportDataException>(() => ProcedureParameters.FromJson(nested.RootElement));
     }
 
+    [Theory]
+    [InlineData("v1.2/Invoice.cshtml", "v1.2/Invoice.sp.json")]
+    [InlineData("Invoice/Invoice.cshtml", "Invoice/Invoice.sp.json")]
+    [InlineData("a.b/c.d/Report.razor", "a.b/c.d/Report.sp.json")]
+    [InlineData("Plain.cshtml", "Plain.sp.json")]
+    public void The_sidecar_sits_beside_the_report_whatever_the_folders_are_called(string report, string sidecar) =>
+        Assert.Equal(sidecar, ReportProcedure.PathOf(report));
+
+    [Fact]
+    public async Task A_path_without_an_extension_is_not_a_report_even_if_a_folder_has_a_dot()
+    {
+        // Needs no database: nothing must reach it.
+        await using var app = await SpApp.StartAsync("Server=127.0.0.1,1;Connect Timeout=1;Encrypt=false");
+        app.Write("v1.sp.json", """{ "storedProcedure": "dbo.wrong" }""");
+        Directory.CreateDirectory(Path.Combine(app.Root, "v1.2"));
+        await using var scope = app.Services.CreateAsyncScope();
+        var executor = scope.ServiceProvider.GetRequiredService<IStoredProcedureExecutor>();
+
+        await Assert.ThrowsAsync<ReportPathException>(() => executor.FindReportProcedureAsync("v1.2/Invoice"));
+    }
+
+    [Fact]
+    public void Only_a_transaction_that_the_procedure_ended_is_reported_as_such()
+    {
+        Assert.True(SpPreviewHandler<TestDb>.EndedByProcedure(new InvalidOperationException("This SqlTransaction has completed; it is no longer usable.")));
+        Assert.True(SpPreviewHandler<TestDb>.EndedByProcedure(new Gone()));
+        Assert.False(SpPreviewHandler<TestDb>.EndedByProcedure(new InvalidOperationException("Invalid operation. The connection is closed.")));
+        Assert.False(SpPreviewHandler<TestDb>.EndedByProcedure(new NullReferenceException()));
+    }
+
+    [Fact]
+    public void A_second_context_type_is_not_silently_ignored()
+    {
+        var services = new ServiceCollection();
+        services.AddReportForgeEfCore<TestDb>();
+
+        // The same one again is harmless.
+        services.AddReportForgeEfCore<TestDb>();
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => services.AddReportForgeEfCore<OtherDb>());
+
+        Assert.Contains(nameof(OtherDb), ex.Message);
+        Assert.Contains(nameof(TestDb), ex.Message);
+    }
+
     [Fact]
     public void A_sidecar_is_read_and_a_broken_one_explained()
     {
@@ -83,3 +129,7 @@ public sealed class MappingTests
             Assert.Contains("x.sp.json", Assert.Throws<ReportDataException>(() => ReportProcedure.Parse(broken, "x.sp.json")).Message);
     }
 }
+
+public sealed class Gone : System.Data.Common.DbException;
+
+public sealed class OtherDb(Microsoft.EntityFrameworkCore.DbContextOptions<OtherDb> options) : Microsoft.EntityFrameworkCore.DbContext(options);

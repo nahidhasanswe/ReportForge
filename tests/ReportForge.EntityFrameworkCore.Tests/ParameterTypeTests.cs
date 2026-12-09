@@ -28,6 +28,52 @@ public sealed class ParameterTypeTests
         Assert.Throws<ArgumentException>(() => ProcedureParameters.Add(command, new List<int> { 1 }));
     }
 
+    private sealed class ReadOnlyParameters(Dictionary<string, int> inner) : IReadOnlyDictionary<string, int>
+    {
+        public int this[string key] => inner[key];
+        public IEnumerable<string> Keys => inner.Keys;
+        public IEnumerable<int> Values => inner.Values;
+        public int Count => inner.Count;
+        public bool ContainsKey(string key) => inner.ContainsKey(key);
+        public bool TryGetValue(string key, out int value) => inner.TryGetValue(key, out value);
+        public IEnumerator<KeyValuePair<string, int>> GetEnumerator() => inner.GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    [Fact]
+    public void A_read_only_dictionary_is_a_set_of_parameters_too()
+    {
+        using var command = new SqlCommand();
+
+        ProcedureParameters.Add(command, new ReadOnlyParameters(new() { ["Count"] = 3, ["@Skip"] = 1 }));
+
+        Assert.Equal([("@Count", 3), ("@Skip", 1)], command.Parameters.Cast<SqlParameter>().Select(p => (p.ParameterName, (int)p.Value)));
+    }
+
+    [Fact]
+    public void A_json_number_too_large_for_any_parameter_is_explained_by_name()
+    {
+        using var document = System.Text.Json.JsonDocument.Parse("""{ "Amount": 1e30, "Fine": 1e5 }""");
+
+        var ex = Assert.Throws<ReportDataException>(() => ProcedureParameters.FromJson(document.RootElement));
+
+        Assert.Contains("Amount", ex.Message);
+        using var command = new SqlCommand();
+        Assert.Throws<ReportDataException>(() => ProcedureParameters.Add(command, document.RootElement));
+    }
+
+    [Fact]
+    public void Json_numbers_that_fit_are_kept_exact()
+    {
+        using var document = System.Text.Json.JsonDocument.Parse("""{ "a": 1e5, "b": 79228162514264337593543950335, "c": -0.0000001 }""");
+
+        var values = ProcedureParameters.FromJson(document.RootElement);
+
+        Assert.Equal(100000m, values["a"]);
+        Assert.Equal(decimal.MaxValue, values["b"]);
+        Assert.Equal(-0.0000001m, values["c"]);
+    }
+
     [Fact]
     public void Dates_with_times_are_sent_with_full_precision()
     {

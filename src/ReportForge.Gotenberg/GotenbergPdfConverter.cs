@@ -94,6 +94,19 @@ internal sealed class GotenbergPdfConverter(
         var settings = request.Options;
         var paper = PaperSize.Of(settings.PageFormat ?? options.Value.DefaultPdfFormat);
 
+        // Refused rather than stripped: silently printing a different document than the one written would hide the
+        // problem, and the refusal names what to change. Nothing has been sent yet.
+        foreach (var (part, markup) in new[] { ("document", request.Html), ("header", settings.HeaderHtml), ("footer", settings.FooterHtml) })
+        {
+            if (markup is not null && DocumentPolicy.ForbiddenRefresh(markup, options.Value.AllowedHosts) is { } target)
+            {
+                throw new ReportPdfException(
+                    $"The {part} of '{request.ReportPath}' has a <meta http-equiv=\"refresh\"> to '{target}', which is not an " +
+                    "allowed host. A page that navigates away would print what it finds there, and Gotenberg cannot stop that. " +
+                    "Remove the tag, or add the host to AllowedHosts.");
+            }
+        }
+
         var uploads = new Dictionary<string, string>(StringComparer.Ordinal); // file on disk -> name in the upload
         var html = assets.Inline(request.Html, request.ReportPath, settings.Tenant, asset =>
         {

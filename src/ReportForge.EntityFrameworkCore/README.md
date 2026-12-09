@@ -56,7 +56,15 @@ var data = await procedures.ExecuteAsync("dbo.usp_GetInvoice", new { InvoiceId =
   itself cannot render it logs a warning.
 - That applies when the data is passed as an object (`RenderPdfFromSpAsync`, `ExecuteAsync`). Data turned into JSON
   first (`ExecuteJsonAsync`) fills a model leniently: a misspelt column stays zero.
-- With SQL Server, `DateTime` parameters are sent as `datetime2`.
+- With SQL Server, `DateTime` parameters are sent as `datetime2`. JSON numbers become `int`, `long` or `decimal`;
+  one beyond `decimal` (such as `1e30`) is a `ReportDataException` naming the parameter. Whether a value fits the
+  procedure's own parameter type is for the database to say, and **SQL Server silently cuts text longer than a
+  `varchar(n)` or `nvarchar(n)` parameter** (`@Name varchar(5)` given `abcdefgh` receives `abcde`).
+- A column the provider cannot read, such as `geography`, `geometry` or `hierarchyid` (they need
+  `Microsoft.SqlServer.Types`), is a `ReportDataException` naming the column. Convert it in the procedure, for
+  example `CAST(Place AS nvarchar(max))`.
+- Cancelling the token while a procedure runs throws `OperationCanceledException`, not the provider's error.
+- `AddReportForgeEfCore<T>` serves one `DbContext`: calling it for a second, different context type throws.
 - A wrong number of result sets, or two rows for a single one, is an error (`ReportDataException`).
 - Output parameters are not returned, and all rows are held in memory.
 
@@ -68,8 +76,10 @@ Inject `ISpSchemaInspector` and call `await inspector.ScaffoldAsync("dbo.usp_Get
 
 ## Run SP in the preview studio
 Shown when `allowSpExecutionInPreview` is true, in Development only. Only the report's own procedure runs, with any
-parameter values, so **everyone who can use the studio can read what it returns**. Changes are rolled back, except
-what a procedure commits itself or does outside the database; prefer a read-only database login.
+parameter values, so **everyone who can use the studio can read what it returns**. Changes are rolled back, and on
+SQL Server the preview opens a second, inner transaction, so a single `COMMIT` inside the procedure only closes that
+one. A procedure that commits more than once, loops until `@@TRANCOUNT` is 0, or acts outside the database (linked
+servers, files, messages) still makes its changes permanent; prefer a read-only database login.
 **Save sample to disk** afterwards would write real data into your repository.
 
 ## Licence

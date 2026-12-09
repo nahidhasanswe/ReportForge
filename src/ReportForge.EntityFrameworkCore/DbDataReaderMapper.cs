@@ -17,7 +17,7 @@ internal static class DbDataReaderMapper
         do
         {
             if (reader.FieldCount == 0) continue;
-            sets.Add(await RowsAsync(reader, cancellationToken));
+            sets.Add(await RowsAsync(reader, procedure, cancellationToken));
         }
         while (await reader.NextResultAsync(cancellationToken));
 
@@ -47,7 +47,7 @@ internal static class DbDataReaderMapper
         return model;
     }
 
-    private static async Task<List<ExpandoObject>> RowsAsync(DbDataReader reader, CancellationToken cancellationToken)
+    private static async Task<List<ExpandoObject>> RowsAsync(DbDataReader reader, string procedure, CancellationToken cancellationToken)
     {
         var names = Names(reader);
         var rows = new List<ExpandoObject>();
@@ -56,16 +56,28 @@ internal static class DbDataReaderMapper
             var row = new ExpandoObject();
             IDictionary<string, object?> values = row;
             for (var i = 0; i < names.Length; i++)
-                values[names[i]] = await reader.IsDBNullAsync(i, cancellationToken) ? null : Value(reader, i);
+                values[names[i]] = await reader.IsDBNullAsync(i, cancellationToken) ? null : Value(reader, i, names[i], procedure);
             rows.Add(row);
         }
         return rows;
     }
 
     // The provider returns a DateTime for a date column; keeping it a date lets it fill a DateOnly property.
-    private static object Value(DbDataReader reader, int column)
+    private static object Value(DbDataReader reader, int column, string name, string procedure)
     {
-        var value = reader.GetValue(column);
+        object value;
+        try
+        {
+            value = reader.GetValue(column);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or FileLoadException or NotSupportedException)
+        {
+            // SQL Server's geography, geometry and hierarchyid need Microsoft.SqlServer.Types, which the provider
+            // does not bring along.
+            throw new ReportDataException(
+                $"{procedure}: column '{name}' ({reader.GetDataTypeName(column)}) cannot be read by the provider: {ex.Message} " +
+                "Convert it in the procedure, for example with CAST(... AS nvarchar(max)) or .ToString().", ex);
+        }
         return value is DateTime day && reader.GetDataTypeName(column).Equals("date", StringComparison.OrdinalIgnoreCase)
             ? DateOnly.FromDateTime(day)
             : value;
