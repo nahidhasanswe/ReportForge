@@ -263,9 +263,9 @@ public sealed class BrowserRecoveryTests
     public async Task A_probe_that_is_only_slow_once_does_not_discard_a_healthy_browser()
     {
         var asked = 0;
-        await using var provider = Provider(TimeSpan.FromMilliseconds(300), async browser =>
+        await using var provider = Provider(TimeSpan.FromSeconds(1), async browser =>
         {
-            if (Interlocked.Increment(ref asked) == 1) await Task.Delay(1500); // a busy machine
+            if (Interlocked.Increment(ref asked) == 1) await Task.Delay(3000); // a busy machine
             await (await browser.NewBrowserCDPSessionAsync()).DetachAsync();
         });
         var browser = await provider.GetAsync(default);

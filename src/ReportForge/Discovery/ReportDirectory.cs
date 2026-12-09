@@ -72,7 +72,7 @@ internal static class ReportDirectory
     // Links lead many ways, so what is followed is limited: how many in a row, and how many in all.
     private const int MaxLinks = 4;
     private const int MaxFollowed = 200;
-    private const int MaxEntered = 2000;
+    private const int MaxEntered = 400;
 
     private static readonly ConcurrentDictionary<string, bool> Warned = new(StringComparer.Ordinal);
 

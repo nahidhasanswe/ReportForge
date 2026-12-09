@@ -242,7 +242,7 @@ Add `@inject AspNet.Core.ReportForge.ReportRazorHelper Report` to `Reports/_View
 - `ReloadMode = TemplateReloadMode.OnDemand` stops the background file watching and checks files when they are
   rendered. The default is `Watch`. In this mode a file saved in the instant between a template being read and its
   time stamp being noted can be missed until it is saved again.
-- Linked (symbolic) folders are followed only a few levels deep and up to 200 different targets (2000 links in all);
+- Linked (symbolic) folders are followed only a few levels deep and up to 200 different targets (400 links in all);
   beyond that the watcher logs one warning and does not watch the rest.
 
 ## Large and combined documents

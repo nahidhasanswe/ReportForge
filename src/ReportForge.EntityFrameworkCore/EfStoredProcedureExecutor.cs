@@ -32,9 +32,9 @@ internal sealed class EfStoredProcedureExecutor<TContext>(TContext db, ReportPat
                 await using var reader = await command.ExecuteReaderAsync(cancellationToken);
                 return await DbDataReaderMapper.ReadAsync(reader, procedure, resultSets ?? [], cancellationToken);
             }
-            catch (DbException ex) when (cancellationToken.IsCancellationRequested)
+            catch (Exception ex) when (cancellationToken.IsCancellationRequested && ex is DbException or InvalidOperationException)
             {
-                // The database reports a cancelled command as an error of its own ("a severe error occurred").
+                // The database or its driver reports a cancelled command as an error of its own ("a severe error occurred").
                 throw new OperationCanceledException($"{procedure} was cancelled.", ex, cancellationToken);
             }
             finally

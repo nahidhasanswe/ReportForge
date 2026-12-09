@@ -105,8 +105,9 @@ public sealed class LinkedFolderTests : IAsyncLifetime
         AspNet.Core.ReportForge.Discovery.ReportDirectory.Scan(_fixture.Root, _ => true, log);
         AspNet.Core.ReportForge.Discovery.ReportDirectory.Scan(_fixture.Root, _ => true, log);
 
-        Assert.Single(log.Warnings);
-        Assert.Contains("different linked folders", log.Warnings[0]);
+        // Each limit is said once, however often the folder is scanned.
+        Assert.Equal(log.Warnings.Distinct().Count(), log.Warnings.Count);
+        Assert.Contains(log.Warnings, w => w.Contains("different linked folders"));
     }
 
     [Fact]

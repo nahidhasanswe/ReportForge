@@ -81,9 +81,9 @@ internal sealed class SpPreviewHandler<TContext>(
                 }
             });
         }
-        catch (DbException ex) when (cancellationToken.IsCancellationRequested)
+        catch (Exception ex) when (cancellationToken.IsCancellationRequested && ex is DbException or InvalidOperationException)
         {
-            // The database reports a cancelled command as an error of its own.
+            // The database or its driver reports a cancelled command as an error of its own.
             throw new OperationCanceledException("The preview was cancelled.", ex, cancellationToken);
         }
 
