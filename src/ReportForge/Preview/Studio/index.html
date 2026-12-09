@@ -169,7 +169,8 @@
   const drafts = new Map();          // unsaved edits per report
   let reports = [], current = null, mode = 'html', diskJson = '', pdfUrl = null;
   let shown = null;                  // report whose sample the text box holds; nothing may be saved for another
-  let conflicted = null;             // report whose sample could not be saved because the file had changed
+  const conflicted = new Set();      // reports whose sample could not be saved because the file had changed
+  const saving = new Map();          // the latest save of each report, so that the next one waits for it
   const versions = new Map();        // the file version each report's text is based on
   let running = null, typingTimer = 0, scrollTop = 0;
   let savedSample = null;            // report whose "Saved to disk" note is still showing
@@ -282,8 +283,13 @@
 
   function holdSample(path) {
     shown = path;
-    for (const id of ['json', 'save', 'format', 'download']) $(id).disabled = path === null;
+    for (const id of ['json', 'save', 'format', 'download', 'spRun']) $(id).disabled = path === null;
     if (path === null) {
+      // Nothing of the previous report may arrive and be taken for this one's.
+      running?.abort();
+      running = null;
+      clearTimeout(typingTimer);
+      $('samplePath').textContent = 'Sample data';
       $('json').value = '';
       $('jsonNote').textContent = '';
       $('reload').hidden = true;
@@ -304,6 +310,7 @@
 
   async function runProcedure() {
     const path = current;
+    if (shown !== path) return;
     $('spRun').disabled = true;
     $('status').textContent = 'Running procedure…';
     try {
@@ -316,7 +323,7 @@
       showError(error);
       $('status').textContent = 'Failed';
     } finally {
-      $('spRun').disabled = false;
+      $('spRun').disabled = shown === null;
     }
   }
 
@@ -328,7 +335,13 @@
       sample = await (await api('api/sample?report=' + encodeURIComponent(path))).json();
     } catch (error) {
       if (path !== current) return;
-      holdSample(null);   // what cannot be read must not be written over
+      // What could not be read must not be written over. What is already in the box stays: saving it is
+      // still checked against the file it came from.
+      if (shown !== path) holdSample(null);
+      else {
+        $('jsonNote').textContent = error.message;
+        $('jsonNote').className = 'note bad';
+      }
       showError(error);
       $('status').textContent = 'Failed';
       return;
@@ -340,7 +353,7 @@
     // Unsaved edits stay based on the file they started from, so a later change on disk is noticed on saving.
     if (draft === undefined || draft === diskJson) {
       versions.set(path, sample.version);
-      if (conflicted === path) conflicted = null;
+      conflicted.delete(path);
     }
     holdSample(path);
     $('json').value = draft ?? diskJson;
@@ -356,7 +369,7 @@
       const saved = !dirty && savedSample === current;
       note.textContent = dirty ? 'Valid JSON · unsaved changes' : saved ? 'Saved to disk' : 'Valid JSON';
       note.className = saved ? 'note ok' : 'note';
-      if (conflicted === current) {
+      if (current && conflicted.has(current)) {
         note.textContent = 'The file changed on disk. Save again to overwrite it, or reload it.';
         note.className = 'note bad';
       }
@@ -497,13 +510,22 @@
     render();
   }
 
-  async function save() {
+  function save() {
     if (!current || shown !== current || !checkJson()) return;
-    const path = current, text = $('json').value, json = text.trim() ? text : '{}\n';
+    const path = current, text = $('json').value, warned = conflicted.has(path);
+    // One at a time: a second save quoting the same version would look like someone else's change.
+    const next = (saving.get(path) ?? Promise.resolve()).then(() => write(path, text, warned)).catch(showError);
+    saving.set(path, next);
+  }
+
+  async function write(path, text, warned) {
+    // An earlier save has met a change since this one was asked for. It must be seen before anything is overwritten.
+    if (conflicted.has(path) && !warned) return;
+    const json = text.trim() ? text : '{}\n';
     try {
       const saved = await (await api('api/save-sample', { report: path, json, version: versions.get(path) })).json();
       versions.set(path, saved.version);
-      if (conflicted === path) conflicted = null;
+      conflicted.delete(path);
       // Whatever was typed while the file was being written is still unsaved.
       const typed = path === shown ? $('json').value : drafts.get(path) ?? text;
       if (typed === text) drafts.delete(path); else drafts.set(path, typed);
@@ -513,7 +535,9 @@
     } catch (error) {
       if (error.status === 409) {
         versions.set(path, error.details.version ?? null);
-        conflicted = path;
+        conflicted.add(path);
+        // The text must stay a draft, or the next reload would take the file's and lose it.
+        if (!drafts.has(path)) drafts.set(path, text);
         if (path === current) {
           $('reload').hidden = false;
           checkJson();
@@ -874,9 +898,12 @@
     $('json').value = formatJson($('json').value.trim() || '{}');
     $('json').oninput();
   };
-  $('reload').onclick = async () => { drafts.delete(current); conflicted = null; await loadSample(); drawTree(); render(); };
+  $('reload').onclick = async () => { drafts.delete(current); conflicted.delete(current); await loadSample(); drawTree(); render(); };
   $('save').onclick = save;
-  $('refresh').onclick = render;
+  $('refresh').onclick = async () => {
+    if (current && shown !== current) await loadSample();
+    render();
+  };
   $('tenant').onchange = render;
   $('download').onclick = download;
   $('spRun').onclick = runProcedure;

@@ -8,15 +8,17 @@ internal static class ReportDirectory
 {
     /// <summary>
     /// All files by relative path. Skips hidden entries. Linked folders could loop or lead outside the directory,
-    /// so they are entered only when <paramref name="follow"/> accepts them, and not a second link inside one.
+    /// so they are entered only when <paramref name="follow"/> accepts them, never one already entered on the way or
+    /// holding the link itself, and only a few deep.
     /// </summary>
     public static Dictionary<string, FileStamp> Scan(string root, Func<string, bool>? follow = null)
     {
         var files = new Dictionary<string, FileStamp>(StringComparer.Ordinal);
-        var pending = new Stack<(DirectoryInfo Folder, bool Linked)>([(new DirectoryInfo(root), false)]);
+        // Each folder, with the targets of the links taken to reach it.
+        var pending = new Stack<(DirectoryInfo Folder, string[] Links)>([(new DirectoryInfo(root), [])]);
         while (pending.TryPop(out var next))
         {
-            var (directory, linked) = next;
+            var (directory, links) = next;
             try
             {
                 foreach (var entry in directory.EnumerateFileSystemInfos())
@@ -24,8 +26,9 @@ internal static class ReportDirectory
                     if (entry.Name.StartsWith('.')) continue;
                     if (entry is DirectoryInfo folder)
                     {
-                        if (folder.LinkTarget is null) pending.Push((folder, linked));
-                        else if (!linked && follow?.Invoke(Relative(root, folder)) == true) pending.Push((folder, true));
+                        if (folder.LinkTarget is null) pending.Push((folder, links));
+                        else if (follow?.Invoke(Relative(root, folder)) == true && Target(folder, links) is { } target)
+                            pending.Push((folder, [.. links, target]));
                     }
                     else if (Stamp((FileInfo)entry) is { } stamp)
                     {
@@ -39,6 +42,17 @@ internal static class ReportDirectory
             }
         }
         return files;
+    }
+
+    private const int MaxLinks = 8;
+
+    /// <summary>Where a link leads, or null if entering it would go round in circles.</summary>
+    private static string? Target(DirectoryInfo link, string[] taken)
+    {
+        if (taken.Length >= MaxLinks || link.ResolveLinkTarget(returnFinalTarget: true) is not { } resolved) return null;
+        var target = Path.TrimEndingDirectorySeparator(resolved.FullName);
+        var holdsTheLink = link.FullName.StartsWith(target + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+        return holdsTheLink || taken.Contains(target, StringComparer.Ordinal) ? null : target;
     }
 
     private static string Relative(string root, FileSystemInfo entry) =>

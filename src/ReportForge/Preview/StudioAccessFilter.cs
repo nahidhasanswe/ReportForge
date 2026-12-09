@@ -14,9 +14,14 @@ internal sealed class StudioAccessFilter(
     /// <summary>Browsers do not let another site add this header without a preflight we never approve.</summary>
     internal const string RequestHeader = "X-ReportForge";
 
-    // What proxies and tunnels add to the requests they pass on.
-    private static readonly string[] ProxyHeaders =
-        ["Forwarded", "Via", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-IP"];
+    // What proxies and tunnels add to the requests they pass on. ASP.NET's forwarded headers middleware renames what
+    // it consumes to X-Original-*. Where it consumed the caller's address, that address is the one checked here, so
+    // only the other renamed headers on their own still hide a proxy.
+    private static bool CameThroughProxy(IHeaderDictionary headers) =>
+        headers.Keys.Any(name => name.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase))
+        || headers.ContainsKey("Forwarded") || headers.ContainsKey("Via") || headers.ContainsKey("X-Real-IP")
+        || ((headers.ContainsKey("X-Original-Proto") || headers.ContainsKey("X-Original-Host"))
+            && !headers.ContainsKey("X-Original-For"));
 
     public ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
@@ -32,7 +37,7 @@ internal sealed class StudioAccessFilter(
             if (!options.Value.StudioAllowRemoteAccess && !IsLocal(http))
                 return Refuse("The report studio only accepts requests from this machine unless a policy is set.");
             // A proxy or tunnel on this machine would otherwise make every caller look local.
-            if (!options.Value.StudioAllowRemoteAccess && ProxyHeaders.Any(http.Request.Headers.ContainsKey))
+            if (!options.Value.StudioAllowRemoteAccess && CameThroughProxy(http.Request.Headers))
                 return Refuse("The request came through a proxy, so the caller may be on another machine. Set an authorization policy for the report studio.");
             if (options.Value.StudioAllowRemoteAccess && !IsKnownName(http.Request.Host.Host))
                 return Refuse("The report studio does not know this host name. Use an IP address or add the name to StudioHostNames.");

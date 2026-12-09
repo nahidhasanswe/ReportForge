@@ -99,6 +99,18 @@ internal sealed class StudioFileService(
         return StrictUtf8.GetString(bytes, start, bytes.Length - start);
     }
 
+    /// <summary>
+    /// The text of a sample file. UTF-16, which some Windows tools write, is read too; saving makes it UTF-8.
+    /// </summary>
+    /// <exception cref="DecoderFallbackException">It is neither.</exception>
+    internal static string DecodeSample(byte[] bytes)
+    {
+        var bigEndian = bytes is [0xFE, 0xFF, ..];
+        var littleEndian = bytes is [0xFF, 0xFE, ..] and not [0xFF, 0xFE, 0, 0, ..]; // the latter is UTF-32
+        if (!bigEndian && !littleEndian) return Decode(bytes);
+        return new UnicodeEncoding(bigEndian, byteOrderMark: false, throwOnInvalidBytes: true).GetString(bytes, 2, bytes.Length - 2);
+    }
+
     /// <param name="path">File relative to the reports directory.</param>
     /// <param name="content">New text.</param>
     /// <param name="expectedVersion">Stamp from when the file was read; null if it should not exist yet.</param>

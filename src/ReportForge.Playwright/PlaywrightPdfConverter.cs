@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -72,6 +73,8 @@ internal sealed partial class PlaywrightPdfConverter(
             }
             catch (Exception ex) when (cancellationToken.IsCancellationRequested)
             {
+                // Callers with less patience than the PDF timeout must not leave a hung browser in place for good.
+                _ = browsers.DiscardIfHungAsync();
                 throw new OperationCanceledException("PDF rendering was cancelled.", ex, cancellationToken);
             }
             catch (Exception ex) when (timeout.IsCancellationRequested || ex is System.TimeoutException)
@@ -264,18 +267,34 @@ internal sealed partial class PlaywrightPdfConverter(
     /// </summary>
     private static async Task FulfillAsync(IRoute route, IAPIResponse response, Uri url, bool redirected)
     {
-        if (!redirected || !response.Headers.TryGetValue("content-type", out var type)
-            || !type.StartsWith("text/css", StringComparison.OrdinalIgnoreCase))
+        if (redirected && response.Headers.TryGetValue("content-type", out var type)
+            && type.StartsWith("text/css", StringComparison.OrdinalIgnoreCase)
+            && Completed(await response.BodyAsync(), url) is { } css)
         {
-            await route.FulfillAsync(new() { Response = response });
+            await route.FulfillAsync(new() { Response = response, BodyBytes = css });
             return;
         }
+        await route.FulfillAsync(new() { Response = response });
+    }
 
-        var css = CssReference().Replace(await response.TextAsync(), m =>
-            m.Groups["url"].Value is var reference && reference[0] != '#' && Uri.TryCreate(url, reference, out var absolute)
+    /// <summary>The stylesheet with complete addresses, in its own encoding, or null if there was nothing to change.</summary>
+    private static byte[]? Completed(byte[] body, Uri url)
+    {
+        // Read byte for byte, which keeps any ASCII based encoding as it is; only UTF-16 needs decoding.
+        var encoding = body is [0xFF, 0xFE, ..] ? Encoding.Unicode
+            : body is [0xFE, 0xFF, ..] ? Encoding.BigEndianUnicode
+            : Encoding.Latin1;
+        var original = encoding.GetString(body);
+        var changed = CssReference().Replace(original, m =>
+        {
+            var reference = m.Groups["url"].Value;
+            // An address with other letters in it is taken to be UTF-8.
+            if (encoding.Equals(Encoding.Latin1)) reference = Encoding.UTF8.GetString(Encoding.Latin1.GetBytes(reference));
+            return reference[0] != '#' && Uri.TryCreate(url, reference, out var absolute)
                 ? m.Groups["start"].Value + absolute.AbsoluteUri
-                : m.Value);
-        await route.FulfillAsync(new() { Response = response, Body = css });
+                : m.Value;
+        });
+        return changed == original ? null : encoding.GetBytes(changed);
     }
 
     [GeneratedRegex(@"(?<start>url\(\s*[""']?|@import\s+[""'])(?<url>[^""')\s]+)", RegexOptions.IgnoreCase)]

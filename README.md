@@ -157,10 +157,16 @@ byte[] pdf = await engine.RenderPdfFromSpAsync(procedures, "Invoice/Invoice.csht
   is always a list. A different number of result sets, or two rows for a single one, is an error.
 - Property names are the column names, case-sensitive in dynamic templates. Nulls are null, `date` columns are
   `DateOnly`, a repeated name becomes `Id_1`.
-- A template with `@model` gets its type filled by name, ignoring letter case. It is an error if there is no column for
-  a constructor parameter without a default, or for a property of a non-nullable value type such as `int`,
-  `decimal` or `DateTime`. Make it nullable, or give the parameter a default, if the column is optional.
-- `DateTime` parameters are sent as `datetime2`.
+- A template with `@model` gets its type filled by name, ignoring letter case. These need a column:
+  - a constructor parameter that cannot be null and has no default;
+  - a settable property or field (private setters too) of a value type that cannot be null, such as `int`, `decimal`
+    or `DateTime`. A starting value such as `= 1` does not make it optional.
+- Anything nullable is optional, so a misspelt optional column prints blank. Mark a property `[JsonIgnore]` to leave it
+  out. A struct with a constructor needs `[JsonConstructor]` unless every parameter has a settable property.
+- A property with no setter is taken to be computed. This checking applies to data passed as objects, as the
+  procedure methods do. JSON, including `.sample.json`, fills a model leniently: what is absent stays zero. **Run SP**
+  in the studio reports what the application would meet.
+- With SQL Server, `DateTime` parameters are sent as `datetime2`.
 - **Dates in dynamic templates:** the database gives real dates, but the studio and `.sample.json` give text, so
   `@Model.Header.IssuedOn.ToString("d")` fails there. Use a typed model for reports that format dates.
 - The `parameters` in the file are **only for previews**. `RenderPdfFromSpAsync` sends what you pass and nothing else.
@@ -201,7 +207,7 @@ Add `@inject AspNet.Core.ReportForge.ReportRazorHelper Report` to `Reports/_View
 - `RenderOptions.Watermark = "DRAFT"` prints it diagonally on every page; `ReportForgeOptions.Watermark` sets one
   for all renders. It is a visual mark, not protection: it can be removed from a PDF.
 - `InlineLocalAssets` (option or per render) puts local CSS, images and fonts inside the HTML, for example for
-  email. It handles `<link rel="stylesheet">`, image `src`, video posters, SVG `image` and `use`, and CSS `url()` and `@import`; scripts and `srcset` are not
+  email. It handles `<link rel="stylesheet">`, image `src`, video posters, SVG `image`, and CSS `url()` and `@import`; scripts, `srcset` and SVG `use` are not
   inlined.
 - `ReloadMode = TemplateReloadMode.OnDemand` stops the background file watching and checks files when they are
   rendered. The default is `Watch`.

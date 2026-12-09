@@ -7,7 +7,7 @@ namespace AspNet.Core.ReportForge.Assets;
 
 /// <summary>
 /// Replaces references to local files with their content. Handles stylesheet links, <c>src</c> of images and
-/// sources, video posters, SVG <c>image</c> and <c>use</c>, and <c>url()</c> and <c>@import</c> in CSS. Scripts are left alone unless files are
+/// sources, video posters, SVG <c>image</c>, and <c>url()</c> and <c>@import</c> in CSS. Scripts are left alone unless files are
 /// referred to instead of embedded. Other sites are never touched.
 /// </summary>
 internal sealed partial class AssetInliner(IReportAssetProvider assets, ILogger<AssetInliner> logger)
@@ -50,7 +50,6 @@ internal sealed partial class AssetInliner(IReportAssetProvider assets, ILogger<
     {
         "script" => attribute == "src",
         "video" => attribute == "poster",
-        "use" => attribute is "href" or "xlink:href",
         _ => attribute is "src" or "href" or "xlink:href",
     };
 
@@ -131,7 +130,7 @@ internal sealed partial class AssetInliner(IReportAssetProvider assets, ILogger<
     private static partial Regex StyleAttribute();
 
     // A ">" inside a quoted value does not end the tag. Atomic, so an unclosed tag costs no backtracking.
-    [GeneratedRegex(@"<(?<tag>img|source|input|image|use|video|script)(?=[\s/>])(?>=\s*""[^""]*""|=\s*'[^']*'|[^>])*>",
+    [GeneratedRegex(@"<(?<tag>img|source|input|image|video|script)(?=[\s/>])(?>=\s*""[^""]*""|=\s*'[^']*'|[^>])*>",
         RegexOptions.IgnoreCase)]
     private static partial Regex AddressedTag();
 

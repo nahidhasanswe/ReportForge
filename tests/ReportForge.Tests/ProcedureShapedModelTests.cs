@@ -11,6 +11,21 @@ public sealed class TotalsClass
     public string Caption { get; set; } = "default caption";
 }
 
+public sealed record Optional(string Name, string? Note, decimal? Discount);
+
+public sealed class Hidden
+{
+    public decimal Total { get; private set; }
+    public int Count;
+    public decimal Twice => Total * 2;
+}
+
+public readonly struct Money
+{
+    public Money(decimal amount) => Amount = amount;
+    public decimal Amount { get; }
+}
+
 /// <summary>
 /// Data shaped at run time, such as stored procedure results, must fill a typed model. A column that does not match
 /// must not turn into a zero on an issued document.
@@ -23,6 +38,9 @@ public sealed class ProcedureShapedModelTests : IAsyncLifetime
     {
         await _fixture.InitializeAsync();
         _fixture.Write("Record.cshtml", "@model Totals\n<p>@Model.TotalAmount|@Model.Orders|@Model.Note</p>");
+        _fixture.Write("Optional.cshtml", "@model Optional\n<p>@Model.Name|@Model.Note|@Model.Discount</p>");
+        _fixture.Write("Hidden.cshtml", "@model Hidden\n<p>@Model.Total|@Model.Count|@Model.Twice</p>");
+        _fixture.Write("Money.cshtml", "@model Money\n<p>@Model.Amount</p>");
         _fixture.Write("Class.cshtml", "@model TotalsClass\n<p>@Model.TotalAmount|@Model.Discount|@Model.Caption</p>");
     }
 
@@ -45,6 +63,31 @@ public sealed class ProcedureShapedModelTests : IAsyncLifetime
         var ex = await Assert.ThrowsAsync<ReportModelException>(() => _fixture.Engine.RenderHtmlAsync(report, data));
 
         Assert.Contains("totalAmount", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Nullable_values_need_no_column() =>
+        Assert.Contains("<p>a||</p>", await _fixture.Engine.RenderHtmlAsync("Optional.cshtml", Row(("Name", "a"))));
+
+    [Fact]
+    public async Task Private_setters_and_fields_are_filled_and_missed_when_absent()
+    {
+        var html = await _fixture.Engine.RenderHtmlAsync("Hidden.cshtml", Row(("Total", 5m), ("Count", 2)));
+
+        Assert.Contains("<p>5|2|10</p>", html);
+        var ex = await Assert.ThrowsAsync<ReportModelException>(
+            () => _fixture.Engine.RenderHtmlAsync("Hidden.cshtml", Row(("Totl", 5m))));
+        Assert.Contains("total", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("count", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task A_struct_that_could_only_be_left_empty_is_an_error()
+    {
+        var ex = await Assert.ThrowsAsync<ReportModelException>(
+            () => _fixture.Engine.RenderHtmlAsync("Money.cshtml", Row(("Amount", 5m))));
+
+        Assert.Contains("JsonConstructor", ex.Message);
     }
 
     [Fact]

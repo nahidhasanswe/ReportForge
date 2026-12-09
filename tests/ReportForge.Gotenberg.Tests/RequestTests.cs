@@ -110,6 +110,7 @@ public sealed class RequestTests
         {
             o.AllowedHosts.Add("my_files.internal");
             o.AllowedHosts.Add("cdn.example");
+            o.AllowedHosts.Add("[::1]");
         }, forge =>
         {
             forge.AddGotenbergPdfConverter("http://gotenberg.invalid:3000");
@@ -123,6 +124,8 @@ public sealed class RequestTests
         Assert.Contains(warnings.Messages, m => m.Contains("my_files.internal"));
         Assert.Contains("https://cdn.example:*", server.Body);
         Assert.DoesNotContain("my_files", server.Body);
+        Assert.Contains(warnings.Messages, m => m.Contains("[::1]"));
+        Assert.DoesNotContain("[::1]", server.Body);
     }
 
     [Fact]

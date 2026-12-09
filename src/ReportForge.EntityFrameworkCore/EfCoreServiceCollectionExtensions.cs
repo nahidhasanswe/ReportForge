@@ -29,7 +29,8 @@ public static class ReportForgeEfCoreServiceCollectionExtensions
             sp.GetRequiredService<TContext>(), sp.GetRequiredService<ReportPathResolver>()));
         services.TryAddScoped<ISpSchemaInspector>(sp => new SpSchemaInspector<TContext>(sp.GetRequiredService<TContext>()));
         services.TryAddScoped<ISpPreviewHandler>(sp => new SpPreviewHandler<TContext>(
-            sp.GetRequiredService<TContext>(), sp.GetRequiredService<IStoredProcedureExecutor>(), allowSpExecutionInPreview,
+            sp.GetRequiredService<TContext>(), sp.GetRequiredService<IStoredProcedureExecutor>(),
+            sp.GetRequiredService<IReportEngine>(), allowSpExecutionInPreview,
             sp.GetRequiredService<ILoggerFactory>().CreateLogger("AspNet.Core.ReportForge.Studio")));
         return services;
     }

@@ -42,17 +42,32 @@ public sealed class VerifierTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_file_of_a_type_that_is_not_served_is_not_called_missing()
+    public async Task A_file_of_a_type_that_is_not_served_fails_and_is_not_called_missing()
     {
-        Write("Pic.cshtml", "<img src=\"logo.bmp\"><img src=\"gone.png\">");
+        Write("Pic.cshtml", "<img src=\"logo.bmp\">");
         Write("Pic.sample.json", "{}");
         Write("logo.bmp", "bmp");
 
         var result = await Verify();
 
         Assert.False(result.Succeeded);
-        Assert.Equal(["gone.png"], result.Reports[0].MissingAssets);
+        Assert.Empty(result.Reports[0].MissingAssets);
+        Assert.Equal(["logo.bmp"], result.Reports[0].UnservedAssets);
         Assert.Contains("logo.bmp", result.ToString());
+    }
+
+    [Fact]
+    public async Task A_tenants_own_file_of_such_a_type_is_not_called_missing_either()
+    {
+        Write("Pic.cshtml", "<img src=\"only.bmp\">");
+        Write("Pic.sample.json", "{}");
+        Write("_Tenants/acme/only.bmp", "bmp");
+
+        var result = await Verify(new ReportVerifierOptions { Tenants = { "acme" } });
+
+        var tenant = result.Reports.Single(r => r.Tenant == "acme");
+        Assert.Equal(["only.bmp"], tenant.UnservedAssets);
+        Assert.Empty(tenant.MissingAssets);
     }
 
     [Fact]

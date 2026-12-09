@@ -37,8 +37,9 @@ internal static class ProcedureParameters
             var parameter = command.CreateParameter();
             parameter.ParameterName = name.StartsWith('@') ? name : "@" + name;
             parameter.Value = (value is JsonElement element ? Scalar(name, element) : value) ?? DBNull.Value;
-            // SqlClient would send "datetime", which rounds to 3 ms and starts in 1753.
-            if (parameter.Value is DateTime) parameter.DbType = DbType.DateTime2;
+            // SqlClient would send "datetime", which rounds to 3 ms and starts in 1753. Other providers choose well
+            // themselves, and some would take DateTime2 to mean something else.
+            if (parameter.Value is DateTime && parameter.GetType().Name == "SqlParameter") parameter.DbType = DbType.DateTime2;
             command.Parameters.Add(parameter);
         }
     }

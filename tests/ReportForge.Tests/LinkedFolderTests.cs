@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+
 namespace AspNet.Core.ReportForge.Tests;
 
 public sealed class LinkedFolderTests : IAsyncLifetime
@@ -25,6 +27,53 @@ public sealed class LinkedFolderTests : IAsyncLifetime
             html = await _fixture.Engine.RenderHtmlAsync("Alias/Linked.cshtml", null);
         }
         Assert.Contains("after the change", html);
+    }
+
+    [Fact]
+    public async Task A_link_inside_a_linked_folder_is_watched_too_and_loops_end()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        _fixture.Write("Other/Deep.cshtml", "<p>before</p>");
+        _fixture.Write("Real/keep.txt", "x");
+        string At(string path) => Path.Combine(_fixture.Root, path);
+        Directory.CreateSymbolicLink(At("Real/Sub"), At("Other"));
+        Directory.CreateSymbolicLink(At("Alias"), At("Real"));
+        Directory.CreateSymbolicLink(At("Other/Back"), At("Real"));   // a loop
+        Directory.CreateSymbolicLink(At("Other/Up"), _fixture.Root);
+        Assert.Contains("before", await _fixture.Engine.RenderHtmlAsync("Alias/Sub/Deep.cshtml", null));
+        await Task.Delay(1500);
+
+        _fixture.Write("Other/Deep.cshtml", "<p>after the change</p>");
+
+        var html = "";
+        for (var i = 0; i < 100 && !html.Contains("after"); i++)
+        {
+            await Task.Delay(100);
+            html = await _fixture.Engine.RenderHtmlAsync("Alias/Sub/Deep.cshtml", null);
+        }
+        Assert.Contains("after the change", html);
+    }
+
+    [Fact]
+    public async Task A_look_alike_of_the_tenant_folder_gives_no_assets()
+    {
+        _fixture.Write("_Tenants/acme/secret.css", "acme");
+        var assets = _fixture.Services.GetRequiredService<IReportAssetProvider>();
+
+        Assert.NotNull(assets.Find("secret.css", "acme"));
+        Assert.Null(assets.Find("_Tenant\u017f/acme/secret.css", "other"));
+        Assert.Null(assets.Find("_TENANTS/acme/secret.css"));
+    }
+
+    [Fact]
+    public async Task A_name_written_in_the_other_unicode_form_is_found()
+    {
+        var decomposed = "R\u00e9sum\u00e9".Normalize(System.Text.NormalizationForm.FormD) + ".cshtml";
+        _fixture.Write(decomposed, "<p>cv</p>");
+        var composed = decomposed.Normalize(System.Text.NormalizationForm.FormC);
+        if (!File.Exists(Path.Combine(_fixture.Root, composed))) return; // this file system keeps the forms apart
+
+        Assert.Contains("cv", await _fixture.Engine.RenderHtmlAsync(composed, null));
     }
 
     [Fact]

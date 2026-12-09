@@ -126,7 +126,7 @@ public static class ReportVerifier
                     if (options.CheckAssets)
                     {
                         var notFound = NotLoaded(assets, html, report.RelativePath, tenant)
-                            .ToLookup(path => !ReportAssetProvider.Serves(path) && File.Exists(Path.Combine(paths.Root, path)));
+                            .ToLookup(path => !ReportAssetProvider.Serves(path) && IsThere(paths.Root, path, tenant));
                         check = check with { MissingAssets = [.. notFound[false]], UnservedAssets = [.. notFound[true]] };
                     }
                     if (options.RenderPdf)
@@ -142,6 +142,10 @@ public static class ReportVerifier
         }
         return new ReportVerificationResult(checks);
     }
+
+    private static bool IsThere(string root, string path, string? tenant) =>
+        File.Exists(Path.Combine(root, path))
+        || (tenant is not null && File.Exists(Path.Combine(root, Security.Tenants.PathFor(tenant, path))));
 
     private static List<string> NotLoaded(IReportAssetProvider assets, string html, string reportPath, string? tenant)
     {

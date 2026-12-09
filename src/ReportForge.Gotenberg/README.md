@@ -34,8 +34,9 @@ builder.Services.AddReportForge().AddGotenbergPdfConverter("http://gotenberg:300
 ```
 - `--api-timeout` (default 30s) must cover `PdfTimeout`, and 5 minutes if you use background reports.
 - With `--chromium-deny-private-ips`, an internal host in `AllowedHosts` also needs `--chromium-allow-list`.
-- Host names in `AllowedHosts` may use only letters, digits, `-` and `.`. Chromium cannot express others, such as
-  names with `_`, in the policy applied to the document: they stay blocked and a warning is logged.
+- `AllowedHosts` entries may be names of letters, digits, `-` and `.`, or IPv4 addresses. Chromium cannot express
+  others, such as IPv6 addresses or names with `_`, in the policy applied to the document: they stay blocked and a
+  warning is logged.
 
 ## JavaScript
 Renders that set `EnableJavaScript` are **refused** unless you opt in:
@@ -57,7 +58,8 @@ a validator; use one such as veraPDF if you depend on it. PDF/A documents cannot
 
 ## What differs from in-process Chromium
 - Gotenberg keeps uploads in one flat folder, so referenced files are uploaded under new names: stylesheets,
-  `src` of images and scripts, video posters, SVG `use`, and CSS `url()`. **`srcset`, `<object data>` and paths built by scripts are not found.**
+  `src` of images and scripts, video posters, and CSS `url()`. **`srcset`, `<object data>`, SVG `<use>` and paths built by scripts are not found.** For `<use>`, put the symbols in
+  the report or its layout and refer to them as `#id`: Gotenberg's Chromium does not draw a sprite from another file.
 - Script and site rules are applied by a Content Security Policy added to each document. With scripts off, frames
   and `<object>` are blocked too. A `<meta http-equiv="refresh">` is not stopped by it.
 - Fonts not shipped with your reports come from the server's image, so output can differ.

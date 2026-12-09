@@ -49,6 +49,9 @@ public sealed class StudioHostNameTests
     [InlineData("Forwarded", "for=203.0.113.9")]
     [InlineData("X-Real-IP", "203.0.113.9")]
     [InlineData("Via", "1.1 proxy")]
+    [InlineData("X-Forwarded-Port", "443")]
+    [InlineData("X-Original-Proto", "http")]
+    [InlineData("X-Original-Host", "localhost")]
     public async Task Requests_passed_on_by_a_proxy_are_not_taken_for_local_ones(string header, string value)
     {
         await using var studio = await StudioHost.StartAsync(editing: true);

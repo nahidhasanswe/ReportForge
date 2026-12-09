@@ -7,7 +7,7 @@ namespace AspNet.Core.ReportForge.Data;
 
 /// <summary>The studio's <b>Run SP</b>. Only the procedure named by the report can be run.</summary>
 internal sealed class SpPreviewHandler<TContext>(
-    TContext db, IStoredProcedureExecutor executor, bool enabled, ILogger logger) : ISpPreviewHandler
+    TContext db, IStoredProcedureExecutor executor, IReportEngine engine, bool enabled, ILogger logger) : ISpPreviewHandler
     where TContext : DbContext
 {
     public bool Enabled => enabled;
@@ -41,7 +41,7 @@ internal sealed class SpPreviewHandler<TContext>(
         }
 
         var strategy = db.Database.CreateExecutionStrategy();
-        return await strategy.ExecuteAsync(async () =>
+        var data = await strategy.ExecuteAsync<(object? Model, string Json)>(async () =>
         {
             // A preview must not change data. This undoes ordinary changes; it cannot undo a COMMIT inside the
             // procedure or effects outside the database.
@@ -49,7 +49,7 @@ internal sealed class SpPreviewHandler<TContext>(
             try
             {
                 var model = await executor.ExecuteAsync(procedure.Name, parameters, procedure.ResultSets, cancellationToken);
-                return JsonSerializer.Serialize(model, ReadableJson.Indented);
+                return (model, JsonSerializer.Serialize(model, ReadableJson.Indented));
             }
             finally
             {
@@ -63,5 +63,23 @@ internal sealed class SpPreviewHandler<TContext>(
                 }
             }
         });
+
+        await CheckModelAsync(reportPath, data.Model, cancellationToken);
+        return data.Json;
+    }
+
+    // The preview draws from the JSON, which fills a model leniently. The application passes the data itself, which
+    // must fill it completely, so try that too and report what the application would meet.
+    private async Task CheckModelAsync(string reportPath, object? model, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await engine.RenderHtmlAsync(reportPath, model, cancellationToken: cancellationToken);
+        }
+        catch (Exception ex) when (ex is not (ReportModelException or OperationCanceledException))
+        {
+            // Not about the data's shape; the preview itself will show it.
+            logger.LogDebug(ex, "{Report} did not render with the procedure's data.", reportPath);
+        }
     }
 }

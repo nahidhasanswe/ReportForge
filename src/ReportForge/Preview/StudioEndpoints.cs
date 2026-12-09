@@ -101,7 +101,7 @@ internal static class StudioEndpoints
             var bytes = await File.ReadAllBytesAsync(Path.Combine(paths.Root, paths.Resolve(sample, ".sample.json")), cancellationToken);
             try
             {
-                json = StudioFileService.Decode(bytes);
+                json = StudioFileService.DecodeSample(bytes);
             }
             catch (DecoderFallbackException)
             {

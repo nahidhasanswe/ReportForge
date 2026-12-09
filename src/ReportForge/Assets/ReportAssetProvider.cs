@@ -44,9 +44,12 @@ internal sealed class ReportAssetProvider(ReportPathResolver paths) : IReportAss
         }
     }
 
+    // The file system may accept spellings of a name that the tenant rule above does not see, such as a long s for
+    // an s. Only what can be matched to the entries themselves is served.
     private string? Existing(string path)
     {
-        var fullPath = Path.Combine(paths.Root, path);
+        if (paths.AsOnDisk(path) is not { } found || (Tenants.Contains(found) && !Tenants.Contains(path))) return null;
+        var fullPath = Path.Combine(paths.Root, found);
         return File.Exists(fullPath) ? fullPath : null;
     }
 }

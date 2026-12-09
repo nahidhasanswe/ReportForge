@@ -11,6 +11,7 @@ using UglyToad.PdfPig;
 
 namespace AspNet.Core.ReportForge.EntityFrameworkCore.Tests;
 
+public sealed record Misspelt(int RowCont);
 public sealed record InvoiceHeader(string Number, string Customer, DateOnly IssuedOn, string? Notes);
 public sealed record InvoiceItem(string Description, int Quantity, decimal Price);
 public sealed record InvoiceModel(InvoiceHeader Header, List<InvoiceItem> Items);
@@ -153,6 +154,19 @@ public sealed class SqlServerTests(SqlDatabase database) : IClassFixture<SqlData
             JsonSerializer.Serialize(document.RootElement.GetProperty("parameters")));
         await Assert.ThrowsAsync<ReportDataException>(() => inspector.ScaffoldAsync("dbo.Audit"));
         await Assert.ThrowsAsync<ReportDataException>(() => inspector.ScaffoldAsync("nope'; DROP TABLE dbo.Audit; --"));
+    }
+
+    [SqlServerFact]
+    public async Task Run_sp_reports_data_that_would_not_fill_the_reports_model()
+    {
+        await using var app = await SpApp.StartAsync(database.ConnectionString);
+        app.Write("Typed.cshtml", "@model AspNet.Core.ReportForge.EntityFrameworkCore.Tests.Misspelt\n<p>@Model.RowCont</p>");
+        app.Write("Typed.sp.json", """{ "storedProcedure": "dbo.usp_ReadAudit", "parameters": {} }""");
+
+        var response = await Run(app, new { report = "Typed.cshtml" });
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Contains("rowCont", await response.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
     }
 
     private static Task<HttpResponseMessage> Run(SpApp app, object body, bool header = true)

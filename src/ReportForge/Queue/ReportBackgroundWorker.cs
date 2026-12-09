@@ -102,9 +102,17 @@ internal sealed class ReportBackgroundWorker(
     {
         foreach (var (id, job) in _unrecorded)
         {
-            if (await jobs.FindAsync(id, stoppingToken) is { IsFinished: false })
-                await FailAsync(job, "The report's progress could not be recorded.");
-            _unrecorded.TryRemove(id, out _);
+            // Each on its own: one record the store will not take must not keep the others, or expiry, waiting.
+            try
+            {
+                if (await jobs.FindAsync(id, stoppingToken) is { IsFinished: false })
+                    await FailAsync(job, "The report's progress could not be recorded.");
+                _unrecorded.TryRemove(id, out _);
+            }
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+            {
+                logger.LogWarning(ex, "Report job {Job} still could not be recorded.", id);
+            }
         }
     }
 
@@ -125,10 +133,11 @@ internal sealed class ReportBackgroundWorker(
                         if (job.IsFinished && job.FinishedAt < limit) await queue.RemoveAsync(job, stoppingToken);
                     await blobs.DeleteExpiredAsync(limit, stoppingToken);
                 }
-                // A timeout inside a store also surfaces as a cancellation, and must not end the cleaning.
-                catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+                // A timeout inside a store also surfaces as a cancellation, and must not end the cleaning. While
+                // stopping, whatever a store throws is of no consequence.
+                catch (Exception ex)
                 {
-                    logger.LogWarning(ex, "Expired report jobs could not be removed.");
+                    if (!stoppingToken.IsCancellationRequested) logger.LogWarning(ex, "Expired report jobs could not be removed.");
                 }
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));

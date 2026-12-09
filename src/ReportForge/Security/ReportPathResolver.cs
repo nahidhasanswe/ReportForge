@@ -72,7 +72,7 @@ internal sealed class ReportPathResolver
             {
                 var name = Path.GetFileName(entry);
                 if (name == parts[i]) { exact = name; break; }
-                if (name.Equals(parts[i], StringComparison.OrdinalIgnoreCase)) other = name;
+                if (SameName(name, parts[i])) other = name;
             }
             // Another spelling counts only where the file system itself takes it for the same entry.
             if ((exact ?? (Path.Exists(Path.Combine(current, parts[i])) ? other : null)) is not { } found) return null;
@@ -80,6 +80,20 @@ internal sealed class ReportPathResolver
             current = Path.Combine(current, found);
         }
         return string.Join('/', parts);
+    }
+
+    // Ignoring letter case, and whether accented letters are written as one character or two (macOS takes both).
+    private static bool SameName(string name, string requested)
+    {
+        if (name.Equals(requested, StringComparison.OrdinalIgnoreCase)) return true;
+        try
+        {
+            return name.Normalize().Equals(requested.Normalize(), StringComparison.OrdinalIgnoreCase);
+        }
+        catch (ArgumentException)
+        {
+            return false; // not well formed text
+        }
     }
 
     private static bool IsInside(string root, string path)

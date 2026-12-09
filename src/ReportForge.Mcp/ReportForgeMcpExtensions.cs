@@ -53,9 +53,13 @@ namespace AspNet.Core.ReportForge.Mcp
     {
         public static readonly object Passed = new();
 
-        // What proxies and tunnels add. Behind one on this machine, every caller would look local.
-        private static readonly string[] ProxyHeaders =
-            ["Forwarded", "Via", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-IP"];
+        // What proxies and tunnels add. Behind one on this machine, every caller would look local. The X-Original-*
+        // names are what ASP.NET's forwarded headers middleware leaves; see the studio's filter.
+        private static bool CameThroughProxy(IHeaderDictionary headers) =>
+            headers.Keys.Any(name => name.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase))
+            || headers.ContainsKey("Forwarded") || headers.ContainsKey("Via") || headers.ContainsKey("X-Real-IP")
+            || ((headers.ContainsKey("X-Original-Proto") || headers.ContainsKey("X-Original-Host"))
+                && !headers.ContainsKey("X-Original-For"));
 
         public static RequestDelegate Wrap(RequestDelegate next) => http =>
         {
@@ -72,7 +76,7 @@ namespace AspNet.Core.ReportForge.Mcp
         {
             if (!http.RequestServices.GetRequiredService<IHostEnvironment>().IsDevelopment()) return false;
             if (http.Connection.RemoteIpAddress is not { } remote || !IPAddress.IsLoopback(remote)) return false;
-            if (ProxyHeaders.Any(http.Request.Headers.ContainsKey)) return false;
+            if (CameThroughProxy(http.Request.Headers)) return false;
             // The names too: a web page can point its own host name at 127.0.0.1.
             if (!IsLocalName(http.Request.Host.Host)) return false;
 

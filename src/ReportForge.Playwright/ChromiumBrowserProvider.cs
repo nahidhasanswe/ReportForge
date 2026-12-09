@@ -25,6 +25,9 @@ internal sealed class ChromiumBrowserProvider(IOptions<PlaywrightPdfOptions> opt
     private IPlaywright? _playwright;
     private IBrowser? _browser;
     private Task<IBrowser>? _starting;
+    private readonly Lock _probe = new();
+    private Task _probing = Task.CompletedTask;
+    private Task _discarding = Task.CompletedTask;
     private bool _disposed;
 
     public async Task<IBrowser> GetAsync(CancellationToken cancellationToken)
@@ -73,8 +76,19 @@ internal sealed class ChromiumBrowserProvider(IOptions<PlaywrightPdfOptions> opt
         }
     }
 
-    /// <summary>Called after a render ran out of time: closes a browser that no longer answers.</summary>
-    public async Task DiscardIfHungAsync()
+    /// <summary>
+    /// Called after a render was given up on: replaces a browser that no longer answers. Callers share one check.
+    /// </summary>
+    public Task DiscardIfHungAsync()
+    {
+        lock (_probe)
+        {
+            if (_probing.IsCompleted) _probing = ProbeAsync();
+            return _probing;
+        }
+    }
+
+    private async Task ProbeAsync()
     {
         if (_browser is not { IsConnected: true } suspect || await AnswersAsync(suspect)) return;
 
@@ -83,7 +97,8 @@ internal sealed class ChromiumBrowserProvider(IOptions<PlaywrightPdfOptions> opt
         {
             if (_browser != suspect) return; // already replaced
             logger.LogWarning("Chromium stopped answering; closing it.");
-            await CloseAsync();
+            // Closing a hung browser takes a while. It is let go of first, so new renders do not wait for it.
+            _discarding = CloseAsync();
         }
         finally
         {
@@ -107,16 +122,23 @@ internal sealed class ChromiumBrowserProvider(IOptions<PlaywrightPdfOptions> opt
         }
     }
 
-    private async Task CloseAsync()
+    private Task CloseAsync()
     {
-        if (_browser is not null)
-        {
-            try { await _browser.CloseAsync().WaitAsync(CloseTimeout); }
-            catch (Exception ex) when (ex is PlaywrightException or System.TimeoutException) { /* gone or hung */ }
-            _browser = null;
-        }
-        _playwright?.Dispose();
+        // Taken before the first wait: whoever comes next must not be handed, or have closed under them, these two.
+        var (browser, playwright) = (_browser, _playwright);
+        _browser = null;
         _playwright = null;
+        return CloseAsync(browser, playwright);
+    }
+
+    private static async Task CloseAsync(IBrowser? browser, IPlaywright? playwright)
+    {
+        if (browser is not null)
+        {
+            try { await browser.CloseAsync().WaitAsync(CloseTimeout); }
+            catch (Exception ex) when (ex is PlaywrightException or System.TimeoutException) { /* gone or hung */ }
+        }
+        playwright?.Dispose();
     }
 
     public async ValueTask DisposeAsync()
@@ -129,6 +151,7 @@ internal sealed class ChromiumBrowserProvider(IOptions<PlaywrightPdfOptions> opt
             // A browser still starting must be closed too, not left running.
             if (_starting is not null) await _starting.ContinueWith(_ => { }, TaskScheduler.Default);
             await CloseAsync();
+            await _discarding.ContinueWith(_ => { }, TaskScheduler.Default);
         }
         finally
         {

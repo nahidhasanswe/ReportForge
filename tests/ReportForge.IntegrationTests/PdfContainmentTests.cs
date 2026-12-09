@@ -120,6 +120,72 @@ public sealed class PdfContainmentTests
     }
 
     [Fact]
+    public async Task An_svg_sprite_still_draws_when_assets_are_inlined()
+    {
+        await using var host = new PdfHost(o => o.InlineLocalAssets = true);
+        host.Write("s.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"><symbol id=\"i\" viewBox=\"0 0 200 40\">"
+            + "<text x=\"0\" y=\"30\" font-size=\"30\">SPRITE</text></symbol></svg>");
+        host.Write("S.cshtml", "<p>page</p><svg width=\"200\" height=\"40\"><use href=\"s.svg#i\"/></svg>");
+
+        var pdf = await host.Engine.RenderPdfAsync("S.cshtml");
+
+        Assert.Contains("SPRITE", Pdf.Read(pdf)[0].Text);
+    }
+
+    [Fact]
+    public async Task A_redirected_stylesheet_keeps_its_own_encoding()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var server = builder.Build();
+        server.MapGet("/old.css", () => Results.Redirect("/new/style.css"));
+        server.MapGet("/new/style.css", () => Results.Bytes(
+            Encoding.Latin1.GetBytes("@import 'more.css'; #x::after { content: 'caf\u00e9OK' }"), "text/css; charset=iso-8859-1"));
+        server.MapGet("/new/more.css", () => Results.Text("#y::after { content: 'BESIDE' }", "text/css"));
+        await server.StartAsync();
+        var address = server.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+        await using var host = new PdfHost(o => o.AllowedHosts.Add("127.0.0.1"));
+        host.Write("E.cshtml", $"<link rel=\"stylesheet\" href=\"{address}/old.css\"><p id=\"x\">a</p><p id=\"y\">b</p>");
+
+        var text = Pdf.Read(await host.Engine.RenderPdfAsync("E.cshtml"))[0].Text;
+
+        Assert.Contains("caf\u00e9OK", text);
+        Assert.Contains("BESIDE", text);
+    }
+
+    [Fact]
+    public async Task A_frozen_browser_is_replaced_even_if_callers_give_up_first()
+    {
+        if (OperatingSystem.IsWindows()) return; // needs SIGSTOP
+        await using var host = new PdfHost();
+        host.Write("Ok.cshtml", "<p>fine</p>");
+        await host.Engine.RenderPdfAsync("Ok.cshtml");
+        var browser = await host.Services.GetRequiredService<ChromiumBrowserProvider>().GetAsync(default);
+        var session = await browser.NewBrowserCDPSessionAsync();
+        var processes = (await session.SendAsync("SystemInfo.getProcessInfo"))!.Value.GetProperty("processInfo");
+        var pid = processes.EnumerateArray().First(p => p.GetProperty("type").GetString() == "browser").GetProperty("id").GetInt32();
+        void Signal(string name) => Process.Start("kill", [name, pid.ToString()]).WaitForExit();
+
+        Signal("-STOP");
+        try
+        {
+            byte[]? pdf = null;
+            for (var attempt = 0; attempt < 5 && pdf is null; attempt++)
+            {
+                using var impatient = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                try { pdf = await host.Engine.RenderPdfAsync("Ok.cshtml", null, cancellationToken: impatient.Token); }
+                catch (OperationCanceledException) { await Task.Delay(1000); }
+            }
+            Assert.NotNull(pdf);
+        }
+        finally
+        {
+            Signal("-KILL");
+        }
+    }
+
+    [Fact]
     public async Task A_frozen_browser_is_replaced()
     {
         if (OperatingSystem.IsWindows()) return; // needs SIGSTOP

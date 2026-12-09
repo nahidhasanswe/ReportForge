@@ -18,17 +18,50 @@ internal static class DynamicJsonModelBinder
     // For data nobody typed by hand: a column that does not match must not become a zero on the document.
     private static readonly JsonSerializerOptions CompleteDataOptions = new(SerializerOptions)
     {
-        RespectRequiredConstructorParameters = true,
+        IncludeFields = true,
         TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { RequireValues } },
     };
 
+    /// <summary>
+    /// What needs a column: a constructor parameter that has no default and cannot be null, and a settable property or
+    /// field of a value type that cannot be null. Anything nullable may be left out.
+    /// </summary>
     private static void RequireValues(JsonTypeInfo type)
     {
         if (type.Kind != JsonTypeInfoKind.Object) return;
         foreach (var property in type.Properties)
-            if (property is { Set: not null, AssociatedParameter: null, PropertyType.IsValueType: true }
-                && Nullable.GetUnderlyingType(property.PropertyType) is null)
-                property.IsRequired = true;
+        {
+            if (property.AssociatedParameter is { } parameter)
+            {
+                property.IsRequired = !parameter.HasDefaultValue && !parameter.IsNullable;
+                continue;
+            }
+            // A private setter is still the way the value is meant to get in.
+            if (property.Set is null && property.Get is not null && property.AttributeProvider is PropertyInfo declared
+                && declared.DeclaringType!.GetProperty(declared.Name,
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)?.GetSetMethod(nonPublic: true) is { } setter)
+            {
+                property.Set = (target, value) => setter.Invoke(target, [value]);
+            }
+            property.IsRequired = property.Set is not null && property.PropertyType.IsValueType
+                && Nullable.GetUnderlyingType(property.PropertyType) is null;
+        }
+        RefuseEmptyStructs(type);
+    }
+
+    // A struct is made without its constructor unless that is marked, so what only the constructor sets stays zero.
+    private static void RefuseEmptyStructs(JsonTypeInfo type)
+    {
+        if (!type.Type.IsValueType) return;
+        var constructors = type.Type.GetConstructors();
+        if (constructors.Any(c => c.IsDefined(typeof(JsonConstructorAttribute)))) return;
+
+        var lost = constructors.SelectMany(c => c.GetParameters())
+            .FirstOrDefault(parameter => !type.Properties.Any(property => property.Set is not null
+                && property.Name.Equals(parameter.Name, StringComparison.OrdinalIgnoreCase)));
+        if (lost is not null)
+            throw new NotSupportedException(
+                $"Mark the constructor of {type.Type.FullName} with [JsonConstructor], or '{lost.Name}' cannot be set.");
     }
 
     /// <summary>Templates without <c>@model</c> compile to <c>object</c> and get an ExpandoObject.</summary>
@@ -82,7 +115,7 @@ internal static class DynamicJsonModelBinder
             return JsonSerializer.Deserialize(
                 JsonSerializer.SerializeToUtf8Bytes(model, SerializerOptions), modelType, CompleteDataOptions);
         }
-        catch (Exception ex) when (ex is JsonException or NotSupportedException)
+        catch (Exception ex) when (ex is JsonException or NotSupportedException or InvalidOperationException)
         {
             throw new ReportModelException($"The data does not fill {modelType.FullName}: {ex.Message}", ex);
         }

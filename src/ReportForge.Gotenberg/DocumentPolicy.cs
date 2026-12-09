@@ -28,14 +28,14 @@ internal static partial class DocumentPolicy
     }
 
     /// <summary>
-    /// Whether a policy can name the host. Chromium ignores names with other characters, such as '_', and anything
-    /// else could add a directive of its own.
+    /// Whether a policy can name the host. Chromium ignores IPv6 addresses and names with other characters, such as
+    /// '_', and anything else could add a directive of its own.
     /// </summary>
     public static bool CanAllow(string host) => HostName().IsMatch(host);
 
     [GeneratedRegex(@"\A(?:\s|﻿|<!--.*?-->)*<!doctype[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
     private static partial Regex LeadingDoctype();
 
-    [GeneratedRegex(@"\A[A-Za-z0-9.-]+\z|\A\[[0-9A-Fa-f:]+\]\z")]
+    [GeneratedRegex(@"\A[A-Za-z0-9.-]+\z")]
     private static partial Regex HostName();
 }

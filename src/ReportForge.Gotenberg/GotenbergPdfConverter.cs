@@ -103,7 +103,7 @@ internal sealed class GotenbergPdfConverter(
         });
         foreach (var host in options.Value.AllowedHosts.Where(host => !DocumentPolicy.CanAllow(host)))
         {
-            logger.LogWarning("{Report}: Gotenberg cannot allow the host {Host}; only letters, digits, '-' and '.' work. " +
+            logger.LogWarning("{Report}: Gotenberg cannot allow the host {Host}; only names of letters, digits, '-' and '.', and IPv4 addresses, work. " +
                 "What the report loads from it is blocked.", request.ReportPath, host);
         }
         html = DocumentPolicy.Apply(html, settings.EnableJavaScript, options.Value.AllowedHosts);

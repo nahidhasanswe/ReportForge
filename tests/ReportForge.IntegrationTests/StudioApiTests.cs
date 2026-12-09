@@ -147,6 +147,20 @@ public sealed class StudioApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_utf16_sample_opens_and_is_saved_as_utf8()
+    {
+        var file = Path.Combine(_host.Root, "Plain.sample.json");
+        File.WriteAllText(file, """{"a":"caf\u00e9"}""", System.Text.Encoding.Unicode);
+
+        var read = await Client.GetFromJsonAsync<JsonElement>("api/sample?report=Plain.cshtml");
+        await _host.PostAsync("api/save-sample", new { report = "Plain.cshtml", json = read.GetProperty("json").GetString(),
+            version = read.GetProperty("version").GetString() });
+
+        Assert.Equal("""{"a":"caf\u00e9"}""", read.GetProperty("json").GetString());
+        Assert.Equal(System.Text.Encoding.UTF8.GetBytes("""{"a":"caf\u00e9"}"""), File.ReadAllBytes(file));
+    }
+
+    [Fact]
     public async Task Invalid_json_is_not_saved()
     {
         var response = await _host.PostAsync("api/save-sample", new { report = "Sales/Order.cshtml", json = "{ nope" });

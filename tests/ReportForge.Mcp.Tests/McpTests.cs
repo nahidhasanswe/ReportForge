@@ -139,7 +139,7 @@ public sealed class McpTests
         Assert.Equal(HttpStatusCode.Forbidden, await development.Probe(origin: "https://attacker.test"));
         Assert.Equal(HttpStatusCode.Forbidden, await development.Probe(origin: "http://localhost:1"));
         Assert.Equal(HttpStatusCode.Forbidden, await development.Probe(hostName: "attacker.test"));
-        foreach (var header in new[] { "X-Forwarded-For", "Forwarded", "X-Real-IP", "Via" })
+        foreach (var header in new[] { "X-Forwarded-For", "Forwarded", "X-Real-IP", "Via", "X-Forwarded-Port", "X-Original-Proto" })
             Assert.Equal(HttpStatusCode.Forbidden, await development.Probe(header: header));
         Assert.Equal(HttpStatusCode.Forbidden, await production.Probe());
     }
