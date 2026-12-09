@@ -37,6 +37,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ReportForge.DurableCrashHos
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ReportForge.Authentication", "src\ReportForge.Authentication\ReportForge.Authentication.csproj", "{C110B65E-940C-407D-9EF7-45AE8889C06F}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ReportForge.Authentication.Tests", "tests\ReportForge.Authentication.Tests\ReportForge.Authentication.Tests.csproj", "{DB5ECA7B-9E42-404C-8A40-2BB446D97600}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -215,6 +217,18 @@ Global
 		{C110B65E-940C-407D-9EF7-45AE8889C06F}.Release|x64.Build.0 = Release|Any CPU
 		{C110B65E-940C-407D-9EF7-45AE8889C06F}.Release|x86.ActiveCfg = Release|Any CPU
 		{C110B65E-940C-407D-9EF7-45AE8889C06F}.Release|x86.Build.0 = Release|Any CPU
+		{DB5ECA7B-9E42-404C-8A40-2BB446D97600}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DB5ECA7B-9E42-404C-8A40-2BB446D97600}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DB5ECA7B-9E42-404C-8A40-2BB446D97600}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{DB5ECA7B-9E42-404C-8A40-2BB446D97600}.Debug|x64.Build.0 = Debug|Any CPU
+		{DB5ECA7B-9E42-404C-8A40-2BB446D97600}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{DB5ECA7B-9E42-404C-8A40-2BB446D97600}.Debug|x86.Build.0 = Debug|Any CPU
+		{DB5ECA7B-9E42-404C-8A40-2BB446D97600}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DB5ECA7B-9E42-404C-8A40-2BB446D97600}.Release|Any CPU.Build.0 = Release|Any CPU
+		{DB5ECA7B-9E42-404C-8A40-2BB446D97600}.Release|x64.ActiveCfg = Release|Any CPU
+		{DB5ECA7B-9E42-404C-8A40-2BB446D97600}.Release|x64.Build.0 = Release|Any CPU
+		{DB5ECA7B-9E42-404C-8A40-2BB446D97600}.Release|x86.ActiveCfg = Release|Any CPU
+		{DB5ECA7B-9E42-404C-8A40-2BB446D97600}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -234,5 +248,6 @@ Global
 		{8F228EFA-3FC1-4BD3-BAA5-62F841CFD939} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{5FAF3F89-8E07-457D-9B6A-F32E3BBCD0D5} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{C110B65E-940C-407D-9EF7-45AE8889C06F} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{DB5ECA7B-9E42-404C-8A40-2BB446D97600} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal
