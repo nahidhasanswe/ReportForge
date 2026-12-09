@@ -208,14 +208,31 @@
 
   // One sign-in dialog however many requests got a 401. Resolves once the session cookie is set.
   let signingIn = null;
-  function signIn(hint) {
+  async function signIn(hint) {
+    // The studio's own 401 has no body; the session endpoint (when the host maps it) says which sign-in methods exist.
+    if (!hint || !Array.isArray(hint.methods)) {
+      try {
+        const r = await fetch(base + 'api/session');
+        if (r.status === 401) hint = await r.json();
+      } catch { /* an older host: offer every method */ }
+    }
     if (signingIn) return signingIn;
     const dialog = $('signin'), kind = $('signinKind'), user = $('signinUser'), secret = $('signinSecret'), error = $('signinError');
     const labels = { token: 'Token', apiKey: 'API key', basic: 'Password' };
+    const titles = { token: 'Bearer token', apiKey: 'API key', basic: 'Username and password' };
+    // Only the methods the server has set up; an older server that names none gets all three.
+    const methods = hint && Array.isArray(hint.methods) ? hint.methods : ['token', 'apiKey', 'basic'];
+    kind.replaceChildren(...methods.map(m => new Option(titles[m] || m, m)));
+    const hasForm = methods.length > 0;
+    for (const el of [user, secret, $('signinSubmit')]) el.disabled = !hasForm;
+    kind.parentElement.hidden = methods.length < 2;      // one method: no choice to make
+    $('signinSubmit').hidden = !hasForm;
     const update = () => {
-      user.hidden = kind.value !== 'basic';
+      user.hidden = !hasForm || kind.value !== 'basic';
       user.required = !user.hidden;
-      secret.placeholder = labels[kind.value];
+      secret.hidden = !hasForm;
+      secret.required = hasForm;
+      secret.placeholder = labels[kind.value] || 'Credential';
     };
     kind.onchange = update;
     update();
@@ -235,7 +252,7 @@
         event.preventDefault();
         const headers = { 'X-ReportForge': '1' };
         if (kind.value === 'token') headers.Authorization = 'Bearer ' + secret.value;
-        else if (kind.value === 'apiKey') headers[hint.apiKeyHeader || 'X-Api-Key'] = secret.value;
+        else if (kind.value === 'apiKey') headers[(hint && hint.apiKeyHeader) || 'X-Api-Key'] = secret.value;
         else headers.Authorization = 'Basic ' + btoa(unescape(encodeURIComponent(user.value + ':' + secret.value)));
         error.textContent = '';
         try {
@@ -250,7 +267,7 @@
       };
       dialog.addEventListener('cancel', event => event.preventDefault());   // the studio is unusable without a session
       if (!dialog.open) dialog.showModal();
-      secret.focus();
+      if (hasForm) (user.hidden ? secret : user).focus();
     });
   }
 

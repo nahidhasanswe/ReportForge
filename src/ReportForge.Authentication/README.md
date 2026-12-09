@@ -17,3 +17,16 @@ builder.Services.AddReportForgeAuthentication(o => o.ClaimTypes.Tenant.Add("tid"
 | `ReportForge.Admin` | the studio cookie, plus the `AdminRole` role |
 
 Claim types for user id, tenant and roles are set on `ReportForgeAuthenticationOptions.ClaimTypes`.
+
+## Studio sign-in dialog follows the registered schemes
+
+The 401 from `GET /report-studio/api/session` includes `methods` (`token` for Bearer, `apiKey`, `basic`) and `challenges` (OIDC / Windows redirect providers). The studio shows only those: an API-key-only host asks for just the API key, a JWT-only host for just a bearer token, and an OIDC-only host shows a single sign-in link that redirects to the provider and back.
+
+## Try OIDC locally
+
+```
+dotnet run --project samples/ReportForge.DemoIdp      # mock identity provider, http://localhost:5300
+dotnet run --project samples/ReportForge.OidcDemo     # app, http://localhost:5399/report-studio/
+```
+
+Sign in as `alice` / `alice-pw` (admin) or `bob` / `bob-pw`. The mock IdP is for local testing only.

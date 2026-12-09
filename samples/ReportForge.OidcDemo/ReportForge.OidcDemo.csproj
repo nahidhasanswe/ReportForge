@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="../../src/ReportForge/ReportForge.csproj" />
+    <ProjectReference Include="../../src/ReportForge.Authentication/ReportForge.Authentication.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The shared report templates use these model types. -->
+    <Compile Include="../ReportForge.DemoApp/Models.cs" Link="Models.cs" />
+  </ItemGroup>
+  <Import Project="../../src/ReportForge/build/AspNet.Core.ReportForge.targets" />
+</Project>

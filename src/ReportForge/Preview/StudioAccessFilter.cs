@@ -39,7 +39,9 @@ internal sealed class StudioAccessFilter(
         }
 
         // Reads too: a host application's CORS policy may let another site's page read the answers.
-        if (CrossSite.IsCrossSite(http.Request)) return Refuse("Cross-site request rejected.");
+        // A page load by link or redirect (the return from a sign-in provider) cannot be read by the other site.
+        if (!CrossSite.IsTopLevelNavigation(http.Request) && CrossSite.IsCrossSite(http.Request))
+            return Refuse("Cross-site request rejected.");
         if (!HttpMethods.IsGet(http.Request.Method) && !http.Request.Headers.ContainsKey(RequestHeader))
             return Refuse("Cross-site request rejected.");
 

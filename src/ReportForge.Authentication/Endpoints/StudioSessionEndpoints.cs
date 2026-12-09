@@ -173,7 +173,12 @@ public static class StudioSessionEndpoints
         var providers = new List<string>();
         if (registry.Schemes.Contains(ReportForgeSchemes.OpenIdConnect)) providers.Add("oidc");
         if (await http.RequestServices.GetRequiredService<IAuthenticationSchemeProvider>().GetSchemeAsync(WindowsScheme) is not null) providers.Add("windows");
-        return Results.Json(new { message = "Sign in required.", apiKeyHeader = options.ApiKeyHeader, challenges = providers },
+        // The credential forms the studio should offer: only the ones whose scheme the host registered.
+        var methods = new List<string>();
+        if (registry.Schemes.Contains(ReportForgeSchemes.Bearer)) methods.Add("token");
+        if (registry.Schemes.Contains(ReportForgeSchemes.ApiKey)) methods.Add("apiKey");
+        if (registry.Schemes.Contains(ReportForgeSchemes.Basic)) methods.Add("basic");
+        return Results.Json(new { message = "Sign in required.", apiKeyHeader = options.ApiKeyHeader, methods, challenges = providers },
             statusCode: StatusCodes.Status401Unauthorized);
     }
 

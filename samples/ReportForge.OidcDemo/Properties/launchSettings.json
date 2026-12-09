@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "OidcDemo": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:5399",
+      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development" }
+    }
+  }
+}

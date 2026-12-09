@@ -9,6 +9,15 @@ namespace AspNet.Core.ReportForge.Preview;
 internal static class CrossSite
 {
     /// <summary>
+    /// True for a page load the user's browser made by following a link or a redirect (for example back from a
+    /// sign-in provider). Another site can send the user here but cannot read the page, so it is not an attack.
+    /// </summary>
+    public static bool IsTopLevelNavigation(HttpRequest request) =>
+        HttpMethods.IsGet(request.Method)
+        && request.Headers["Sec-Fetch-Mode"].ToString().Equals("navigate", StringComparison.OrdinalIgnoreCase)
+        && request.Headers["Sec-Fetch-Dest"].ToString().Equals("document", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// True if the browser says the request is from another site, or its Origin is not this server's own.
     /// A request with neither header (a tool, not a browser page) is not cross-site.
     /// </summary>

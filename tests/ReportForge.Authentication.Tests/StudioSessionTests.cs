@@ -153,6 +153,18 @@ public sealed class StudioSessionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Unauthorized_answer_lists_only_the_sign_in_methods_the_host_registered()
+    {
+        using var client = _host.NewClient();
+        var body = await (await client.GetAsync("api/session")).Content.ReadFromJsonAsync<JsonElement>();
+        var methods = body.GetProperty("methods").EnumerateArray().Select(m => m.GetString()).ToArray();
+        // The test host registers only cookie and a custom scheme, so no credential method is offered.
+        Assert.Equal(JsonValueKind.Array, body.GetProperty("methods").ValueKind);
+        Assert.Empty(methods);
+        Assert.Empty(body.GetProperty("challenges").EnumerateArray());
+    }
+
+    [Fact]
     public async Task Works_under_a_path_base()
     {
         await using var host = await SessionHost.StartAsync("/app");
