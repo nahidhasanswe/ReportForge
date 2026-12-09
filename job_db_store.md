@@ -203,3 +203,73 @@ Add a `ReportJobState` value? Not needed: `Queued`/`Running` plus the lease colu
 - **Tests added for this:** two workers racing to complete the same job (one wins, one PDF, one Completed record);
   crash after PDF written but before recording (job becomes Completed with no second render, verified by a counting
   renderer); clean stop with a render shorter than `ShutdownTimeout` (renders once, never re-queued).
+
+---
+
+# Review additions: gaps and improvements
+
+## A. Missing from the plan and must be added
+1. **Blob "exists" check.** Crash recovery (decision 3) needs to ask whether a job's PDF is already stored, but `IReportBlobStore`
+   has only Write/OpenRead/Delete/DeleteExpired. Add `Task<long?> GetLengthAsync(name)` as a default interface member
+   (returns null if absent; default impl opens and measures), and implement it in `FileReportBlobStore` (it already writes `.partial`
+   then `File.Move(overwrite: true)`, so an existing `.pdf` is complete).
+2. **Time source for leases.** Lease expiry compared with each instance's own clock breaks with clock skew. Compute
+   `LeaseExpiresAt` and the expiry check in the database (`SYSDATETIMEOFFSET()` / `now()`), not in C#.
+3. **Transient database failures.** Claim/renew/complete run in loops and must survive a DB outage: retry with capped exponential
+   backoff, never exit the worker, log once per outage. If the app uses `EnableRetryOnFailure`, manual transactions
+   (enqueue + payload, claim) must be wrapped in `context.Database.CreateExecutionStrategy().ExecuteAsync`, or EF throws.
+   A failed heartbeat is not a lost lease: only a `false` return (0 rows) means lost; errors keep retrying until `LeaseExpiresAt`.
+4. **Shutdown timeout conflict.** .NET's default `HostOptions.ShutdownTimeout` is 30 s but `PdfTimeout` is 5 min. The plan's
+   "let renders finish" cannot hold by default. Specify: on stop, wait up to `min(ShutdownTimeout, remaining)`; anything
+   unfinished is released (not failed), and startup logs a warning when `ShutdownTimeout < PdfTimeout`. Document raising it
+   (also for IIS/Kubernetes `terminationGracePeriodSeconds`).
+5. **Attempt accounting on release.** `ClaimNextAsync` increments `Attempts`; a clean release must decrement it, or five
+   deploys would exhaust `MaxAttempts` for a long job.
+6. **Payload lifecycle and privacy.** The payload holds report data at rest. Delete it on Completed **and** Failed, and on the
+   cleanup pass (cascade from `ReportJobs`). Document that the DB then holds sensitive data (encryption at rest, restricted
+   login). Add a payload `Version` column so a future format change can still read, or fail cleanly on, old rows.
+7. **Bad payload.** If a stored payload cannot be deserialized or the report no longer exists (template removed between
+   enqueue and run), fail that job immediately with a clear error and **do not** consume retries; only crashes/lease losses retry.
+8. **Cleanup in durable mode.** The current cleanup (`ReportBackgroundWorker.CleanAsync`) calls `ListAsync` and removes by
+   `FinishedAt`. Add store-side `RemoveFinishedBeforeAsync(cutoff)` (one `ExecuteDelete`) so cleanup is not a full table scan, and run
+   it on one instance at a time is unnecessary since it is idempotent. Also reap orphan PDFs whose job row no longer exists.
+9. **Registration safety.** Today a wrong order (`AddBackgroundReportQueue` before the EF store) silently keeps the in-memory
+   store. In durable mode, fail fast: `Durable = true` with a store that is not `IDurableReportJobStore` throws at startup
+   (`ValidateOnStart`), instead of quietly losing jobs.
+10. **Blob store must be durable and shared.** Fail or warn at startup when `Durable` is on and the blob store is the local file
+    store in a multi-instance setup; document that PDFs on a container's local disk are lost on redeploy, which makes
+    `Completed` jobs un-downloadable even though the record survives. Provide the S3/Azure blob store as a named follow-up.
+11. **Rollout and rollback.** Turning `Durable` on with in-memory leftovers is a no-op, but turning it **off** again leaves
+    `Queued` rows nobody will claim. Document: drain first, or on startup in non-durable mode log how many orphaned
+    `Queued` rows exist. Include the migration order (deploy schema first, then the code).
+12. **Observability.** Log claim/requeue/release/poison events with job id and attempt; expose counters (queued, running,
+    failed, requeued, age of oldest queued job) via `System.Diagnostics.Metrics`; add an `IHealthCheck` that fails when the oldest
+    queued job exceeds a threshold or the store is unreachable.
+13. **Public API surface.** Expose `Attempts` on `ReportJob` as an init property (non-breaking), keep it out of the HTTP status
+    JSON unless wanted. Update `docs/PROJECT_STRUCTURE.md` line 137 ("Background jobs are held in memory and lost on restart"),
+    the XML docs on `IReportQueue`/`IReportJobStore` ("The queue lives in this process..."), and add a CHANGELOG/README upgrade note.
+14. **Process-level test.** The "crash" test above should include one real test that launches the DemoApp as a child process,
+    `kill -9`s it mid-render, restarts it, and asserts completion, since in-process simulation cannot prove the lease/requeue path.
+
+## B. Improvement ideas (optional, ranked by value)
+1. **Retry backoff**: `NotBefore` column; a crashed job waits 5 s, 30 s, 2 min... before the next attempt, so a poison job does not
+   spin and a flapping DB does not cause a retry storm.
+2. **Cancel a job**: `DELETE /jobs/{id}` currently refuses unfinished jobs (409). With a DB queue, cancelling a `Queued` job is one
+   conditional update; cancelling a `Running` one sets a flag the heartbeat observes.
+3. **Idempotency key on enqueue**: optional `ReportJobSubmission.IdempotencyKey` with a unique index per owner, so a client
+   that retries a timed-out POST does not create two jobs (this is the other half of "run once").
+4. **Fair scheduling**: claim ordered by `CreatedAt`, but round-robin across owners so one owner's 50 jobs do not starve others; optional `Priority` column.
+5. **Cheaper wake-ups**: adaptive polling (fast while busy, back off to 10 s idle), and optionally PostgreSQL `LISTEN/NOTIFY` / SQL Server
+   Service Broker later; also let `WatchAsync`/SSE across instances rely on the same poll.
+6. **Dead-letter view**: keep jobs that exhausted `MaxAttempts` visible (state Failed, attempts, last error) and add an admin
+   `Requeue` operation for them.
+7. **Batch/bulk enqueue** and **scheduled jobs** (`RunAt` column reuses `NotBefore`).
+8. **Provider matrix**: ship `SqlServerClaimStrategy` first, then PostgreSQL (`FOR UPDATE SKIP LOCKED`), and a portable fallback
+   (optimistic `UPDATE ... WHERE State = Queued` loop with row-version) for SQLite/MySQL.
+9. **Outbox-style enqueue**: let callers enqueue inside their own business transaction (`EnqueueAsync(submission, DbContext)`) so the job exists if
+   and only if their data committed.
+10. **Payload compression** (gzip, `varbinary(max)`) for large models; **max payload size** option distinct from `MaxRequestModelLength`.
+
+## C. Suggested order of delivery
+Phase 1 store and table, then Phase 2a (payload + claim/lease + clean-stop release), then 2b (crash recovery + blob check + fencing),
+then A.3/A.8/A.9 hardening, then B.1-B.3. Each step ships behind `Durable = false` so existing behaviour never changes.

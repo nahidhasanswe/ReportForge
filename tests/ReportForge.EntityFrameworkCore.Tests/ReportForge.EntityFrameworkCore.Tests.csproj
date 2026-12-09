@@ -14,6 +14,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/ReportForge.EntityFrameworkCore/ReportForge.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../src/ReportForge.Playwright/ReportForge.Playwright.csproj" />
+    <!-- Built first, started as a process by the crash test; nothing is referenced from it. -->
+    <ProjectReference Include="../ReportForge.DurableCrashHost/ReportForge.DurableCrashHost.csproj" ReferenceOutputAssembly="false" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

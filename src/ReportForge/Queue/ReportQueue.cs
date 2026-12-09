@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using System.Text.Json;
 using System.Threading.Channels;
 using Microsoft.Extensions.Options;
 
@@ -16,6 +17,19 @@ internal sealed class ReportQueue(
         Channel.CreateBounded<QueuedReport>(new BoundedChannelOptions(settings.Value.Capacity));
     private readonly SemaphoreSlim _admission = new(1);
     private readonly ConcurrentDictionary<string, TaskCompletionSource> _changes = new(StringComparer.Ordinal);
+    private TaskCompletionSource _work = NewSignal();
+
+    // Property names as written: templates reading the model by name are case-sensitive.
+    private static readonly JsonSerializerOptions PayloadJson = new(JsonSerializerDefaults.General);
+
+    private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>The store as a queue, when the options ask for jobs that outlive the process. Null otherwise.</summary>
+    public IDurableReportJobStore? Durable { get; } = settings.Value.Durable
+        ? jobs as IDurableReportJobStore ?? throw new InvalidOperationException(
+            "ReportQueueOptions.Durable needs an IDurableReportJobStore, for example AddReportForgeEfCoreJobStore " +
+            "called before AddBackgroundReportQueue. Otherwise jobs would be lost without a word.")
+        : null;
 
     public ChannelReader<QueuedReport> Reader => _channel.Reader;
 
@@ -44,6 +58,16 @@ internal sealed class ReportQueue(
 
             var job = new ReportJob(RandomNumberGenerator.GetHexString(32, lowercase: true),
                 submission.ReportPath, submission.Owner, ReportJobState.Queued, DateTimeOffset.UtcNow);
+            if (Durable is { } durable)
+            {
+                // Checked before the insert, so a model that cannot be stored is refused here, not when a worker finds it.
+                var payload = ToPayload(submission);
+                if (await durable.CountQueuedAsync(cancellationToken) >= _options.Capacity)
+                    throw new ReportQueueFullException("The report queue is full. Try again later.");
+                await durable.EnqueueAsync(job, payload, cancellationToken);
+                SignalWork();
+                return job;
+            }
             await jobs.SaveAsync(job, cancellationToken);
             if (_channel.Writer.TryWrite(new QueuedReport(job, submission))) return job;
 
@@ -77,7 +101,13 @@ internal sealed class ReportQueue(
                 yield return job;
             }
             if (job.IsFinished) yield break;
-            await changed.WaitAsync(cancellationToken);
+            if (Durable is null) await changed.WaitAsync(cancellationToken);
+            else
+            {
+                // Another process may be the one changing it, and cannot wake us: look again now and then.
+                try { await changed.WaitAsync(_options.PollInterval, cancellationToken); }
+                catch (TimeoutException) { }
+            }
         }
     }
 
@@ -107,6 +137,35 @@ internal sealed class ReportQueue(
         await blobs.DeleteAsync(job.Id, cancellationToken);
         await jobs.RemoveAsync(job.Id, cancellationToken);
         if (_changes.TryRemove(job.Id, out var changed)) changed.TrySetResult();
+    }
+
+    /// <summary>Wakes whoever is watching the job.</summary>
+    public void NotifyChanged(string jobId)
+    {
+        if (_changes.TryRemove(jobId, out var changed)) changed.TrySetResult();
+    }
+
+    /// <summary>Completes when a job may be waiting. Take it before looking, so that nothing in between is missed.</summary>
+    public Task WorkAvailable => _work.Task;
+
+    /// <summary>Tells the workers in this process that a job was queued.</summary>
+    public void SignalWork() => Interlocked.Exchange(ref _work, NewSignal()).TrySetResult();
+
+    private static ReportJobPayload ToPayload(ReportJobSubmission submission)
+    {
+        var json = submission.Json;
+        if (submission.Model is { } model)
+        {
+            try { json = JsonSerializer.Serialize(model, model.GetType(), PayloadJson); }
+            catch (Exception ex) when (ex is NotSupportedException or JsonException or InvalidOperationException)
+            {
+                throw new ArgumentException(
+                    "The model cannot be stored as JSON, and a job that outlives the process must be. Pass data that serializes, or JSON.",
+                    nameof(submission), ex);
+            }
+        }
+        var options = submission.Options is null ? null : JsonSerializer.Serialize(submission.Options, PayloadJson);
+        return new ReportJobPayload(json, options);
     }
 
     public void Complete() => _channel.Writer.TryComplete();

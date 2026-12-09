@@ -26,6 +26,9 @@ public static class ReportForgeQueueExtensions
             .Validate(o => o.MaxRequestModelLength > 0, "MaxRequestModelLength must be at least 1.")
             .Validate(o => o.Retention > TimeSpan.Zero && o.PdfTimeout > TimeSpan.Zero, "Retention and PdfTimeout must be positive.")
             .Validate(o => !string.IsNullOrWhiteSpace(o.ResultsDirectory), "ResultsDirectory must be set.")
+            .Validate(o => o.PollInterval > TimeSpan.Zero && o.LeaseDuration > o.PollInterval,
+                "PollInterval must be positive and shorter than LeaseDuration.")
+            .Validate(o => o.MaxAttempts > 0, "MaxAttempts must be at least 1.")
             .ValidateOnStart();
         if (configure is not null) options.Configure(configure);
 

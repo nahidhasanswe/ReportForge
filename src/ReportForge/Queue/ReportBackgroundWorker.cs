@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -9,7 +10,7 @@ namespace AspNet.Core.ReportForge.Queue;
 internal sealed class ReportBackgroundWorker(
     ReportQueue queue, IReportEngine engine, IReportJobStore jobs, IReportBlobStore blobs,
     IOptions<ReportQueueOptions> settings, IOptions<ReportForgeOptions> reportSettings,
-    ILogger<ReportBackgroundWorker> logger) : BackgroundService
+    IOptions<HostOptions> hostSettings, ILogger<ReportBackgroundWorker> logger) : BackgroundService
 {
     private const string Interrupted = "The application stopped before the report finished.";
     private readonly ReportQueueOptions _options = settings.Value;
@@ -21,8 +22,22 @@ internal sealed class ReportBackgroundWorker(
 
     internal int UnrecordedCount => _unrecorded.Count;
 
+    // Cancelled when the host's time to stop has run out: renders still going are then given back to the queue.
+    private readonly CancellationTokenSource _abort = new();
+
     public override async Task StartAsync(CancellationToken cancellationToken)
     {
+        if (queue.Durable is not null)
+        {
+            // Jobs left running by an earlier run are not failed here: their leases pass and they are queued again.
+            if (hostSettings.Value.ShutdownTimeout < _options.PdfTimeout)
+                logger.LogWarning(
+                    "The host waits {Wait} for work to stop, less than the PDF timeout of {Timeout}. A report still printing " +
+                    "when the application stops is printed again after it starts. Raise HostOptions.ShutdownTimeout to avoid that.",
+                    hostSettings.Value.ShutdownTimeout, _options.PdfTimeout);
+            await base.StartAsync(cancellationToken);
+            return;
+        }
         // Left by an earlier run, if the job store kept them. Their data is gone, so they cannot run.
         // Jobs queued by this run, even before the application started, are left alone. The store is assumed to
         // belong to this one instance (see IReportJobStore): a job another instance is running would be failed too.
@@ -31,8 +46,28 @@ internal sealed class ReportBackgroundWorker(
         await base.StartAsync(cancellationToken);
     }
 
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        // The host gives a limited time. Past it, stop what is printing and hand the jobs back.
+        using var expiry = cancellationToken.Register(static state => ((CancellationTokenSource)state!).Cancel(), _abort);
+        await base.StopAsync(cancellationToken);
+        if (queue.Durable is not null && ExecuteTask is { IsCompleted: false } running)
+            await Task.WhenAny(running, Task.Delay(TimeSpan.FromSeconds(5), CancellationToken.None));
+    }
+
+    public override void Dispose()
+    {
+        _abort.Dispose();
+        base.Dispose();
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        if (queue.Durable is { } durable)
+        {
+            await ExecuteDurableAsync(durable, stoppingToken);
+            return;
+        }
         var workers = _options.Workers ?? Math.Max(1, reportSettings.Value.MaxConcurrentPdfRenders / 2);
         var tasks = Enumerable.Range(0, workers).Select(_ => Task.Run(() => WorkAsync(stoppingToken), CancellationToken.None))
             .Append(CleanAsync(stoppingToken)).ToList();
@@ -101,6 +136,223 @@ internal sealed class ReportBackgroundWorker(
             var stopped = stoppingToken.IsCancellationRequested;
             if (!stopped) logger.LogError(ex, "Report job {Job} ({Report}) failed.", job.Id, job.ReportPath);
             await FailAsync(job, stopped ? Interrupted : ex.Message);
+        }
+    }
+
+
+    // ---- Jobs kept in a durable store: the store is the queue, and this process is one of possibly several workers.
+
+    private async Task ExecuteDurableAsync(IDurableReportJobStore store, CancellationToken stoppingToken)
+    {
+        var workers = _options.Workers ?? Math.Max(1, reportSettings.Value.MaxConcurrentPdfRenders / 2);
+        // Several processes may share the store: each worker needs a name of its own.
+        var instance = $"{Environment.MachineName[..Math.Min(Environment.MachineName.Length, 30)]}.{Environment.ProcessId}.{Guid.NewGuid().ToString("N")[..8]}";
+        var tasks = Enumerable.Range(0, workers)
+            .Select(i => Task.Run(() => WorkDurableAsync(store, $"{instance}.{i}", stoppingToken), CancellationToken.None))
+            .Append(SweepAsync(store, stoppingToken)).Append(CleanAsync(stoppingToken)).ToList();
+        await Task.WhenAll(tasks);
+    }
+
+    /// <summary>Gives jobs back to the queue whose workers disappeared, or fails those that keep doing so.</summary>
+    private async Task SweepAsync(IDurableReportJobStore store, CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(_options.PollInterval);
+        try
+        {
+            do
+            {
+                try
+                {
+                    // A worker that died after storing the PDF, before saying so, has finished: do not print it again.
+                    var abandoned = new List<string>();
+                    foreach (var id in await store.ListExpiredAsync(stoppingToken))
+                    {
+                        if (await blobs.GetLengthAsync(id, stoppingToken) is not { } size) abandoned.Add(id);
+                        else if (await store.CompleteExpiredAsync(id, size, stoppingToken))
+                        {
+                            logger.LogWarning("Report job {Job} had been printed before its worker disappeared; recorded as completed.", id);
+                            queue.NotifyChanged(id);
+                        }
+                    }
+                    // Only those looked at: a lease that ran out meanwhile is looked at, PDF included, on the next pass.
+                    var changed = abandoned.Count == 0
+                        ? []
+                        : await store.RequeueExpiredAsync(abandoned, _options.MaxAttempts, stoppingToken);
+                    foreach (var id in changed)
+                    {
+                        logger.LogWarning("Report job {Job} lost its worker and was returned to the queue or failed.", id);
+                        queue.NotifyChanged(id);
+                    }
+                    if (changed.Count > 0) queue.SignalWork();
+                }
+                catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+                {
+                    logger.LogWarning(ex, "Abandoned report jobs could not be looked for.");
+                }
+            }
+            while (await timer.WaitForNextTickAsync(stoppingToken));
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    private async Task WorkDurableAsync(IDurableReportJobStore store, string workerId, CancellationToken stoppingToken)
+    {
+        var failures = 0;
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            // Taken before looking, so that a job queued in between is not waited for until the next poll.
+            var wake = queue.WorkAvailable;
+            ClaimedReportJob? claimed;
+            try
+            {
+                // Not cancellable: once the store has handed a job over, it must not be dropped half way.
+                claimed = await store.ClaimNextAsync(workerId, _options.LeaseDuration, CancellationToken.None);
+                failures = 0;
+            }
+            catch (Exception ex)
+            {
+                // The database being away must not end the worker. Say so once, and look again at a growing interval.
+                if (failures++ == 0) logger.LogError(ex, "Report jobs cannot be taken from the store; trying again.");
+                await PauseAsync(TimeSpan.FromTicks(Math.Min(_options.PollInterval.Ticks << Math.Min(failures, 4), TimeSpan.FromSeconds(30).Ticks)), stoppingToken);
+                continue;
+            }
+
+            if (claimed is null)
+            {
+                try { await wake.WaitAsync(_options.PollInterval, stoppingToken); }
+                catch (TimeoutException) { }
+                catch (OperationCanceledException) { }
+                continue;
+            }
+            await RunClaimedAsync(store, workerId, claimed, stoppingToken);
+        }
+    }
+
+    private static async Task PauseAsync(TimeSpan delay, CancellationToken stoppingToken)
+    {
+        try { await Task.Delay(delay, stoppingToken); }
+        catch (OperationCanceledException) { }
+    }
+
+    private sealed class Lease
+    {
+        public volatile bool Lost;
+    }
+
+    private async Task RunClaimedAsync(
+        IDurableReportJobStore store, string workerId, ClaimedReportJob claimed, CancellationToken stoppingToken)
+    {
+        var job = claimed.Job;
+        queue.NotifyChanged(job.Id);
+        if (stoppingToken.IsCancellationRequested)
+        {
+            // Taken just as the application began to stop: nothing was done, so nothing is lost by giving it back.
+            await ReleaseAsync(store, workerId, job.Id);
+            return;
+        }
+
+        var lease = new Lease();
+        using var render = CancellationTokenSource.CreateLinkedTokenSource(_abort.Token);
+        using var heartbeatStop = new CancellationTokenSource();
+        var heartbeat = HeartbeatAsync(store, workerId, job.Id, lease, render, heartbeatStop.Token);
+        try
+        {
+            var options = claimed.Payload.OptionsJson is { } text
+                ? JsonSerializer.Deserialize<PdfRenderOptions>(text) ?? new PdfRenderOptions()
+                : new PdfRenderOptions();
+            options = options with { Timeout = options.Timeout ?? _options.PdfTimeout };
+            var json = claimed.Payload.Json;
+            var size = await blobs.WriteAsync(job.Id, (file, ct) => json is not null
+                ? engine.RenderPdfFromJsonToStreamAsync(job.ReportPath, json, file, options, ct)
+                : engine.RenderPdfToStreamAsync(job.ReportPath, file, null, options, ct), render.Token);
+
+            await StopHeartbeatAsync(heartbeatStop, heartbeat);
+            try
+            {
+                if (!await store.CompleteAsync(job.Id, workerId, size, CancellationToken.None))
+                    logger.LogWarning("Report job {Job} finished after its lease had passed to another worker; this result is dropped.", job.Id);
+            }
+            catch (Exception ex)
+            {
+                // The PDF exists but the store would not say so. Its lease passes and the job is tried again.
+                logger.LogError(ex, "Report job {Job} was printed but could not be recorded as completed.", job.Id);
+            }
+            queue.NotifyChanged(job.Id);
+        }
+        catch (Exception ex)
+        {
+            await StopHeartbeatAsync(heartbeatStop, heartbeat);
+            if (lease.Lost)
+            {
+                // Someone else has it now. Whatever it needed from the store is theirs to record. The PDF, if any was
+                // written, is the same report under the same name.
+                logger.LogWarning("Report job {Job} lost its lease while printing; it runs elsewhere.", job.Id);
+            }
+            else if (_abort.IsCancellationRequested)
+            {
+                await ReleaseAsync(store, workerId, job.Id);
+            }
+            else
+            {
+                logger.LogError(ex, "Report job {Job} ({Report}) failed.", job.Id, job.ReportPath);
+                try { await store.FailAsync(job.Id, workerId, ex.Message, CancellationToken.None); }
+                catch (Exception storeEx) { logger.LogError(storeEx, "Report job {Job} could not be recorded as failed; its lease will pass and it will be tried again.", job.Id); }
+                queue.NotifyChanged(job.Id);
+            }
+        }
+    }
+
+    private async Task ReleaseAsync(IDurableReportJobStore store, string workerId, string jobId)
+    {
+        try
+        {
+            await store.ReleaseAsync(jobId, workerId, CancellationToken.None);
+            logger.LogInformation("Report job {Job} was returned to the queue because the application is stopping.", jobId);
+        }
+        catch (Exception ex)
+        {
+            // Not fatal: the lease passes and the job is queued again.
+            logger.LogWarning(ex, "Report job {Job} could not be returned to the queue.", jobId);
+        }
+        queue.NotifyChanged(jobId);
+    }
+
+    private static async Task StopHeartbeatAsync(CancellationTokenSource stop, Task heartbeat)
+    {
+        await stop.CancelAsync();
+        await heartbeat;
+    }
+
+    /// <summary>Keeps the lease while printing. If another worker has taken the job, stops the print.</summary>
+    private async Task HeartbeatAsync(
+        IDurableReportJobStore store, string workerId, string jobId, Lease lease, CancellationTokenSource render,
+        CancellationToken stop)
+    {
+        using var timer = new PeriodicTimer(_options.LeaseDuration / 3);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(stop))
+            {
+                try
+                {
+                    if (!await store.RenewLeaseAsync(jobId, workerId, _options.LeaseDuration, stop))
+                    {
+                        lease.Lost = true;
+                        await render.CancelAsync();
+                        return;
+                    }
+                }
+                catch (Exception ex) when (!stop.IsCancellationRequested)
+                {
+                    // Not knowing is not losing: keep trying until the lease would have run out anyway.
+                    logger.LogWarning(ex, "The lease of report job {Job} could not be renewed.", jobId);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
         }
     }
 

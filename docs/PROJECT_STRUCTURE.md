@@ -8,7 +8,7 @@ ReportForge renders Razor reports to HTML and PDF in ASP.NET Core. How to **use*
 ```text
 ReportForge/
 ├── src/                      the six packages
-├── tests/                    five test projects
+├── tests/                    five test projects, and `ReportForge.DurableCrashHost`, an application the crash tests start and kill
 ├── samples/ReportForge.DemoApp/
 ├── docs/                     this document
 ├── tools/pack.sh             builds all packages into artifacts/
@@ -86,7 +86,7 @@ solution keep the shorter `ReportForge` names.
 | :--- | :--- |
 | `AspNet.Core.ReportForge.Playwright` | `ChromiumBrowserProvider` (one browser, replaced if it dies), `PlaywrightPdfConverter`, `PrintParameters` (streams the PDF), `ReportForgeBrowser` (installs Chromium) |
 | `AspNet.Core.ReportForge.Gotenberg` | `GotenbergPdfConverter`, `DocumentPolicy` (scripts and outside hosts, per document), options and registration |
-| `AspNet.Core.ReportForge.EntityFrameworkCore` | `EfStoredProcedureExecutor`, `DbDataReaderMapper`, `ProcedureParameters`, `ReportProcedure` (`.sp.json`), `SpPreviewHandler` (studio **Run SP**), `SpSchemaInspector` |
+| `AspNet.Core.ReportForge.EntityFrameworkCore` | `EfStoredProcedureExecutor`, `DbDataReaderMapper`, `ProcedureParameters`, `ReportProcedure` (`.sp.json`), `SpPreviewHandler` (studio **Run SP**), `SpSchemaInspector`, `EfReportJobStore` (job records, and with `durable: true` the queue itself, in a database) |
 | `AspNet.Core.ReportForge.Mcp` | `ReportTools` (the tools), `ReportForgeMcpExtensions` (endpoint and its access guard) |
 
 ## `samples/ReportForge.DemoApp`
@@ -107,7 +107,7 @@ solution keep the shorter `ReportForge` names.
 | :--- | :--- | :--- |
 | `ReportForge.Tests` | Rendering, catalog, watcher, path safety, verifier | nothing |
 | `ReportForge.IntegrationTests` | PDF output, studio and editor, queue, browser recovery | Chromium |
-| `ReportForge.EntityFrameworkCore.Tests` | Result mapping; stored procedures | Chromium; SQL Server through `REPORTFORGE_TEST_SQL` |
+| `ReportForge.EntityFrameworkCore.Tests` | Result mapping; stored procedures; database job store, durable queue, restart and kill recovery | Chromium; SQL Server through `REPORTFORGE_TEST_SQL` |
 | `ReportForge.Gotenberg.Tests` | Requests; comparison with Chromium | Chromium; server through `REPORTFORGE_TEST_GOTENBERG` |
 | `ReportForge.Mcp.Tests` | Tools and endpoint guard | Chromium |
 
@@ -134,7 +134,7 @@ Reports/
 - Linux was last tested before the package split; later features are untested there.
 - PDF output can be streamed, but memory still grows with the size of the HTML and assets going into Chromium.
 - No source-generated JSON context. Native AOT is not claimed: MVC Razor does not support it.
-- Background jobs are held in memory and lost on restart. There is no S3 or Azure blob store.
+- Background jobs are held in memory by default. `AddReportForgeEfCoreJobStore` keeps their records in a database; with `durable: true` (SQL Server) the database is the queue and unfinished jobs run again after a restart or crash, but a job is printed twice if the application dies while it is being printed (not if it dies after the PDF is stored). There is no S3 or Azure blob store, so with several instances the PDFs need a shared `IReportBlobStore`.
 - Stored procedures are tested on SQL Server 2025 only. PDF/A output has not been validated for conformance.
 - Razor runtime compilation is obsolete in .NET 10 and will need a replacement.
 

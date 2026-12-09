@@ -84,3 +84,43 @@ servers, files, messages) still makes its changes permanent; prefer a read-only 
 
 ## Licence
 MIT. Copyright (c) 2026 Nahid Hasan.
+
+## Keep background jobs in the database
+By default the background report queue forgets its jobs when the application stops. To keep them in your database:
+```csharp
+builder.Services.AddDbContext<AppDb>(o => o.UseSqlServer(connectionString));
+builder.Services.AddReportForgeEfCoreJobStore<AppDb>(durable: true);   // before AddBackgroundReportQueue
+builder.Services.AddReportForge().AddPlaywrightPdfConverter().AddBackgroundReportQueue();
+
+// In AppDb:
+protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyReportForgeJobs();
+```
+Then `dotnet ef migrations add AddReportJobs` and apply it: the library creates no tables. `ApplyReportForgeJobs` takes an
+optional schema and table names (default `ReportJobs` and `ReportJobPayloads`).
+
+**`durable: false` (the default)** keeps the records only: state, size, error, download link. A job that has not finished when
+the application stops is reported as failed after it starts again, and does not run again. Works with any relational provider.
+
+**`durable: true`** makes the database the queue, so no job is lost when the application stops or crashes (SQL Server):
+- Each job's data is stored with it until it finishes, then deleted. A model passed as an object is stored as JSON and the
+  report is rendered from that JSON, so it is bound as `Json` is. A model that cannot be serialized is refused when queued.
+- **Stopping the application:** workers stop taking jobs and let what is printing finish, for as long as the host waits
+  (`HostOptions.ShutdownTimeout`, 30 seconds by default; raise it to at least `ReportQueueOptions.PdfTimeout` and a
+  warning at startup tells you if it is lower). A report still printing after that is given back to the queue, and the
+  next run prints it again. This does not count against its attempts.
+- **A crash:** a worker holds a job on a lease (`LeaseDuration`, 2 minutes) that it renews while printing. If it dies, the
+  lease runs out and the job is queued again, up to `MaxAttempts` (5) times, then it is failed. Lease times come from the
+  database's clock.
+- **Several application instances** can share the database: each job is taken by one worker only, and a worker that lost
+  its lease cannot overwrite the result of the one who has the job now. The PDFs must then be in a store they all reach
+  (`IReportBlobStore`); the default is a folder on local disk.
+- Failed because of the report itself (a missing template, an error while printing) is final, not retried.
+- A job is printed twice only if the application dies *while* printing it, before the PDF is stored. If it dies after the
+  PDF is stored but before saying so, the next run finds the PDF and records the job as completed without printing it
+  again. The result is recorded once, and the PDF is written under the job's id.
+- A custom `IReportBlobStore` should override `GetLengthAsync` if opening a stored PDF just to measure it is costly.
+- Needs `AddReportForgeEfCoreJobStore` **before** `AddBackgroundReportQueue`. With `Durable` set and a store that is not
+  durable, the application refuses to start rather than lose jobs without saying so.
+- Report data is held in the database while a job waits or runs. Protect it like the reports themselves.
+
+Tested with SQL Server 2025. Errors longer than 2000 characters are cut.

@@ -156,7 +156,7 @@ app.MapReportQueueEndpoints("/api/reports", (http, request) => ValueTask.FromRes
     request.Report == "Statement.cshtml" ? new PdfRenderOptions() : null));
 ```
 Endpoints: `POST enqueue`, `GET jobs/{id}`, `GET jobs/{id}/events`, `GET jobs/{id}/download`, `DELETE jobs/{id}`.
-- The queue is **in memory**: unfinished jobs are lost on restart, and other instances do not see them.
+- The queue is **in memory**: unfinished jobs are lost on restart, and other instances do not see them. To keep jobs in a database, and run unfinished ones again after a restart or crash, see `AddReportForgeEfCoreJobStore` in the EntityFrameworkCore package.
 - The built-in endpoint takes **data from the caller**. Where data must come from your system, write your own
   endpoint that loads it and calls `IReportQueue`.
 - PDFs are kept in `App_Data/report-jobs` for an hour. Keep that folder out of source control.

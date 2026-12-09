@@ -47,6 +47,28 @@ public static class ReportForgeEfCoreServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>
+    /// Keeps background report jobs in <typeparamref name="TContext"/>. Call it <b>before</b>
+    /// <c>AddBackgroundReportQueue</c>, which otherwise keeps the in-memory store without saying so. Call
+    /// <c>modelBuilder.ApplyReportForgeJobs()</c> in the context and add a migration for the tables.
+    /// </summary>
+    /// <param name="services">The application's services.</param>
+    /// <param name="durable">
+    /// False keeps the records only: a job still waiting or running when the application stops is reported as failed
+    /// after it starts again. True makes the database the queue, so that such a job is run again, by this application
+    /// or another one using the same database (SQL Server). The data of each job is stored until it finishes, and a
+    /// model passed as an object is stored as JSON. See <see cref="ReportQueueOptions.Durable"/>.
+    /// </param>
+    public static IServiceCollection AddReportForgeEfCoreJobStore<TContext>(
+        this IServiceCollection services, bool durable = false)
+        where TContext : DbContext
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.TryAddSingleton<IReportJobStore, EfReportJobStore<TContext>>();
+        if (durable) services.Configure<ReportQueueOptions>(o => o.Durable = true);
+        return services;
+    }
+
     // Remembers which context the registration was made for.
     private sealed record Registered(Type Context);
 }

@@ -33,6 +33,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ReportForge.Mcp", "src\Repo
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ReportForge.Mcp.Tests", "tests\ReportForge.Mcp.Tests\ReportForge.Mcp.Tests.csproj", "{8F228EFA-3FC1-4BD3-BAA5-62F841CFD939}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ReportForge.DurableCrashHost", "tests\ReportForge.DurableCrashHost\ReportForge.DurableCrashHost.csproj", "{5FAF3F89-8E07-457D-9B6A-F32E3BBCD0D5}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -187,6 +189,18 @@ Global
 		{8F228EFA-3FC1-4BD3-BAA5-62F841CFD939}.Release|x64.Build.0 = Release|Any CPU
 		{8F228EFA-3FC1-4BD3-BAA5-62F841CFD939}.Release|x86.ActiveCfg = Release|Any CPU
 		{8F228EFA-3FC1-4BD3-BAA5-62F841CFD939}.Release|x86.Build.0 = Release|Any CPU
+		{5FAF3F89-8E07-457D-9B6A-F32E3BBCD0D5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5FAF3F89-8E07-457D-9B6A-F32E3BBCD0D5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5FAF3F89-8E07-457D-9B6A-F32E3BBCD0D5}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{5FAF3F89-8E07-457D-9B6A-F32E3BBCD0D5}.Debug|x64.Build.0 = Debug|Any CPU
+		{5FAF3F89-8E07-457D-9B6A-F32E3BBCD0D5}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{5FAF3F89-8E07-457D-9B6A-F32E3BBCD0D5}.Debug|x86.Build.0 = Debug|Any CPU
+		{5FAF3F89-8E07-457D-9B6A-F32E3BBCD0D5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5FAF3F89-8E07-457D-9B6A-F32E3BBCD0D5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5FAF3F89-8E07-457D-9B6A-F32E3BBCD0D5}.Release|x64.ActiveCfg = Release|Any CPU
+		{5FAF3F89-8E07-457D-9B6A-F32E3BBCD0D5}.Release|x64.Build.0 = Release|Any CPU
+		{5FAF3F89-8E07-457D-9B6A-F32E3BBCD0D5}.Release|x86.ActiveCfg = Release|Any CPU
+		{5FAF3F89-8E07-457D-9B6A-F32E3BBCD0D5}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -204,5 +218,6 @@ Global
 		{A410BB89-4B03-4195-B4CC-5BC43135B2FE} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{E343AA69-112A-431C-8F85-D11809B781C8} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{8F228EFA-3FC1-4BD3-BAA5-62F841CFD939} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{5FAF3F89-8E07-457D-9B6A-F32E3BBCD0D5} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal

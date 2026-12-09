@@ -65,6 +65,13 @@ internal sealed class FileReportBlobStore(string directory) : IReportBlobStore
         }
     }
 
+    public Task<long?> GetLengthAsync(string name, CancellationToken cancellationToken = default)
+    {
+        // Files appear under their name only when complete: they are written beside it and moved.
+        var file = new FileInfo(PathOf(name));
+        return Task.FromResult<long?>(file.Exists ? file.Length : null);
+    }
+
     public Task DeleteAsync(string name, CancellationToken cancellationToken = default)
     {
         var path = PathOf(name);
