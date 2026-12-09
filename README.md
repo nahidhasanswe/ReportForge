@@ -16,12 +16,13 @@ Renders Razor report templates from a folder, or compiled `.razor` components, t
 | `AspNet.Core.ReportForge.Playwright` | PDF output with headless Chromium (includes `AspNet.Core.ReportForge`) | You render PDF |
 | `AspNet.Core.ReportForge.Gotenberg` | PDF output through a Gotenberg server (includes `AspNet.Core.ReportForge`) | Chromium should run in its own container, or you need PDF/A |
 | `AspNet.Core.ReportForge.Mcp` | Development-only endpoint for AI coding assistants | An assistant should render and check your reports |
+| `AspNet.Core.ReportForge.Authentication` | API key, Basic, JWT and OIDC sign-in, and policies for the studio, queue and MCP endpoints | You expose any of those outside Development |
 | `AspNet.Core.ReportForge.EntityFrameworkCore` | Data from stored procedures (includes `AspNet.Core.ReportForge`) | Your reports read from a database |
 
 Each package has its own guide: [Abstractions](src/ReportForge.Abstractions/README.md) ·
 [core](src/ReportForge/README.md) · [Playwright](src/ReportForge.Playwright/README.md) ·
 [Gotenberg](src/ReportForge.Gotenberg/README.md) · [EF Core](src/ReportForge.EntityFrameworkCore/README.md) ·
-[MCP](src/ReportForge.Mcp/README.md).
+[MCP](src/ReportForge.Mcp/README.md) · [Authentication](src/ReportForge.Authentication/README.md).
 
 ## Getting started
 The packages are **not published yet**. Build them and add the folder as a package source for your application:

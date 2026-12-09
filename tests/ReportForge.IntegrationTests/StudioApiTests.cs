@@ -311,6 +311,10 @@ public sealed class StudioAuthorizationTests
     {
         await using var host = await StudioHost.StartAsync("Production", requirePolicy: true);
 
-        Assert.All(await CallEverything(host, role), code => Assert.Equal(expected, code));
+        var codes = await CallEverything(host, role);
+
+        // The page itself loads before sign-in so the sign-in form can show; the API behind it is what the policy guards.
+        Assert.Equal(HttpStatusCode.OK, codes[0]);
+        Assert.All(codes.Skip(1), code => Assert.Equal(expected, code));
     }
 }

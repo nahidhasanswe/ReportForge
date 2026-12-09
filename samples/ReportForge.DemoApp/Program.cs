@@ -3,7 +3,9 @@ using AspNet.Core.ReportForge;
 using AspNet.Core.ReportForge.DemoApp;
 using AspNet.Core.ReportForge.DemoApp.Components;
 using AspNet.Core.ReportForge.DemoApp.Data;
+using AspNet.Core.ReportForge.Authentication;
 using AspNet.Core.ReportForge.Testing;
+using Microsoft.AspNetCore.Http;
 
 // One-off setup: dotnet run -- install-browser [--with-deps]   (--with-deps: Linux, as root)
 if (args is ["install-browser", ..]) return ReportForgeBrowser.Install(args.Contains("--with-deps"));
@@ -40,8 +42,49 @@ if (connectionString is not null)
     builder.Services.AddReportForgeEfCore<DemoDb>(allowSpExecutionInPreview: builder.Environment.IsDevelopment());
 }
 
-// Lets an AI coding assistant list, render and check the reports while you develop.
-if (builder.Environment.IsDevelopment()) reportForge.AddReportForgeMcp();
+// Sign-in is off until a key is configured, so "dotnet run" in Development works as before. To turn it on:
+//   Auth__ApiKey=demo-key dotnet run
+// Optional, each only when its settings are present:
+//   Auth__Basic__User / Auth__Basic__Password                        username and password (studio dialog, queue)
+//   Auth__Jwt__Authority / Auth__Jwt__Audience                       bearer tokens (studio dialog, queue, MCP)
+//   Auth__Oidc__Authority / ClientId / ClientSecret                  OpenID Connect
+var auth = builder.Configuration.GetSection("Auth");
+var secured = auth["ApiKey"] is { Length: > 0 };
+if (secured)
+{
+    var schemes = builder.Services.AddReportForgeAuthentication()
+        // Keys are stored hashed. The name becomes the user id ("apikey:demo"), the roles and tenant come along.
+        .AddApiKey(k => k.Keys.Add(new ApiKeyEntry
+        {
+            Name = "demo", Key = ApiKeyHasher.Hash(auth["ApiKey"]!), Tenant = auth["Tenant"], Roles = ["reports", "admin"],
+        }))
+        // The studio exchanges a token, key or password for this cookie (api/session).
+        .AddCookie(o => o.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+            ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always);
+
+    if (auth["Basic:User"] is { Length: > 0 } user && auth["Basic:Password"] is { Length: > 0 } password)
+        schemes.AddBasic(new StaticBasicCredentialValidator().Add(user, password, "reports", "admin"));
+
+    if (auth["Jwt:Authority"] is { Length: > 0 } authority && auth["Jwt:Audience"] is { Length: > 0 } audience)
+        schemes.AddJwtBearer(o => { o.Authority = authority; o.Audience = audience; });
+
+    if (auth["Oidc:Authority"] is { Length: > 0 } oidc && auth["Oidc:ClientId"] is { Length: > 0 } clientId)
+        schemes.AddOpenIdConnect(o =>
+        {
+            o.Authority = oidc;
+            o.ClientId = clientId;
+            o.ClientSecret = auth["Oidc:ClientSecret"];
+            o.ResponseType = "code";
+        });
+
+    // Studio, Queue, Mcp and Admin policies.
+    schemes.UseDefaultPolicies();
+}
+
+// Lets an AI coding assistant list, render and check the reports while you develop. With sign-in on, it is also
+// available outside Development, behind the Mcp policy (API key or bearer token, never a cookie).
+if (builder.Environment.IsDevelopment() || secured)
+    reportForge.AddReportForgeMcp(o => o.AllowOutsideDevelopment = secured);
 
 var app = builder.Build();
 
@@ -54,12 +97,23 @@ if (args is ["verify", ..])
     return result.Succeeded ? 0 : 1;
 }
 
-// http://localhost:5199/report-mcp (Development and this machine only)
-if (app.Environment.IsDevelopment()) app.MapReportForgeMcp();
+if (secured)
+{
+    app.UseAuthentication();
+    app.UseAuthorization();
+    // api/session under the studio: sign in with a key, token or password, get a cookie.
+    app.MapStudioSessionEndpoints();
+}
+
+// http://localhost:5199/report-mcp. Without sign-in: Development and this machine only.
+// With it: any environment, for callers the Mcp policy accepts (send X-Api-Key or a bearer token).
+if (secured) app.MapReportForgeMcp().RequireReportForge(ReportForgeSurface.Mcp);
+else if (app.Environment.IsDevelopment()) app.MapReportForgeMcp();
 
 // http://localhost:5199/report-studio
-// Outside Development, map it only with a policy: app.MapReportForgeStudio().RequireAuthorization("Admins");
-if (app.Environment.IsDevelopment()) app.MapReportForgeStudio();
+// Without sign-in it is mapped in Development only; with it, in any environment, behind the Studio policy.
+if (secured) app.MapReportForgeStudio().RequireAuthorization(ReportForgePolicies.Studio);
+else if (app.Environment.IsDevelopment()) app.MapReportForgeStudio();
 
 // Each report rendered with its sample JSON, as HTML or PDF. Try ?tenant=acme or ?watermark=DRAFT.
 // A real application takes the tenant from the signed-in user, never from the address.
@@ -123,8 +177,15 @@ if (connectionString is not null)
             procedures, "Sales/RegionSales.cshtml", new { Year = year ?? DateTime.Today.Year }, cancellationToken: ct),
             "application/pdf"));
 
-// Background rendering, driven from server code. For HTTP access by signed-in users there is
-// app.MapReportQueueEndpoints("/api/reports", authorize); this demo has no sign-in, so it does not use it.
+// Background rendering over HTTP for signed-in users: POST /api/reports, GET /api/reports/jobs/{id}, and so on.
+// The tenant comes from the user's claims, never from the request.
+if (secured)
+    app.MapReportQueueEndpoints("/api/reports", (http, request) =>
+        ValueTask.FromResult<PdfRenderOptions?>(new PdfRenderOptions
+        { Tenant = http.RequestServices.GetRequiredService<IReportUserAccessor>().Tenant }))
+        .RequireReportForge(ReportForgeSurface.Queue);
+
+// Background rendering, driven from server code. Unprotected, so Development only.
 if (app.Environment.IsDevelopment())
 {
     app.MapGet("/queue/{name}", async (string name, IReportQueue queue, IWebHostEnvironment env, CancellationToken ct) =>

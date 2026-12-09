@@ -7,8 +7,8 @@ ReportForge renders Razor reports to HTML and PDF in ASP.NET Core. How to **use*
 
 ```text
 ReportForge/
-├── src/                      the six packages
-├── tests/                    five test projects, and `ReportForge.DurableCrashHost`, an application the crash tests start and kill
+├── src/                      the seven packages
+├── tests/                    six test projects, and `ReportForge.DurableCrashHost`, an application the crash tests start and kill
 ├── samples/ReportForge.DemoApp/
 ├── docs/                     this document
 ├── tools/pack.sh             builds all packages into artifacts/
@@ -31,6 +31,7 @@ AspNet.Core.ReportForge.Playwright ───────────┐
 AspNet.Core.ReportForge.Gotenberg ────────────┤
 AspNet.Core.ReportForge.EntityFrameworkCore ──┼──► AspNet.Core.ReportForge ──► AspNet.Core.ReportForge.Abstractions
 AspNet.Core.ReportForge.Mcp ──────────────────┘
+AspNet.Core.ReportForge.Authentication ───────────► AspNet.Core.ReportForge.Abstractions
 ```
 
 Package IDs, DLL names and namespaces start with `AspNet.Core.ReportForge`. Project folders, project files and the
@@ -44,6 +45,7 @@ solution keep the shorter `ReportForge` names.
 | [`AspNet.Core.ReportForge.Gotenberg`](../src/ReportForge.Gotenberg/README.md) | PDF through a Gotenberg server | none |
 | [`AspNet.Core.ReportForge.EntityFrameworkCore`](../src/ReportForge.EntityFrameworkCore/README.md) | Reports from stored procedures | EF Core (relational) |
 | [`AspNet.Core.ReportForge.Mcp`](../src/ReportForge.Mcp/README.md) | Development-only tools for AI assistants | ModelContextProtocol.AspNetCore |
+| [`AspNet.Core.ReportForge.Authentication`](../src/ReportForge.Authentication/README.md) | Sign-in schemes (API key, Basic, JWT, OIDC, studio session) and policies for the studio, queue, MCP and admin surfaces | Microsoft.AspNetCore.Authentication.JwtBearer, .OpenIdConnect |
 
 ## `src/ReportForge.Abstractions`
 
@@ -88,12 +90,13 @@ solution keep the shorter `ReportForge` names.
 | `AspNet.Core.ReportForge.Gotenberg` | `GotenbergPdfConverter`, `DocumentPolicy` (scripts and outside hosts, per document), options and registration |
 | `AspNet.Core.ReportForge.EntityFrameworkCore` | `EfStoredProcedureExecutor`, `DbDataReaderMapper`, `ProcedureParameters`, `ReportProcedure` (`.sp.json`), `SpPreviewHandler` (studio **Run SP**), `SpSchemaInspector`, `EfReportJobStore` (job records, and with `durable: true` the queue itself, in a database) |
 | `AspNet.Core.ReportForge.Mcp` | `ReportTools` (the tools), `ReportForgeMcpExtensions` (endpoint and its access guard) |
+| `AspNet.Core.ReportForge.Authentication` | `AddReportForgeAuthentication` builder, `Schemes` (API key, Basic, studio session), `Policies` (`ReportForgePolicies`), `Access` (`IReportUserAccessor`: user, tenant, roles), `Endpoints` (`MapStudioSessionEndpoints`, `RequireReportForge`) |
 
 ## `samples/ReportForge.DemoApp`
 
 | Folder or file | Contents |
 | :--- | :--- |
-| `Program.cs` | Registration and sample endpoints; also `install-browser` and `verify` commands |
+| `Program.cs` | Registration and sample endpoints; also `install-browser` and `verify` commands; with `Auth__ApiKey` set (plus optional Basic, JWT, OIDC) it also secures the studio, queue and MCP endpoints |
 | `Reports/Invoice`, `Receipt`, `Ticket` | `.cshtml` reports with CSS and sample data |
 | `Reports/Sales` | Report fed by a stored procedure |
 | `Reports/Monthly` | CSS and sample data of the component report |
@@ -110,6 +113,7 @@ solution keep the shorter `ReportForge` names.
 | `ReportForge.EntityFrameworkCore.Tests` | Result mapping; stored procedures; database job store, durable queue, restart and kill recovery | Chromium; SQL Server through `REPORTFORGE_TEST_SQL` |
 | `ReportForge.Gotenberg.Tests` | Requests; comparison with Chromium | Chromium; server through `REPORTFORGE_TEST_GOTENBERG` |
 | `ReportForge.Mcp.Tests` | Tools and endpoint guard | Chromium |
+| `ReportForge.Authentication.Tests` | API key, Basic, JWT, OIDC and Auto schemes; policies; studio session and shell | nothing |
 
 Tests that need a server are skipped, visibly, when its variable is not set.
 
