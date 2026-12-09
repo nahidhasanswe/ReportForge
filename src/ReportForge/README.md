@@ -156,10 +156,49 @@ app.MapReportQueueEndpoints("/api/reports", (http, request) => ValueTask.FromRes
     request.Report == "Statement.cshtml" ? new PdfRenderOptions() : null));
 ```
 Endpoints: `POST enqueue`, `GET jobs/{id}`, `GET jobs/{id}/events`, `GET jobs/{id}/download`, `DELETE jobs/{id}`.
-- The queue is **in memory**: unfinished jobs are lost on restart, and other instances do not see them. To keep jobs in a database, and run unfinished ones again after a restart or crash, see `AddReportForgeEfCoreJobStore` in the EntityFrameworkCore package.
-- The built-in endpoint takes **data from the caller**. Where data must come from your system, write your own
-  endpoint that loads it and calls `IReportQueue`.
-- PDFs are kept in `App_Data/report-jobs` for an hour. Keep that folder out of source control.
+
+### Durable mode (database-backed queue, no job lost on restart)
+
+Register the EF Core job store **before** `AddBackgroundReportQueue`:
+
+```csharp
+builder.Services.AddReportForgeDbContext<DemoDb>(opts =>
+    opts.UseSqlServer("Server=localhost;Database=ReportForge;Trusted_Connection=True"))
+    .AddReportForgeEfCoreJobStore<DemoDb>(durable: true);
+builder.Services.AddReportForge().AddPlaywrightPdfConverter().AddBackgroundReportQueue();
+```
+
+With `Durable = true`:
+- Job submissions are persisted to the `ReportJobs` / `ReportJobPayloads` tables in SQL Server (or any EF Core database).
+- Unfinished jobs survive process restart, crash (`kill -9`), and clean shutdown.
+- After a clean `Ctrl+C` shutdown, in-flight jobs release their lease without attempt penalty and re-run immediately after restart.
+- After a crash (`kill -9`), the lease expires and jobs are automatically reclaimed up to 5 attempts (`MaxAttempts`), then marked `Failed` with the error preserved.
+- If the process crashed after writing the PDF file, `GetLengthAsync` checks whether the file already exists on disk; if it does, the job is marked `Completed` from the existing file instead of re-rendering.
+- Typed `.NET` models are serialized to JSON at enqueue time; unserializable models are rejected immediately with a clear error, not silently at render time.
+- The `ReportJobPayloads` table stores the raw JSON + `PdfRenderOptions`, and is deleted when the job finishes (freeing storage).
+
+Blob storage must be durable and shared across instances — the default `FileReportBlobStore` under `App_Data` works for a single instance. For multi-instance deployments, use S3, Azure Blob, or a shared file system.
+
+**Order matters**: `AddReportForgeEfCoreJobStore<TContext>()` must be called before `AddBackgroundReportQueue()`, otherwise the in-memory store is used and jobs are still lost on restart.
+
+| Setting | Default | Meaning |
+| :--- | :--- | :--- |
+| `Durable` | `false` | Enable database-backed queue; existing behavior unchanged |
+| `LeaseDuration` | `2 min` | How long a worker holds a lease before it expires |
+| `PollInterval` | `2 s` | How often workers poll for new jobs |
+| `MaxAttempts` | `3` (Phase 1) / `5` (Phase 2) | Max retries before a job is Failed |
+
+## Limitations
+
+Native AOT is not supported (rendering uses MVC). Folder templates use Razor runtime compilation, which .NET 10 marks obsolete. Each edited template version stays in memory until restart.
+
+## Third-party content
+
+The studio's editor is Monaco (MIT); its notices are under `third-party/monaco-editor/` in the package.
+
+## Licence
+
+MIT. Copyright (c) 2026 Nahid Hasan.
 
 ## Checking reports in CI
 ```csharp
