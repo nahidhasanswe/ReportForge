@@ -301,15 +301,22 @@ Ctrl/Cmd+S writes `{name}.sample.json`. If the file changed on disk since you st
 until you save a second time or reload it.
 
 **Access.** The studio runs templates with data you type and writes sample files.
-- Without a policy it answers only in Development, and only to requests from the same machine.
+- Without a policy it answers only in Development, and only to requests from the same machine. **There is no
+  sign-in:** any program or user on that machine can use the studio, render reports with data they choose and write
+  sample files (and, with editing on, templates).
   For a container or VM in development, set `StudioAllowRemoteAccess = true`; anyone who can reach the app can then use it.
   Open it by `localhost` or IP address, or list the name in `StudioHostNames`. Other names are refused, because a
   website can point its own name at your machine (DNS rebinding).
 - With a policy, use a browser sign-in scheme (cookies, Windows). The page cannot attach bearer tokens.
-- Behind a reverse proxy or tunnel, set an authorization policy. Without one the studio refuses requests that carry
-  `Forwarded`, `Via`, `X-Forwarded-*` or `X-Real-IP`, but a proxy that adds none of these makes every caller look like
-  this machine, and nothing in the app can tell. Also configure forwarded headers so the app sees the public host name,
-  or saving and rendering are rejected as cross-site.
+- Behind a reverse proxy or tunnel, set an authorization policy. Without one, **the studio refuses any request that
+  carries proxy headers by design** (`Forwarded`, `Via`, `X-Forwarded-*`, `X-Real-IP`, and `X-Original-*` other than
+  `X-Original-For`, which includes what ASP.NET's forwarded headers middleware leaves behind). A caller must not be able
+  to vouch for itself, so a local proxy, even a correctly configured one, is refused: reach the studio directly on
+  `localhost`. A proxy that adds none of these headers makes every caller look like this machine, and nothing in the
+  app can tell. With a policy, also configure forwarded headers so the app sees the public host name.
+- Requests from a page on another site are refused, reads as well as writes (`Sec-Fetch-Site` other than
+  `same-origin`/`none`, or an `Origin` that is not the studio's own host), even if your application allows any origin
+  with CORS. Writes also need the `X-ReportForge` header, which the studio page sends.
 
 **HTML preview vs PDF.** HTML mode imitates the paper, taking its size from the CSS `@page` rule (or the size you
 pick). Expect no page breaks, page numbers or scripts. PDF mode is the real output.
@@ -325,7 +332,16 @@ builder.Services.AddReportForge(o => o.StudioAllowEditing = builder.Environment.
 - Off by default, and ignored outside the Development environment, even with a policy.
 - Edits and creates `.cshtml` and `.css` files; the preview updates when you save (Ctrl/Cmd+S).
 - `.razor` component source can be edited too: see [Editing components in the studio](#editing-components-in-the-studio).
-- A file changed elsewhere is never overwritten without asking. Every write is logged.
+- A file changed elsewhere is never overwritten without asking. Every write is logged (user and path), including
+  sample data saves.
+- Saving keeps a file's byte order mark and its first line ending; a file with mixed line endings is normalised to
+  the first one seen. A UTF-16 sample file is read, but saving it writes UTF-8. UTF-32 and other non-UTF-8 files are
+  refused, never rewritten.
+- Names Windows reserves (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`, `LPT1`-`LPT9`, with any extension) and anything
+  reached through a symbolic link are refused.
+- The studio page keeps one event stream open per browser tab (to follow file changes); each open tab holds a
+  connection and a file watcher subscription until it is closed. The bundled editor is revalidated with the browser
+  (ETag) rather than cached for a fixed time, so an upgrade takes effect at once.
 - There is no server-side undo: keep reports under git. Rename and delete are not available.
 - Colouring only; there is no C# autocomplete.
 - Each saved version of a template stays in memory until the application restarts.
@@ -343,7 +359,8 @@ public async Task All_reports_render()
 }
 ```
 Every report is rendered with its `.sample.json`. It fails for a report that does not render, has no sample data,
-or refers to a local file that is not there, and when no reports are found. It cannot tell whether a page *looks*
+or refers to a local file that is not there, and when no reports are found or none was rendered (reports skipped with `RequireSampleData = false` are counted
+apart and are not passes). It cannot tell whether a page *looks*
 right, and does not see files named by `srcset` or built by scripts. The demo has `dotnet run -- verify`.
 
 ## AI coding assistants

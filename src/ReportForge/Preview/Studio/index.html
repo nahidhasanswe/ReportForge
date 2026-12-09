@@ -170,6 +170,7 @@
   let reports = [], current = null, mode = 'html', diskJson = '', pdfUrl = null;
   let shown = null;                  // report whose sample the text box holds; nothing may be saved for another
   const conflicted = new Map();      // reports whose sample could not be saved because the file had changed, with that file's version
+  const failures = new Map();        // reports whose last save or procedure run failed, with why; shown again when the report is selected
   const saving = new Map();          // the latest save of each report, so that the next one waits for it
   const versions = new Map();        // the file version each report's text is based on
   let running = null, typingTimer = 0, scrollTop = 0;
@@ -238,6 +239,11 @@
       button.append(element('span', '', entry.label + (dirty ? ' •' : '')));
       if (entry.report?.layout && !editing) button.append(element('span', 'badge', entry.report.layout.split('/').pop()));
       if (editing && entry.path === current) button.append(element('span', 'badge', 'previewing'));
+      if (failures.has(entry.path)) {
+        const badge = element('span', 'badge', 'failed');
+        badge.title = failures.get(entry.path);
+        button.append(badge);
+      }
       button.onclick = async () => {
         if (entry.report) await select(entry.path);
         if (editing) await openSource(entry.path);
@@ -320,15 +326,30 @@
     try {
       const result = await (await api('api/sp/run', { report: path, parameters: $('spParams').value })).json();
       drafts.set(path, result.json);
+      failures.delete(path);
       if (path !== shown || path !== current) return;
       $('json').value = result.json;
       $('json').oninput();
     } catch (error) {
       if (path === current) { showError(error); $('status').textContent = 'Failed'; }
+      recordFailure(path, 'Run SP', error);
     } finally {
       spRunning = false;
       $('spRun').disabled = shown === null;
     }
+  }
+
+  // A failure for a report the user has since left must not be lost: it is shown again when they come back.
+  function recordFailure(path, what, error) {
+    failures.set(path, `${what} failed: ${error.message}`);
+    $('status').textContent = `${what} failed for ${path}`;
+    drawTree();
+  }
+
+  function showFailure(path) {
+    if (path !== current || !failures.has(path)) return;
+    $('jsonNote').textContent = failures.get(path);
+    $('jsonNote').className = 'note bad';
   }
 
   async function loadSample(discard = false) {
@@ -352,7 +373,7 @@
     }
     if (path !== current) return;
     // Reload from disk: the text in the box is given up only now that the file has been read.
-    if (discard) { drafts.delete(path); conflicted.delete(path); }
+    if (discard) { drafts.delete(path); conflicted.delete(path); failures.delete(path); }
     diskJson = sample.json ?? '{}';
     $('samplePath').textContent = sample.path + (sample.json === null ? ' (not saved yet)' : '');
     const draft = drafts.get(path);
@@ -365,6 +386,7 @@
     $('json').value = draft ?? diskJson;
     $('reload').hidden = draft === undefined || draft === diskJson;
     checkJson();
+    showFailure(path);
   }
 
   function checkJson() {
@@ -534,6 +556,7 @@
       const saved = await (await api('api/save-sample', { report: path, json, version: versions.get(path) })).json();
       versions.set(path, saved.version);
       conflicted.delete(path);
+      failures.delete(path);
       // Whatever was typed while the file was being written is still unsaved.
       const typed = path === shown ? $('json').value : drafts.get(path) ?? text;
       if (typed === text) drafts.delete(path); else drafts.set(path, typed);
@@ -552,10 +575,10 @@
         }
         return;
       }
-      if (path === current) {
-        $('jsonNote').textContent = error.message;
-        $('jsonNote').className = 'note bad';
-      }
+      // Typed text must stay a draft too, or the next reload would take the file's.
+      if (!drafts.has(path)) drafts.set(path, text);
+      recordFailure(path, 'Saving', error);
+      showFailure(path);
     }
   }
 
@@ -950,7 +973,8 @@
 
   async function start() {
     applyPaper();
-    const wanted = decodeURIComponent(location.hash.slice(1));
+    let wanted = '';
+    try { wanted = decodeURIComponent(location.hash.slice(1)); } catch { /* a hand-typed address such as '#%' */ }
     let editorFailure = null;
     if (editing) await startEditing().catch(error => editorFailure = error);
     await loadReports();

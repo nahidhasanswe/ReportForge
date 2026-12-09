@@ -43,7 +43,9 @@ internal sealed class StudioAccessFilter(
                 return Refuse("The report studio does not know this host name. Use an IP address or add the name to StudioHostNames.");
         }
 
-        if (!HttpMethods.IsGet(http.Request.Method) && !IsSameSite(http.Request))
+        // Reads too: a host application's CORS policy may let another site's page read the answers.
+        if (CrossSite.IsCrossSite(http.Request)) return Refuse("Cross-site request rejected.");
+        if (!HttpMethods.IsGet(http.Request.Method) && !http.Request.Headers.ContainsKey(RequestHeader))
             return Refuse("Cross-site request rejected.");
 
         return next(context);
@@ -73,14 +75,4 @@ internal sealed class StudioAccessFilter(
     private static bool IsLocalName(string host) =>
         host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
         || host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsSameSite(HttpRequest request)
-    {
-        if (!request.Headers.ContainsKey(RequestHeader)) return false;
-
-        var origin = request.Headers.Origin.ToString();
-        return origin.Length == 0
-            || (Uri.TryCreate(origin, UriKind.Absolute, out var uri)
-                && uri.Authority.Equals(request.Host.Value, StringComparison.OrdinalIgnoreCase));
-    }
 }

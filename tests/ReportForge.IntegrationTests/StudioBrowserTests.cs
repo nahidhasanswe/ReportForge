@@ -73,6 +73,68 @@ public sealed class StudioBrowserTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_malformed_address_fragment_does_not_stop_the_studio_loading()
+    {
+        var page = await _browser.NewPageAsync();
+        var errors = new List<string>();
+        page.PageError += (_, error) => errors.Add(error);
+
+        await page.GotoAsync(_host.Url + "/report-studio#%");
+
+        await Assertions.Expect(page.Locator("button[data-path='Plain.cshtml']")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        Assert.Empty(errors);
+    }
+
+    [Fact]
+    public async Task A_failed_save_of_a_report_the_user_has_left_is_shown_when_they_return()
+    {
+        var arrive = new TaskCompletionSource();
+        await _page.RouteAsync("**/api/save-sample", async route =>
+        {
+            await arrive.Task;
+            await route.FulfillAsync(new() { Status = 500, ContentType = "application/json", Body = """{"message":"disk full"}""" });
+        });
+        await _page.FillAsync("#json", """{"number":"MINE"}""");
+        await _page.ClickAsync("#save");
+        await _page.ClickAsync("button[data-path='Plain.cshtml']");
+        await Assertions.Expect(_page.Locator("#samplePath")).ToContainTextAsync("Plain", Soon);
+
+        arrive.SetResult();
+
+        await Assertions.Expect(_page.Locator("button[data-path='Sales/Order.cshtml'] .badge")).ToContainTextAsync("failed", Soon);
+        await _page.ClickAsync("button[data-path='Sales/Order.cshtml']");
+        await Assertions.Expect(_page.Locator("#jsonNote")).ToContainTextAsync("disk full", Soon);
+        await Assertions.Expect(_page.Locator("#json")).ToHaveValueAsync("""{"number":"MINE"}""");
+    }
+
+    [Fact]
+    public async Task A_failed_procedure_run_of_a_report_the_user_has_left_is_shown_when_they_return()
+    {
+        var arrive = new TaskCompletionSource();
+        await _page.RouteAsync("**/api/sp?report=*", route => route.FulfillAsync(new()
+        {
+            ContentType = "application/json", Body = """{"available":true,"procedure":"dbo.P","parameters":"{}"}""",
+        }));
+        await _page.RouteAsync("**/api/sp/run", async route =>
+        {
+            await arrive.Task;
+            await route.FulfillAsync(new() { Status = 500, ContentType = "application/json", Body = """{"message":"no database"}""" });
+        });
+        await _page.ClickAsync("button[data-path='Plain.cshtml']");
+        await _page.ClickAsync("button[data-path='Sales/Order.cshtml']");
+        await Assertions.Expect(_page.Locator("#spRun")).ToBeEnabledAsync(new() { Timeout = 10_000 });
+        await _page.ClickAsync("#spRun");
+        await _page.ClickAsync("button[data-path='Plain.cshtml']");
+        await Assertions.Expect(_page.Locator("#samplePath")).ToContainTextAsync("Plain", Soon);
+
+        arrive.SetResult();
+
+        await Assertions.Expect(_page.Locator("button[data-path='Sales/Order.cshtml'] .badge")).ToContainTextAsync("failed", Soon);
+        await _page.ClickAsync("button[data-path='Sales/Order.cshtml']");
+        await Assertions.Expect(_page.Locator("#jsonNote")).ToContainTextAsync("no database", Soon);
+    }
+
+    [Fact]
     public async Task Typing_while_a_sample_is_being_saved_is_kept()
     {
         var arrive = new TaskCompletionSource();

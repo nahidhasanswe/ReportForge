@@ -23,6 +23,9 @@ internal static class EditorEndpoints
             // Folder separators in resource names follow the machine that built the package.
             .ToDictionary(name => name[ResourcePrefix.Length..].Replace('\\', '/'), name => name, StringComparer.Ordinal));
 
+    // Weak: the bytes differ between the compressed and the plain answer.
+    private static readonly string EditorTag = $"W/\"{typeof(EditorEndpoints).Assembly.ManifestModule.ModuleVersionId:N}\"";
+
     /// <summary>On only when asked for and the application runs in Development.</summary>
     public static bool IsEnabled(IHostEnvironment environment, ReportForgeOptions options) =>
         options.StudioAllowEditing && environment.IsDevelopment();
@@ -59,6 +62,11 @@ internal static class EditorEndpoints
         group.MapGet("/editor/{**file}", Script);
     }
 
+    /// <summary>Records who changed which file; every write the studio makes goes through here.</summary>
+    internal static void LogWrite(ILoggerFactory logs, HttpContext http, string action, string path) =>
+        logs.CreateLogger("AspNet.Core.ReportForge.Studio").LogInformation("Studio: {User} {Action} {Path}",
+            http.User.Identity?.Name ?? "anonymous", action, path);
+
     private static async Task<IResult> Run(
         Func<Task<StudioFile>> action, HttpContext? http = null, ILoggerFactory? logs = null, string? verb = null)
     {
@@ -67,8 +75,7 @@ internal static class EditorEndpoints
             var file = await action();
             if (verb is not null)
             {
-                logs!.CreateLogger("AspNet.Core.ReportForge.Studio").LogInformation("Studio: {User} {Action} {Path}",
-                    http!.User.Identity?.Name ?? "anonymous", verb, file.Path);
+                LogWrite(logs!, http!, verb, file.Path);
             }
             return Results.Json(file);
         }
@@ -83,6 +90,14 @@ internal static class EditorEndpoints
     {
         if (!EditorFiles.Value.TryGetValue(file + ".gz", out var resource)) return Results.NotFound();
 
+        // The files change only with the package, so the editor is revalidated with the package's identity instead of
+        // being kept for a fixed time: an upgrade must not leave the browser running the old editor.
+        http.Response.Headers.ETag = EditorTag;
+        http.Response.Headers.CacheControl = "private, no-cache";
+        http.Response.Headers.XContentTypeOptions = "nosniff";
+        http.Response.Headers.Vary = "Accept-Encoding";
+        if (http.Request.Headers.IfNoneMatch.Contains(EditorTag)) return Results.StatusCode(StatusCodes.Status304NotModified);
+
         var stream = typeof(EditorEndpoints).Assembly.GetManifestResourceStream(resource)!;
         var contentType = Path.GetExtension(file) switch
         {
@@ -91,13 +106,10 @@ internal static class EditorEndpoints
             ".ttf" => "font/ttf",
             _ => "application/octet-stream",
         };
-        http.Response.Headers.CacheControl = "private, max-age=86400";
-        http.Response.Headers.XContentTypeOptions = "nosniff";
 
         if (http.Request.Headers.AcceptEncoding.ToString().Contains("gzip", StringComparison.OrdinalIgnoreCase))
         {
             http.Response.Headers.ContentEncoding = "gzip";
-            http.Response.Headers.Vary = "Accept-Encoding";
             return Results.Stream(stream, contentType);
         }
         return Results.Stream(new GZipStream(stream, CompressionMode.Decompress), contentType);

@@ -127,9 +127,15 @@ Without a policy it answers only in Development and only to this machine (`Studi
 others, for containers). `StudioAllowEditing` adds a template editor, in Development only. **Anyone who can edit
 templates can run code on the server.**
 
-Saving sample data does not overwrite a change made on disk without asking. Behind a reverse proxy or tunnel, use an
-authorization policy: a proxy on this machine can make remote callers look local, and only those that add forwarding
-headers are noticed.
+**There is no sign-in:** any program or user on the machine can use the studio. Saving sample data does not overwrite
+a change made on disk without asking; every write is logged with the user and path. A UTF-16 sample is saved as UTF-8,
+and mixed line endings are normalised to the first one seen. Pages of other sites cannot read or write it, even if
+your application allows any origin with CORS.
+
+Behind a reverse proxy or tunnel, use an authorization policy. Without one the studio refuses, by design, any request
+with proxy headers (`X-Forwarded-*`, `Forwarded`, `Via`, `X-Real-IP`, `X-Original-*` except `X-Original-For`), even
+from a correctly configured local proxy: reach it directly on `localhost`. A proxy that adds no such header makes
+remote callers look local, and cannot be noticed.
 
 ## Background reports
 ```csharp
@@ -154,7 +160,7 @@ Endpoints: `POST enqueue`, `GET jobs/{id}`, `GET jobs/{id}/events`, `GET jobs/{i
 (await ReportVerifier.VerifyAsync(app.Services, new() { RenderPdf = true })).EnsureSucceeded();
 ```
 (`using AspNet.Core.ReportForge.Testing;`) It fails on render errors, missing sample data or local files, files of a type reports cannot load, and when no reports
-are found. It does not judge how a page looks.
+are found or none was rendered (reports skipped with `RequireSampleData = false` are counted apart and are not passes). It does not judge how a page looks.
 
 ## AI coding assistants
 `dotnet msbuild -t:ReportForgeAddSkill` copies a report-writing guide to `.claude/skills/reportforge/`.

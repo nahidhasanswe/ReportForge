@@ -41,7 +41,11 @@ No tool writes files; the assistant edits them itself. Pages are returned as tex
 ## Security
 It answers only in Development and only to this machine; there is no setting to open it further.
 **There is no sign-in:** any program or user on the machine can use it and render reports with data they choose.
-Requests carrying proxy headers are refused, but behind a proxy that adds none every request looks local, so never run Development mode on a shared or
+Requests carrying proxy headers (`X-Forwarded-*`, `Forwarded`, `Via`, `X-Real-IP`, `X-Original-*` except
+`X-Original-For`) are refused by design, even from a correctly configured local proxy, so a caller cannot vouch for
+itself: reach the endpoint directly on `localhost`, not through a proxy. Requests from a browser page of another site
+(`Sec-Fetch-Site` not `same-origin`/`none`, or a foreign `Origin`) are refused too, whatever CORS policy the application
+has. Behind a proxy that adds no headers every request looks local, so never run Development mode on a shared or
 public server. If your application has its own MCP server, these tools are listed there too but refuse to run.
 
 ## Licence

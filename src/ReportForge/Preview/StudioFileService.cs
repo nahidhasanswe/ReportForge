@@ -35,6 +35,10 @@ internal sealed class StudioFileService(
     private static readonly string[] ComponentExtensions = [".razor"];
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     private static readonly byte[] Bom = [0xEF, 0xBB, 0xBF];
+    // Windows cannot create or open these, with any extension.
+    private static readonly System.Text.RegularExpressions.Regex ReservedName = new(
+        @"^(CON|PRN|AUX|NUL|COM[1-9\u00B9\u00B2\u00B3]|LPT[1-9\u00B9\u00B2\u00B3])$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     private static readonly char[] ForbiddenCharacters = ['<', '>', ':', '"', '|', '?', '*'];
 
     private readonly SemaphoreSlim _writes = new(1, 1);
@@ -154,6 +158,10 @@ internal sealed class StudioFileService(
                     ? $"'{relative}' was deleted on disk."
                     : $"'{relative}' changed on disk.", current);
 
+            // UTF-32 starts like UTF-16 and cannot be read as either; saving would destroy it.
+            if (existing is [0xFF, 0xFE, 0, 0, ..])
+                throw new StudioFileException(422, $"'{relative}' is not UTF-8 text.");
+
             var bytes = Encode(content, existing);
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(full)!);
             await File.WriteAllBytesAsync(temporary, bytes, cancellationToken);
@@ -258,6 +266,7 @@ internal sealed class StudioFileService(
             if (part.StartsWith('.') || part.EndsWith('.') || part.EndsWith(' ') || part.StartsWith(' ')
                 || part.IndexOfAny(ForbiddenCharacters) >= 0 || part.Any(char.IsControl))
                 return false;
+            if (ReservedName.IsMatch(part.Split('.')[0].TrimEnd(' '))) return false;
             current = System.IO.Path.Combine(current, part);
             if (new FileInfo(current).LinkTarget is not null) return false;
         }
