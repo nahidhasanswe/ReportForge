@@ -729,7 +729,12 @@
 
   // ---------- template editing ----------
 
-  function loadMonaco() {
+  async function loadMonaco() {
+    // Script tags cannot sign in: when the editor files answer 401 (first visit, no session yet), sign in first.
+    try {
+      const probe = await fetch(base + 'editor/vs/loader.js');
+      if (probe.status === 401) await signIn(await probe.json().catch(() => ({})));
+    } catch { /* the script load below reports the failure */ }
     return new Promise((resolve, reject) => {
       const script = element('script');
       script.src = base + 'editor/vs/loader.js';

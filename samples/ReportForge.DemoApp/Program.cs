@@ -42,7 +42,7 @@ if (connectionString is not null)
     builder.Services.AddReportForgeEfCore<DemoDb>(allowSpExecutionInPreview: builder.Environment.IsDevelopment());
 }
 
-// Sign-in is off until a key is configured, so "dotnet run" in Development works as before. To turn it on:
+// Sign-in is on when Auth:ApiKey is set (appsettings.json has a demo key); remove it and "dotnet run" in Development works without sign-in. Or set it per run:
 //   Auth__ApiKey=demo-key dotnet run
 // Optional, each only when its settings are present:
 //   Auth__Basic__User / Auth__Basic__Password                        username and password (studio dialog, queue)
@@ -115,6 +115,9 @@ else if (app.Environment.IsDevelopment()) app.MapReportForgeMcp();
 if (secured) app.MapReportForgeStudio().RequireAuthorization(ReportForgePolicies.Studio);
 else if (app.Environment.IsDevelopment()) app.MapReportForgeStudio();
 
+// The report pages below: with sign-in on they need a signed-in studio user (the studio cookie, or a key or token).
+var demo = secured ? app.MapGroup("").RequireAuthorization(ReportForgePolicies.Studio) : app.MapGroup("");
+
 // Each report rendered with its sample JSON, as HTML or PDF. Try ?tenant=acme or ?watermark=DRAFT.
 // A real application takes the tenant from the signed-in user, never from the address.
 var reports = new Dictionary<string, string>
@@ -127,21 +130,21 @@ var reports = new Dictionary<string, string>
 };
 foreach (var (route, report) in reports)
 {
-    app.MapGet($"/{route}", async (string? tenant, string? watermark, IReportEngine engine, IWebHostEnvironment env,
+    demo.MapGet($"/{route}", async (string? tenant, string? watermark, IReportEngine engine, IWebHostEnvironment env,
         CancellationToken ct) => Results.Content(await engine.RenderHtmlFromJsonAsync(report,
             await Sample(env, report, ct), new RenderOptions { Tenant = tenant, Watermark = watermark, InlineLocalAssets = true },
             ct), "text/html; charset=utf-8"));
 
-    app.MapGet($"/{route}.pdf", async (string? tenant, string? watermark, IReportEngine engine, IWebHostEnvironment env,
+    demo.MapGet($"/{route}.pdf", async (string? tenant, string? watermark, IReportEngine engine, IWebHostEnvironment env,
         CancellationToken ct) => Results.File(await engine.RenderPdfFromJsonAsync(report,
             await Sample(env, report, ct), new PdfRenderOptions { Tenant = tenant, Watermark = watermark }, ct),
             "application/pdf"));
 }
 
 // Whatever is in the folder right now, including files added after startup.
-app.MapGet("/reports", (IReportCatalog catalog) => catalog.GetReports());
+demo.MapGet("/reports", (IReportCatalog catalog) => catalog.GetReports());
 
-app.MapGet("/render.pdf", async (string report, IReportCatalog catalog, IReportEngine engine, IWebHostEnvironment env,
+demo.MapGet("/render.pdf", async (string report, IReportCatalog catalog, IReportEngine engine, IWebHostEnvironment env,
     CancellationToken ct) =>
 {
     if (catalog.GetReports().FirstOrDefault(r => r.RelativePath == report) is not { } found) return Results.NotFound();
@@ -153,7 +156,7 @@ app.MapGet("/render.pdf", async (string report, IReportCatalog catalog, IReportE
 });
 
 // Several reports in one PDF.
-app.MapGet("/bundle.pdf", async (IReportEngine engine, IWebHostEnvironment env, CancellationToken ct) =>
+demo.MapGet("/bundle.pdf", async (IReportEngine engine, IWebHostEnvironment env, CancellationToken ct) =>
 {
     var parts = new List<ReportPart>();
     foreach (var report in reports.Values)
@@ -162,7 +165,7 @@ app.MapGet("/bundle.pdf", async (IReportEngine engine, IWebHostEnvironment env, 
 });
 
 // Written to the response as it is read, without first building a byte array.
-app.MapGet("/invoice-stream.pdf", async (IReportEngine engine, IWebHostEnvironment env, CancellationToken ct) =>
+demo.MapGet("/invoice-stream.pdf", async (IReportEngine engine, IWebHostEnvironment env, CancellationToken ct) =>
 {
     var json = await Sample(env, reports["invoice"], ct);
     return Results.Stream(
@@ -172,7 +175,7 @@ app.MapGet("/invoice-stream.pdf", async (IReportEngine engine, IWebHostEnvironme
 
 // Data straight from the stored procedure named in RegionSales.sp.json.
 if (connectionString is not null)
-    app.MapGet("/sales-live.pdf", async (int? year, IReportEngine engine, IStoredProcedureExecutor procedures,
+    demo.MapGet("/sales-live.pdf", async (int? year, IReportEngine engine, IStoredProcedureExecutor procedures,
         CancellationToken ct) => Results.File(await engine.RenderPdfFromSpAsync(
             procedures, "Sales/RegionSales.cshtml", new { Year = year ?? DateTime.Today.Year }, cancellationToken: ct),
             "application/pdf"));
@@ -188,22 +191,22 @@ if (secured)
 // Background rendering, driven from server code. Unprotected, so Development only.
 if (app.Environment.IsDevelopment())
 {
-    app.MapGet("/queue/{name}", async (string name, IReportQueue queue, IWebHostEnvironment env, CancellationToken ct) =>
+    demo.MapGet("/queue/{name}", async (string name, IReportQueue queue, IWebHostEnvironment env, CancellationToken ct) =>
     {
         if (!reports.TryGetValue(name, out var report)) return Results.NotFound();
         var job = await queue.EnqueueAsync(new ReportJobSubmission(report) { Json = await Sample(env, report, ct) }, ct);
         return Results.Redirect($"/queue/jobs/{job.Id}");
     });
-    app.MapGet("/queue/jobs/{id}", async (string id, IReportQueue queue, CancellationToken ct) =>
+    demo.MapGet("/queue/jobs/{id}", async (string id, IReportQueue queue, CancellationToken ct) =>
         await queue.FindAsync(id, ct) is { } job
             ? Results.Json(new { state = job.State.ToString(), job.Size, job.Error, download = $"/queue/jobs/{job.Id}/pdf" })
             : Results.NotFound());
-    app.MapGet("/queue/jobs/{id}/pdf", async (string id, IReportQueue queue, CancellationToken ct) =>
+    demo.MapGet("/queue/jobs/{id}/pdf", async (string id, IReportQueue queue, CancellationToken ct) =>
         await queue.OpenResultAsync(id, ct) is { } pdf ? Results.File(pdf, "application/pdf") : Results.NotFound());
 }
 
 // A typed model posted by the caller.
-app.MapPost("/invoice.pdf", async (InvoiceDto model, IReportEngine engine, CancellationToken ct) =>
+demo.MapPost("/invoice.pdf", async (InvoiceDto model, IReportEngine engine, CancellationToken ct) =>
     Results.File(await engine.RenderPdfAsync("Invoice/Invoice.cshtml", model, cancellationToken: ct),
         "application/pdf", $"{model.Number}.pdf"));
 
