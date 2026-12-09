@@ -92,6 +92,7 @@
     <h1>ReportForge Studio</h1>
     <span id="editingBadge" class="badge" hidden title="Templates can be changed from this page">editing</span>
     <span id="live" class="badge">connecting</span>
+    <button id="signOut" hidden title="End this session and sign in again">Sign out</button>
   </header>
   <input id="search" type="search" placeholder="Search reports" aria-label="Search reports">
   <nav id="tree" aria-label="Reports"></nav>
@@ -244,6 +245,7 @@
         secret.value = user.value = '';     // nothing is kept
         dialog.close();
         signingIn = null;
+        showSignOut();
         resolve();
       };
       dialog.addEventListener('cancel', event => event.preventDefault());   // the studio is unusable without a session
@@ -251,6 +253,15 @@
       secret.focus();
     });
   }
+
+  // The button shows only while a studio session cookie exists (the host maps api/session and the user signed in).
+  async function showSignOut() {
+    try { $('signOut').hidden = !(await fetch(base + 'api/session')).ok; } catch { $('signOut').hidden = true; }
+  }
+  $('signOut').onclick = async () => {
+    try { await fetch(base + 'api/session', { method: 'DELETE', headers: { 'X-ReportForge': '1' } }); } catch { /* reload shows the state */ }
+    location.reload();   // the next request gets a 401, which opens the sign-in dialog
+  };
 
   async function api(path, body, signal) {
     const options = { signal, headers: {} };
@@ -1051,6 +1062,7 @@
 
   async function start() {
     applyPaper();
+    showSignOut();
     let wanted = '';
     try { wanted = decodeURIComponent(location.hash.slice(1)); } catch { /* a hand-typed address such as '#%' */ }
     let editorFailure = null;
