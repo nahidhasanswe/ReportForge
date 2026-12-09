@@ -22,6 +22,27 @@ public sealed class CatalogTests : IAsyncLifetime
         Assert.Equal(["ByName.cshtml", "Dynamic.cshtml", "Invoice/Invoice.cshtml"], Paths);
     }
 
+    [Theory]
+    [InlineData("Dynamic.cshtml")]
+    [InlineData("Invoice/Invoice.cshtml")]
+    [InlineData("dynamic.cshtml")]
+    [InlineData("Invoice\\Invoice.cshtml")]
+    [InlineData("./Dynamic.cshtml")]
+    [InlineData("_Layouts/_Main.cshtml")]
+    [InlineData("Invoice/_Local.cshtml")]
+    [InlineData(".hidden/Secret.cshtml")]
+    [InlineData("Missing.cshtml")]
+    [InlineData("Invoice")]
+    [InlineData("../x.cshtml")]
+    [InlineData("")]
+    public void Knows_a_report_without_listing_them_all(string name)
+    {
+        _fixture.Write(".hidden/Secret.cshtml", "x");
+        var catalog = (Discovery.FileSystemReportCatalog)Catalog;
+
+        Assert.Equal(Paths.Contains(name), catalog.Contains(name));
+    }
+
     [Fact]
     public void Describes_layout_and_sample()
     {

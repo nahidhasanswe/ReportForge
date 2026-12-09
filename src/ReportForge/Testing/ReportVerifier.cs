@@ -130,8 +130,10 @@ public static class ReportVerifier
                 try
                 {
                     var json = await File.ReadAllTextAsync(Path.Combine(paths.Root, sample), cancellationToken);
+                    // Exact: a sample with a wrong column name must fail here, not print a 0 in production.
                     var html = await engine.RenderHtmlFromJsonAsync(report.RelativePath, json,
-                        new RenderOptions { Tenant = tenant, InlineLocalAssets = false }, cancellationToken);
+                        new RenderOptions { Tenant = tenant, InlineLocalAssets = false, JsonBinding = JsonModelBinding.Exact },
+                        cancellationToken);
 
                     if (options.CheckAssets)
                     {
@@ -141,7 +143,7 @@ public static class ReportVerifier
                     }
                     if (options.RenderPdf)
                         await engine.RenderPdfFromJsonAsync(report.RelativePath, json,
-                            new PdfRenderOptions { Tenant = tenant }, cancellationToken);
+                            new PdfRenderOptions { Tenant = tenant, JsonBinding = JsonModelBinding.Exact }, cancellationToken);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

@@ -67,7 +67,13 @@ Names starting with `_` or `.` are not listed as reports.
 
 ## Writing templates
 - With `@model T` the template gets a `T`. Without it, `Model` is dynamic and **case-sensitive**.
-- JSON dates are text in dynamic templates. Use a typed model to format them.
+- JSON dates are text in dynamic templates. Use a typed model to format them. Numbers in dynamic JSON are always
+  `decimal` (`7 / 2` is `3.5`); one that does not fit is an error.
+- JSON for a typed model must be complete: a missing or misspelt number, date or constructor value is an error rather than
+  a 0 (see `RenderOptions.JsonBinding`; the studio is lenient, `ReportVerifier` also rejects unknown members). A `DateTime`
+  keeps the clock time as written; prefer `DateTimeOffset`. A struct with nothing settable cannot be filled and is an error.
+  Details are in the main README under Templates.
+- A tenant's replacement template inherits the `_ViewImports` and `_ViewStart` of the shared folder it replaces from.
 - Inside `.cshtml`, write `@@page`, `@@media` and `@@font-face`.
 - Reference files relative to the report (`Invoice.css`) or from the reports root (`/_Assets/logo.svg`).
 - Name layouts and partials (`Layout = "_Frame";`) so that tenants can replace them.

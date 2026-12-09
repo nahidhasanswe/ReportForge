@@ -126,12 +126,14 @@ internal static class StudioEndpoints
             if (request.Format == "pdf")
             {
                 var pdf = await engine.RenderPdfFromJsonAsync(report.RelativePath, json,
-                    new() { EnableJavaScript = request.EnableJavaScript, Tenant = request.Tenant }, cancellationToken);
+                    new() { EnableJavaScript = request.EnableJavaScript, Tenant = request.Tenant, JsonBinding = JsonModelBinding.Lenient },
+                    cancellationToken);
                 return Results.File(pdf, "application/pdf");
             }
 
             var html = await engine.RenderHtmlFromJsonAsync(
-                report.RelativePath, json, new RenderOptions { Tenant = request.Tenant }, cancellationToken);
+                report.RelativePath, json,
+                new RenderOptions { Tenant = request.Tenant, JsonBinding = JsonModelBinding.Lenient }, cancellationToken);
             if (options.InjectPrintStyles) html = PrintStyles.Inject(html);
             return Results.Content(
                 PreviewHtml.Prepare(html, assetsBase, report.RelativePath, options.AllowedHosts), "text/html; charset=utf-8");

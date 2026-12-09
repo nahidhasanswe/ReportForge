@@ -20,6 +20,18 @@ public sealed class ReportRazorHelper
     internal ReportRazorHelper(IReportAssetProvider assets, ReportRenderContext context) =>
         (_assets, _context) = (assets, context);
 
+    /// <summary>
+    /// Creates a helper outside of a render, for a unit test of a template's code or of a component that has the helper
+    /// injected (<c>Services.AddSingleton(ReportRazorHelper.Create(...))</c> in a bUnit test, for example).
+    /// </summary>
+    /// <param name="assets">Where images are looked up; a fake in a test.</param>
+    /// <param name="tenant">The tenant to behave as, or null.</param>
+    public static ReportRazorHelper Create(IReportAssetProvider assets, string? tenant = null)
+    {
+        ArgumentNullException.ThrowIfNull(assets);
+        return new ReportRazorHelper(assets, new ReportRenderContext { Tenant = tenant });
+    }
+
     /// <summary>The tenant being rendered for, if any.</summary>
     public string? Tenant => _context.Tenant;
 

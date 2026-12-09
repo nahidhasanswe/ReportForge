@@ -78,7 +78,7 @@ internal sealed class ReportFileWatcher(
     }
 
     // Reports in a linked folder can be rendered if it leads to somewhere inside, so changes there matter too.
-    private Dictionary<string, FileStamp> Scan() => ReportDirectory.Scan(paths.Root, IsInside);
+    private Dictionary<string, FileStamp> Scan() => ReportDirectory.Scan(paths.Root, IsInside, logger);
 
     private bool IsInside(string folder)
     {
@@ -104,15 +104,15 @@ internal sealed class ReportFileWatcher(
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName |
                                NotifyFilters.LastWrite | NotifyFilters.Size,
             };
-            _native.Created += (_, _) => _signal.Release();
-            _native.Changed += (_, _) => _signal.Release();
-            _native.Deleted += (_, _) => _signal.Release();
-            _native.Renamed += (_, _) => _signal.Release();
+            _native.Created += (_, _) => Signal();
+            _native.Changed += (_, _) => Signal();
+            _native.Deleted += (_, _) => Signal();
+            _native.Renamed += (_, _) => Signal();
             _native.Error += (_, e) =>
             {
                 // Typically a full event buffer. A rescan recovers whatever was missed.
                 logger.LogWarning(e.GetException(), "Report watcher reported an error; rescanning.");
-                _signal.Release();
+                Signal();
             };
             _native.EnableRaisingEvents = true;
             return true;
@@ -123,6 +123,18 @@ internal sealed class ReportFileWatcher(
             _native?.Dispose();
             _native = null;
             return false;
+        }
+    }
+
+    // An event can arrive while the watcher is being disposed.
+    private void Signal()
+    {
+        try
+        {
+            _signal.Release();
+        }
+        catch (ObjectDisposedException)
+        {
         }
     }
 
@@ -149,7 +161,8 @@ internal sealed class ReportFileWatcher(
                 snapshot = current;
                 if (change is not null) Publish(change);
             }
-            catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+            catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException
+                                       && stopping.IsCancellationRequested)
             {
                 return;
             }
@@ -214,6 +227,8 @@ internal sealed class ReportFileWatcher(
             _native?.Dispose();
             _stopping.Cancel();
             foreach (var subscriber in _subscribers) subscriber.Writer.TryComplete();
+            _stopping.Dispose();
+            _signal.Dispose();
         }
     }
 }

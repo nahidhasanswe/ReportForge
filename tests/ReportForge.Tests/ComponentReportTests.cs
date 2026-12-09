@@ -40,7 +40,8 @@ public sealed class ComponentReportTests : IAsyncLifetime
             .AddRazorReport<InvoiceReport>("Sales/Invoice.razor")
             .AddRazorReport<Helpers>("Helpers.razor")
             .AddRazorReport<Untyped>("Untyped.razor")
-            .AddRazorReport<Slow>("Slow.razor");
+            .AddRazorReport<Slow>("Slow.razor")
+            .AddRazorReport<ValueModel>("Value.razor");
         _app = builder.Build();
         return Task.CompletedTask;
     }
@@ -52,6 +53,13 @@ public sealed class ComponentReportTests : IAsyncLifetime
     }
 
     private static string Normalise(string html) => html.Replace("\r\n", "\n").Trim();
+
+    [Fact]
+    public async Task A_missing_model_is_an_error_for_a_component_that_needs_a_value()
+    {
+        await Assert.ThrowsAsync<ReportModelException>(() => Engine.RenderHtmlAsync("Value.razor", null));
+        Assert.Contains("<p>5</p>", await Engine.RenderHtmlAsync("Value.razor", 5));
+    }
 
     [Fact]
     public async Task A_typed_component_renders_with_its_layout_and_subcomponents()
@@ -122,7 +130,7 @@ public sealed class ComponentReportTests : IAsyncLifetime
     {
         var reports = _app.Services.GetRequiredService<IReportCatalog>().GetReports();
 
-        Assert.Equal(["Helpers.razor", "Plain.cshtml", "Sales/Invoice.razor", "Slow.razor", "Untyped.razor"],
+        Assert.Equal(["Helpers.razor", "Plain.cshtml", "Sales/Invoice.razor", "Slow.razor", "Untyped.razor", "Value.razor"],
             reports.Select(r => r.RelativePath));
         var invoice = reports.Single(r => r.RelativePath == "Sales/Invoice.razor");
         Assert.Equal(("Invoice", "Frame", "Sales/Invoice.sample.json"), (invoice.DisplayName, invoice.Layout, invoice.SampleJsonPath));

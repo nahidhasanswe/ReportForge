@@ -13,13 +13,19 @@ internal sealed class ReportBackgroundWorker(
 {
     private const string Interrupted = "The application stopped before the report finished.";
     private readonly ReportQueueOptions _options = settings.Value;
-    // Jobs whose state the store would not take. Left alone they would look unfinished for good.
-    private readonly ConcurrentDictionary<string, ReportJob> _unrecorded = new(StringComparer.Ordinal);
+    // Jobs whose state the store would not take. Left alone they would look unfinished for good. A store that
+    // goes on refusing is given up on, so that this list cannot grow or be retried for ever.
+    private const int MaxUnrecorded = 1000;
+    private const int MaxRecordAttempts = 10;
+    private readonly ConcurrentDictionary<string, (ReportJob Job, int Attempts)> _unrecorded = new(StringComparer.Ordinal);
+
+    internal int UnrecordedCount => _unrecorded.Count;
 
     public override async Task StartAsync(CancellationToken cancellationToken)
     {
         // Left by an earlier run, if the job store kept them. Their data is gone, so they cannot run.
-        // Jobs queued by this run, even before the application started, are left alone.
+        // Jobs queued by this run, even before the application started, are left alone. The store is assumed to
+        // belong to this one instance (see IReportJobStore): a job another instance is running would be failed too.
         foreach (var job in await jobs.ListAsync(cancellationToken))
             if (!job.IsFinished && job.CreatedAt < queue.StartedAt) await FailAsync(job, Interrupted);
         await base.StartAsync(cancellationToken);
@@ -60,7 +66,10 @@ internal sealed class ReportBackgroundWorker(
                 {
                     // The job store failed. One job must not end the worker.
                     logger.LogError(ex, "Report job {Job} could not be recorded.", item.Job.Id);
-                    _unrecorded[item.Job.Id] = item.Job;
+                    if (_unrecorded.Count < MaxUnrecorded) _unrecorded[item.Job.Id] = (item.Job, 0);
+                    else logger.LogError(
+                        "Report job {Job} will stay unfinished in the job store: {Count} jobs already could not be recorded.",
+                        item.Job.Id, MaxUnrecorded);
                 }
             }
         }
@@ -100,7 +109,7 @@ internal sealed class ReportBackgroundWorker(
 
     private async Task RecordFailuresAsync(CancellationToken stoppingToken)
     {
-        foreach (var (id, job) in _unrecorded)
+        foreach (var (id, (job, attempts)) in _unrecorded)
         {
             // Each on its own: one record the store will not take must not keep the others, or expiry, waiting.
             try
@@ -111,7 +120,18 @@ internal sealed class ReportBackgroundWorker(
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
-                logger.LogWarning(ex, "Report job {Job} still could not be recorded.", id);
+                if (attempts + 1 >= MaxRecordAttempts)
+                {
+                    _unrecorded.TryRemove(id, out _);
+                    logger.LogError(ex,
+                        "Report job {Job} could not be recorded after {Attempts} attempts and is given up on; " +
+                        "its record in the job store may stay unfinished.", id, MaxRecordAttempts);
+                }
+                else
+                {
+                    _unrecorded[id] = (job, attempts + 1);
+                    logger.LogWarning(ex, "Report job {Job} still could not be recorded.", id);
+                }
             }
         }
     }
