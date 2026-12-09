@@ -77,6 +77,12 @@
     #tree { max-height: 200px; }
     #json { min-height: 220px; }
   }
+  #signin { margin: auto; width: min(380px, 92vw); padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); }
+  #signin::backdrop { background: rgb(0 0 0 / .45); }
+  #signin form { display: grid; gap: 8px; }
+  #signin h2 { margin: 0; font-size: 15px; }
+  #signin input, #signin select { width: 100%; }
+  #signinError { color: var(--bad); min-height: 1.4em; }
 </style>
 </head>
 <body>
@@ -161,6 +167,24 @@
   </div>
 </section>
 
+<!-- Shown when the studio answers 401. The credential goes to api/session once and is never kept in the page. -->
+<dialog id="signin" aria-labelledby="signinTitle">
+  <form id="signinForm" autocomplete="off">
+    <h2 id="signinTitle">Sign in to the studio</h2>
+    <label>Method
+      <select id="signinKind">
+        <option value="token">Bearer token</option>
+        <option value="apiKey">API key</option>
+        <option value="basic">Username and password</option>
+      </select>
+    </label>
+    <input id="signinUser" placeholder="Username" autocomplete="off" hidden>
+    <input id="signinSecret" type="password" placeholder="Token" autocomplete="off" required>
+    <div id="signinError" role="alert"></div>
+    <button id="signinSubmit" type="submit">Sign in</button>
+  </form>
+</dialog>
+
 <script>
 (() => {
   const base = document.querySelector('meta[name="reportforge-base"]').content;
@@ -179,6 +203,42 @@
   const tabs = new Map();            // open files: { model, version, saved, saving, conflict, justSaved }
   let sources = {}, watching = false;   // component reports' source files; whether dotnet watch runs the app
 
+  // One sign-in dialog however many requests got a 401. Resolves once the session cookie is set.
+  let signingIn = null;
+  function signIn(hint) {
+    if (signingIn) return signingIn;
+    const dialog = $('signin'), kind = $('signinKind'), user = $('signinUser'), secret = $('signinSecret'), error = $('signinError');
+    const labels = { token: 'Token', apiKey: 'API key', basic: 'Password' };
+    const update = () => {
+      user.hidden = kind.value !== 'basic';
+      user.required = !user.hidden;
+      secret.placeholder = labels[kind.value];
+    };
+    kind.onchange = update;
+    update();
+    return signingIn = new Promise(resolve => {
+      $('signinForm').onsubmit = async event => {
+        event.preventDefault();
+        const headers = { 'X-ReportForge': '1' };
+        if (kind.value === 'token') headers.Authorization = 'Bearer ' + secret.value;
+        else if (kind.value === 'apiKey') headers[hint.apiKeyHeader || 'X-Api-Key'] = secret.value;
+        else headers.Authorization = 'Basic ' + btoa(unescape(encodeURIComponent(user.value + ':' + secret.value)));
+        error.textContent = '';
+        try {
+          const response = await fetch(base + 'api/session', { method: 'POST', headers });
+          if (!response.ok) { error.textContent = response.status === 401 ? 'Those credentials were not accepted.' : 'Sign-in failed (' + response.status + ').'; return; }
+        } catch { error.textContent = 'Could not reach the server.'; return; }
+        secret.value = user.value = '';     // nothing is kept
+        dialog.close();
+        signingIn = null;
+        resolve();
+      };
+      dialog.addEventListener('cancel', event => event.preventDefault());   // the studio is unusable without a session
+      if (!dialog.open) dialog.showModal();
+      secret.focus();
+    });
+  }
+
   async function api(path, body, signal) {
     const options = { signal, headers: {} };
     if (body) {
@@ -186,7 +246,12 @@
       options.headers = { 'Content-Type': 'application/json', 'X-ReportForge': '1' };
       options.body = JSON.stringify(body);
     }
-    const response = await fetch(base + path, options);
+    let response = await fetch(base + path, options);
+    // Not signed in (or the session ended): sign in, then repeat the request once.
+    if (response.status === 401 && !path.startsWith('api/session')) {
+      await signIn(await response.json().catch(() => ({})));
+      response = await fetch(base + path, options);
+    }
     if (!response.ok) {
       const text = await response.text();
       let error;
