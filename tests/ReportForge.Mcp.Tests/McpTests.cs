@@ -47,7 +47,7 @@ internal sealed class McpHost : IAsyncDisposable
     public Task<McpClient> ConnectAsync(string path = "/report-mcp") => McpClient.CreateAsync(new HttpClientTransport(
         new HttpClientTransportOptions { Endpoint = new Uri(Url + path), TransportMode = HttpTransportMode.StreamableHttp }));
 
-    public async Task<HttpStatusCode> Probe(string? origin = null, string? hostName = null, string? header = null)
+    public async Task<HttpStatusCode> Probe(string? origin = null, string? hostName = null, string? header = null, string? fetchSite = null)
     {
         using var client = new HttpClient();
         var request = new HttpRequestMessage(HttpMethod.Post, Url + "/report-mcp")
@@ -57,6 +57,7 @@ internal sealed class McpHost : IAsyncDisposable
         request.Headers.Add("Accept", "application/json, text/event-stream");
         if (origin is not null) request.Headers.Add("Origin", origin);
         if (hostName is not null) request.Headers.Host = hostName;
+        if (fetchSite is not null) request.Headers.Add("Sec-Fetch-Site", fetchSite);
         if (header is not null) request.Headers.TryAddWithoutValidation(header, "203.0.113.9");
         return (await client.SendAsync(request)).StatusCode;
     }
@@ -139,6 +140,9 @@ public sealed class McpTests
         Assert.Equal(HttpStatusCode.Forbidden, await development.Probe(origin: "https://attacker.test"));
         Assert.Equal(HttpStatusCode.Forbidden, await development.Probe(origin: "http://localhost:1"));
         Assert.Equal(HttpStatusCode.Forbidden, await development.Probe(hostName: "attacker.test"));
+        Assert.Equal(HttpStatusCode.Forbidden, await development.Probe(fetchSite: "cross-site"));
+        Assert.Equal(HttpStatusCode.Forbidden, await development.Probe(fetchSite: "same-site"));
+        Assert.Equal(HttpStatusCode.OK, await development.Probe(fetchSite: "same-origin"));
         Assert.Equal(HttpStatusCode.OK, await development.Probe(header: "X-Original-For"));
         foreach (var header in new[] { "X-Original-Prefix", "X-Original-Host", "X-Forwarded-For", "Forwarded", "X-Real-IP", "Via", "X-Forwarded-Port", "X-Original-Proto" })
             Assert.Equal(HttpStatusCode.Forbidden, await development.Probe(header: header));

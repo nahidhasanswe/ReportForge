@@ -19,13 +19,16 @@ public sealed class StudioHost : IAsyncDisposable
     private readonly DirectoryInfo _temp = Directory.CreateTempSubdirectory("reportforge-studio-");
     private WebApplication _app = null!;
 
+    /// <summary>What the application logged, as "Level: message".</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<string> Logs { get; } = new();
+
     public HttpClient Client { get; private set; } = null!;
     public string Url { get; private set; } = "";
     public string Root => Path.Combine(_temp.FullName, "Reports");
 
     public static async Task<StudioHost> StartAsync(
         string environment = "Development", bool requirePolicy = false, string? pathBase = null, bool editing = false,
-        string? componentsDirectory = null, bool remoteAccess = false, string? hostName = null)
+        string? componentsDirectory = null, bool remoteAccess = false, string? hostName = null, bool permissiveCors = false)
     {
         var host = new StudioHost();
         host.Write("_Assets/base.css", "body { background: url(/_Assets/dot.svg) } h1 { color: rgb(0, 90, 160) }");
@@ -45,6 +48,7 @@ public sealed class StudioHost : IAsyncDisposable
             EnvironmentName = environment,
         });
         builder.Logging.ClearProviders();
+        builder.Logging.AddProvider(new CaptureProvider(host.Logs));
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         var reportForge = builder.Services.AddReportForge(o =>
         {
@@ -62,12 +66,15 @@ public sealed class StudioHost : IAsyncDisposable
             host.WriteSource("Notes.cs", "// not editable");
             reportForge.AddRazorReport<Components.Card>("Cards/Card.razor");
         }
+        if (permissiveCors)
+            builder.Services.AddCors(c => c.AddDefaultPolicy(p => p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
         builder.Services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions, TestAuthentication>("Test", null);
         builder.Services.AddAuthorizationBuilder().AddPolicy("Admins", p => p.RequireRole("admin"));
 
         var app = host._app = builder.Build();
         if (pathBase is not null) app.UsePathBase(pathBase);
         app.UseRouting();
+        if (permissiveCors) app.UseCors();
         app.UseAuthentication();
         app.UseAuthorization();
         var studio = app.MapReportForgeStudio();
@@ -110,6 +117,20 @@ public sealed class StudioHost : IAsyncDisposable
         Client.Dispose();
         await _app.DisposeAsync();
         _temp.Delete(recursive: true);
+    }
+
+    private sealed class CaptureProvider(System.Collections.Concurrent.ConcurrentQueue<string> sink) : ILoggerProvider
+    {
+        public ILogger CreateLogger(string categoryName) => new Capture(sink);
+        public void Dispose() { }
+
+        private sealed class Capture(System.Collections.Concurrent.ConcurrentQueue<string> sink) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel logLevel) => true;
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+                Func<TState, Exception?, string> formatter) => sink.Enqueue($"{logLevel}: {formatter(state, exception)}");
+        }
     }
 
     // The X-Role request header says who is signed in.

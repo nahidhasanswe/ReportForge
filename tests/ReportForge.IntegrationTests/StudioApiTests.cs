@@ -101,6 +101,15 @@ public sealed class StudioApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Saving_a_sample_is_logged_with_the_user_and_path()
+    {
+        await _host.PostAsync("api/save-sample", new { report = "Plain.cshtml", json = """{"a":1}""" });
+
+        Assert.Contains(_host.Logs, line => line.StartsWith("Information:") && line.Contains("anonymous")
+            && line.Contains("saved") && line.Contains("Plain.sample.json"));
+    }
+
+    [Fact]
     public async Task A_sample_changed_on_disk_is_not_overwritten_unseen()
     {
         var file = Path.Combine(_host.Root, "Sales", "Order.sample.json");

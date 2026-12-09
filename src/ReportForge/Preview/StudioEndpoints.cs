@@ -171,7 +171,8 @@ internal static class StudioEndpoints
         .TrimStart('/', '\\');
 
     private static async Task<IResult> SaveSampleAsync(
-        SaveSampleRequest request, IReportCatalog catalog, StudioFileService files, CancellationToken cancellationToken)
+        SaveSampleRequest request, HttpContext http, ILoggerFactory logs, IReportCatalog catalog, StudioFileService files,
+        CancellationToken cancellationToken)
     {
         if (Find(catalog, request.Report) is not { } report) return NotAReport(request.Report);
         if (request.Json is null || request.Json.Length > MaxSampleCharacters) return Invalid("The sample is empty or too large.");
@@ -188,6 +189,7 @@ internal static class StudioEndpoints
         try
         {
             var saved = await files.SaveSampleAsync(SamplePathOf(report), request.Json, request.Version, cancellationToken);
+            EditorEndpoints.LogWrite(logs, http, "saved", saved.Path);
             return Results.Json(new { path = saved.Path, version = saved.Version });
         }
         catch (StudioFileException ex) when (ex.Status == StatusCodes.Status409Conflict)

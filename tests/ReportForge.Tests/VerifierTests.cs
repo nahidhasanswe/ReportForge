@@ -133,8 +133,37 @@ public sealed class VerifierTests : IAsyncDisposable
         Assert.True(result.Reports.Single(r => r.ReportPath == "A.cshtml" && r.Tenant is null).Succeeded);
         Assert.False(result.Reports.Single(r => r.ReportPath == "A.cshtml" && r.Tenant == "acme").Succeeded);
         Assert.All(result.Reports.Where(r => r.ReportPath == "B.cshtml"), r => Assert.True(r.Skipped && r.Succeeded));
-        options.Filter = path => path == "B.cshtml";
-        Assert.True((await Verify(options)).Succeeded);
+        Assert.Contains("2 skipped", result.ToString());
+        Assert.DoesNotContain("4 of 4", result.ToString());
+    }
+
+    [Fact]
+    public async Task A_run_where_nothing_was_rendered_is_not_a_pass()
+    {
+        Write("B.cshtml", "<p>b</p>");
+        Write("C.cshtml", "<p>c</p>");
+
+        var result = await Verify(new ReportVerifierOptions { RequireSampleData = false });
+
+        Assert.All(result.Reports, r => Assert.True(r.Skipped));
+        Assert.False(result.Succeeded);
+        var message = Assert.Throws<ReportVerificationException>(result.EnsureSucceeded).Message;
+        Assert.Contains("No report was rendered", message);
+        Assert.DoesNotContain("2 of 2", message);
+        Assert.Contains("2 skipped", message);
+    }
+
+    [Fact]
+    public async Task Skipped_reports_are_counted_apart_from_passes()
+    {
+        Write("A.cshtml", "<p>a</p>");
+        Write("A.sample.json", "{}");
+        Write("B.cshtml", "<p>b</p>");
+
+        var result = await Verify(new ReportVerifierOptions { RequireSampleData = false });
+
+        Assert.True(result.Succeeded);
+        Assert.StartsWith("1 of 2 report checks passed, 1 skipped", result.ToString());
     }
 
     [Fact]

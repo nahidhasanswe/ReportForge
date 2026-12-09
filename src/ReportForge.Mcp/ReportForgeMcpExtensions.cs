@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using AspNet.Core.ReportForge;
 using AspNet.Core.ReportForge.Mcp;
+using AspNet.Core.ReportForge.Preview;
 
 namespace Microsoft.Extensions.DependencyInjection
 {
@@ -79,6 +80,8 @@ namespace AspNet.Core.ReportForge.Mcp
             if (CameThroughProxy(http.Request.Headers)) return false;
             // The names too: a web page can point its own host name at 127.0.0.1.
             if (!IsLocalName(http.Request.Host.Host)) return false;
+
+            if (CrossSite.IsCrossSite(http.Request)) return false;
 
             // Assistants send no Origin. A browser does, and only a local page may use this.
             var origin = http.Request.Headers.Origin.ToString();

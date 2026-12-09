@@ -9,7 +9,7 @@ namespace AspNet.Core.ReportForge.Testing;
 /// <summary>What <see cref="ReportVerifier"/> checks.</summary>
 public sealed class ReportVerifierOptions
 {
-    /// <summary>A report without <c>{name}.sample.json</c> fails; otherwise it is only listed as skipped.</summary>
+    /// <summary>A report without <c>{name}.sample.json</c> fails; otherwise it is listed as skipped, which is not a pass: a run that skips everything fails.</summary>
     public bool RequireSampleData { get; set; } = true;
 
     /// <summary>A reference to a stylesheet, image, font or script that is not there fails the report.</summary>
@@ -42,7 +42,10 @@ public sealed record ReportCheck(string ReportPath, string? Tenant)
     /// <summary>It was not rendered, for lack of sample data.</summary>
     public bool Skipped { get; init; }
 
-    /// <summary>No error and every referenced file can be loaded.</summary>
+    /// <summary>
+    /// No error and every referenced file can be loaded. A skipped check has nothing wrong, but nothing was
+    /// checked either; see <see cref="Skipped"/>.
+    /// </summary>
     public bool Succeeded => Error is null && MissingAssets.Count == 0 && UnservedAssets.Count == 0;
 }
 
@@ -50,8 +53,11 @@ public sealed record ReportCheck(string ReportPath, string? Tenant)
 /// <param name="Reports">One entry per report and tenant.</param>
 public sealed record ReportVerificationResult(IReadOnlyList<ReportCheck> Reports)
 {
-    /// <summary>At least one report was found and all passed.</summary>
-    public bool Succeeded => Reports.Count > 0 && Reports.All(r => r.Succeeded);
+    /// <summary>
+    /// At least one report was rendered and none failed. Skipped reports are not passes: a run that skipped
+    /// everything has checked nothing.
+    /// </summary>
+    public bool Succeeded => Reports.Any(r => !r.Skipped) && Reports.All(r => r.Succeeded);
 
     /// <summary>Throws with every problem listed, which fails a test of any framework.</summary>
     /// <exception cref="ReportVerificationException">Something failed, or there were no reports.</exception>
@@ -66,7 +72,11 @@ public sealed record ReportVerificationResult(IReadOnlyList<ReportCheck> Reports
         // No reports usually means a wrong folder, which must not look like success.
         if (Reports.Count == 0) return "No reports were found. Check ReportsDirectory and the filter.";
 
-        var text = new StringBuilder($"{Reports.Count(r => r.Succeeded)} of {Reports.Count} report checks passed.");
+        var skipped = Reports.Count(r => r.Skipped);
+        var text = new StringBuilder($"{Reports.Count(r => r.Succeeded && !r.Skipped)} of {Reports.Count} report checks passed");
+        if (skipped > 0) text.Append($", {skipped} skipped");
+        text.Append('.');
+        if (Reports.All(r => r.Skipped)) text.Append(" No report was rendered: every one was skipped for lack of sample data.");
         foreach (var check in Reports.Where(r => !r.Succeeded || r.Skipped))
         {
             text.AppendLine().Append("- ").Append(check.ReportPath);
