@@ -18,6 +18,7 @@ public sealed partial class ReportForgeAuthenticationBuilder
         Services.AddSingleton<AutoSchemeMarker>();
 
         var registry = Registry;
+        Authentication.AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, DenyAuthenticationHandler>(DenyAuthenticationHandler.SchemeName, null, _ => { });
         Authentication.AddPolicyScheme(ReportForgeSchemes.Auto, null, options =>
             options.ForwardDefaultSelector = context =>
             {
@@ -38,7 +39,7 @@ public sealed partial class ReportForgeAuthenticationBuilder
 
                 if (registered.Contains(ReportForgeSchemes.Cookie)) return ReportForgeSchemes.Cookie;
                 // No cookie scheme: any registered scheme beats an unresolvable one.
-                return registered.FirstOrDefault() ?? ReportForgeSchemes.Cookie;
+                return registered.FirstOrDefault() ?? DenyAuthenticationHandler.SchemeName;
             });
         return this;
     }

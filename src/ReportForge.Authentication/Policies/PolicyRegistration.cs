@@ -15,6 +15,7 @@ public static class ReportForgePolicyExtensions
     public static ReportForgeAuthenticationBuilder UseDefaultPolicies(this ReportForgeAuthenticationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
+        builder.EnsureAutoScheme();
         builder.Services.AddSingleton<IConfigureOptions<AuthorizationOptions>>(sp =>
             new ConfigureOptions<AuthorizationOptions>(authorization =>
                 Configure(authorization, builder.Registry.Schemes, sp.GetRequiredService<IOptions<ReportForgeAuthenticationOptions>>().Value)));
@@ -34,6 +35,9 @@ public static class ReportForgePolicyExtensions
             // No scheme means nobody can sign in. Fail closed rather than fall back to the host's default scheme.
             var policy = new AuthorizationPolicyBuilder(schemes.Length > 0 ? schemes : [ReportForgeSchemes.Auto]).RequireAuthenticatedUser();
             more?.Invoke(policy);
+            // Auto may forward to a scheme this surface does not allow (for example the cookie on Mcp), so it only
+            // supplies the challenge here. The assertion makes sure nobody passes.
+            if (schemes.Length == 0) policy.RequireAssertion(_ => false);
             authorization.AddPolicy(name, policy.Build());
         }
 

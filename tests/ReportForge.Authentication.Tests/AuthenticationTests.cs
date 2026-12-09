@@ -10,16 +10,6 @@ using Microsoft.Extensions.Options;
 
 namespace AspNet.Core.ReportForge.Authentication.Tests;
 
-internal static class SkeletonBug
-{
-    /// <summary>
-    /// UseDefaultPolicies registers a factory-based IConfigureOptions through TryAddEnumerable, which throws
-    /// ArgumentException ("Implementation type cannot be ... because it is indistinguishable from other services").
-    /// Remove the Skip on tests that use this constant once the skeleton registers the policies another way.
-    /// </summary>
-    public const string Reason = "Skeleton bug: UseDefaultPolicies throws ArgumentException (TryAddEnumerable with a factory descriptor).";
-}
-
 public class OptionsTests
 {
     private static ReportForgeAuthenticationOptions Resolve(Action<ReportForgeAuthenticationOptions> configure)
@@ -181,7 +171,7 @@ public class ClaimsAccessorTests
         Assert.Equal(["g1"], accessor.Roles);
     }
 
-    [Fact(Skip = SkeletonBug.Reason)]
+    [Fact]
     public async Task The_accessor_reads_the_signed_in_user_of_a_hosted_request()
     {
         await using var host = await AuthHost.StartAsync(Fake.Schemes(ReportForgeSchemes.Cookie));
@@ -203,14 +193,14 @@ public class PolicyMatrixTests
     private static Task<AuthHost> Host(Action<ReportForgeAuthenticationOptions>? options = null) =>
         AuthHost.StartAsync(Fake.Schemes(Cookie, ApiKey, Bearer), options);
 
-    [Fact(Skip = SkeletonBug.Reason)]
+    [Fact]
     public async Task Studio_accepts_the_cookie_scheme()
     {
         await using var host = await Host();
         Assert.Equal(200, await host.Status("/studio", AuthHost.As(Cookie)));
     }
 
-    [Theory(Skip = SkeletonBug.Reason)]
+    [Theory]
     [InlineData(ReportForgeSchemes.ApiKey)]
     [InlineData(ReportForgeSchemes.Bearer)]
     public async Task Studio_rejects_the_other_schemes(string scheme)
@@ -219,7 +209,7 @@ public class PolicyMatrixTests
         Assert.Contains(await host.Status("/studio", AuthHost.As(scheme)), new[] { 401, 403 });
     }
 
-    [Theory(Skip = SkeletonBug.Reason)]
+    [Theory]
     [InlineData(ReportForgeSchemes.Cookie)]
     [InlineData(ReportForgeSchemes.ApiKey)]
     [InlineData(ReportForgeSchemes.Bearer)]
@@ -229,7 +219,7 @@ public class PolicyMatrixTests
         Assert.Equal(200, await host.Status("/queue-probe", AuthHost.As(scheme)));
     }
 
-    [Theory(Skip = SkeletonBug.Reason)]
+    [Theory]
     [InlineData(ReportForgeSchemes.ApiKey)]
     [InlineData(ReportForgeSchemes.Bearer)]
     public async Task Mcp_accepts_api_keys_and_bearer_tokens(string scheme)
@@ -238,14 +228,14 @@ public class PolicyMatrixTests
         Assert.Equal(200, await host.Status("/mcp", AuthHost.As(scheme)));
     }
 
-    [Fact(Skip = SkeletonBug.Reason)]
+    [Fact]
     public async Task Mcp_never_accepts_the_cookie()
     {
         await using var host = await Host();
         Assert.Contains(await host.Status("/mcp", AuthHost.As(Cookie)), new[] { 401, 403 });
     }
 
-    [Theory(Skip = SkeletonBug.Reason)]
+    [Theory]
     [InlineData("/studio")]
     [InlineData("/queue-probe")]
     [InlineData("/mcp")]
@@ -256,7 +246,7 @@ public class PolicyMatrixTests
         Assert.Contains(await host.Status(path), new[] { 401, 403 });
     }
 
-    [Fact(Skip = SkeletonBug.Reason)]
+    [Fact]
     public async Task Admin_requires_the_admin_role()
     {
         await using var host = await Host();
@@ -264,7 +254,7 @@ public class PolicyMatrixTests
         Assert.Equal(200, await host.Status("/admin", AuthHost.As(Cookie, roles: "viewer,ReportAdmin")));
     }
 
-    [Fact(Skip = SkeletonBug.Reason)]
+    [Fact]
     public async Task Admin_uses_the_configured_role_name()
     {
         await using var host = await Host(o => o.AdminRole = "Boss");
@@ -272,7 +262,7 @@ public class PolicyMatrixTests
         Assert.Equal(200, await host.Status("/admin", AuthHost.As(Cookie, roles: "Boss")));
     }
 
-    [Fact(Skip = SkeletonBug.Reason)]
+    [Fact]
     public async Task Admin_reads_roles_from_the_configured_claim_types()
     {
         // The fake scheme emits ClaimTypes.Role, so removing it from the list must lock the admin out.
@@ -280,7 +270,7 @@ public class PolicyMatrixTests
         Assert.Equal(403, await host.Status("/admin", AuthHost.As(Cookie, roles: "ReportAdmin")));
     }
 
-    [Fact(Skip = SkeletonBug.Reason)]
+    [Fact]
     public async Task Schemes_that_are_not_registered_fail_closed()
     {
         // Only the cookie exists: Mcp lists API key and bearer, neither of which can authenticate anyone.
@@ -289,7 +279,7 @@ public class PolicyMatrixTests
         Assert.Contains(await host.Status("/mcp", AuthHost.As(Cookie)), new[] { 401, 403 });
     }
 
-    [Fact(Skip = SkeletonBug.Reason)]
+    [Fact]
     public async Task With_no_schemes_registered_every_surface_fails_closed()
     {
         await using var host = await AuthHost.StartAsync(Fake.Schemes());
@@ -304,7 +294,7 @@ public class SurfaceOverrideTests
     private const string ApiKey = ReportForgeSchemes.ApiKey;
     private const string Bearer = ReportForgeSchemes.Bearer;
 
-    [Fact(Skip = SkeletonBug.Reason)]
+    [Fact]
     public async Task Studio_can_be_opened_to_the_bearer_scheme()
     {
         await using var host = await AuthHost.StartAsync(Fake.Schemes(Cookie, ApiKey, Bearer),
@@ -313,7 +303,7 @@ public class SurfaceOverrideTests
         Assert.Contains(await host.Status("/studio", AuthHost.As(Cookie)), new[] { 401, 403 });
     }
 
-    [Fact(Skip = SkeletonBug.Reason)]
+    [Fact]
     public async Task Mcp_can_be_limited_to_api_keys()
     {
         await using var host = await AuthHost.StartAsync(Fake.Schemes(Cookie, ApiKey, Bearer),
@@ -322,7 +312,7 @@ public class SurfaceOverrideTests
         Assert.Contains(await host.Status("/mcp", AuthHost.As(Bearer)), new[] { 401, 403 });
     }
 
-    [Fact(Skip = SkeletonBug.Reason)]
+    [Fact]
     public async Task An_override_leaves_the_other_surfaces_on_their_defaults()
     {
         await using var host = await AuthHost.StartAsync(Fake.Schemes(Cookie, ApiKey, Bearer),
@@ -331,7 +321,7 @@ public class SurfaceOverrideTests
         Assert.Equal(200, await host.Status("/queue-probe", AuthHost.As(Bearer)));
     }
 
-    [Fact(Skip = SkeletonBug.Reason)]
+    [Fact]
     public async Task An_override_naming_an_unregistered_scheme_fails_closed()
     {
         await using var host = await AuthHost.StartAsync(Fake.Schemes(Cookie),
@@ -340,7 +330,7 @@ public class SurfaceOverrideTests
         Assert.Contains(await host.Status("/mcp", AuthHost.As(Cookie)), new[] { 401, 403 });
     }
 
-    [Fact(Skip = SkeletonBug.Reason)]
+    [Fact]
     public async Task The_queue_override_restricts_which_schemes_may_queue()
     {
         await using var host = await AuthHost.StartAsync(Fake.Schemes(Cookie, ApiKey),
@@ -367,7 +357,7 @@ public class QueueEndpointTests
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("jobId").GetString()!;
     }
 
-    [Fact(Skip = SkeletonBug.Reason)]
+    [Fact]
     public async Task Without_a_user_the_queue_is_refused()
     {
         await using var host = await Host();
@@ -375,7 +365,7 @@ public class QueueEndpointTests
         Assert.Contains((int)response.StatusCode, new[] { 401, 403 });
     }
 
-    [Fact(Skip = SkeletonBug.Reason)]
+    [Fact]
     public async Task A_user_with_no_id_claim_may_not_queue()
     {
         await using var host = await Host();
@@ -383,7 +373,7 @@ public class QueueEndpointTests
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
-    [Fact(Skip = SkeletonBug.Reason)]
+    [Fact]
     public async Task The_owner_can_read_a_job()
     {
         await using var host = await Host();
@@ -392,7 +382,7 @@ public class QueueEndpointTests
         Assert.Equal(200, await host.Status($"/api/reports/jobs/{id}", alice));
     }
 
-    [Fact(Skip = SkeletonBug.Reason)]
+    [Fact]
     public async Task Another_user_cannot_see_a_job_in_any_way()
     {
         await using var host = await Host();
@@ -406,7 +396,7 @@ public class QueueEndpointTests
         Assert.Equal(HttpStatusCode.NotFound, delete.StatusCode);
     }
 
-    [Fact(Skip = SkeletonBug.Reason)]
+    [Fact]
     public async Task The_same_subject_from_another_issuer_is_another_user()
     {
         await using var host = await Host();
@@ -415,7 +405,7 @@ public class QueueEndpointTests
         Assert.Equal(200, await host.Status($"/api/reports/jobs/{id}", AuthHost.As(Cookie, "alice", issuer: "idp-one")));
     }
 
-    [Fact(Skip = SkeletonBug.Reason)]
+    [Fact]
     public async Task The_owner_can_download_the_finished_report_through_any_allowed_scheme()
     {
         await using var host = await Host();
@@ -449,7 +439,7 @@ public class RequireReportForgeTests
         Assert.Throws<ArgumentOutOfRangeException>(() => endpoint.RequireReportForge((ReportForgeSurface)99));
     }
 
-    [Fact(Skip = SkeletonBug.Reason)]
+    [Fact]
     public async Task The_policy_is_applied_only_to_the_endpoints_it_is_called_on()
     {
         await using var host = await AuthHost.StartAsync(Fake.Schemes(ReportForgeSchemes.Cookie),
