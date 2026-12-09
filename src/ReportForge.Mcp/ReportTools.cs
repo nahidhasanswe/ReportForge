@@ -1,6 +1,8 @@
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
 using AspNet.Core.ReportForge.Security;
@@ -14,7 +16,7 @@ namespace AspNet.Core.ReportForge.Mcp;
 [McpServerToolType]
 internal sealed class ReportTools(
     IHttpContextAccessor http, IReportCatalog catalog, IReportEngine engine, ReportPathResolver paths,
-    IServiceProvider services)
+    IServiceProvider services, IReportUserAccessor user, ILogger<ReportTools> logger)
 {
     private const int MaxText = 50_000;
     private const int MaxPages = 20;
@@ -40,7 +42,7 @@ internal sealed class ReportTools(
         CancellationToken cancellationToken = default) => Run(async () =>
     {
         var html = await engine.RenderHtmlFromJsonAsync(report, await Data(report, json, cancellationToken),
-            new RenderOptions { Tenant = tenant }, cancellationToken);
+            new RenderOptions { Tenant = EffectiveTenant(tenant) }, cancellationToken);
         return Shorten(html, MaxText);
     });
 
@@ -53,7 +55,7 @@ internal sealed class ReportTools(
         CancellationToken cancellationToken = default) => Run<object>(async () =>
     {
         var pdf = await engine.RenderPdfFromJsonAsync(report, await Data(report, json, cancellationToken),
-            new PdfRenderOptions { Tenant = tenant }, cancellationToken);
+            new PdfRenderOptions { Tenant = EffectiveTenant(tenant) }, cancellationToken);
         using var document = PdfDocument.Open(pdf);
         return new
         {
@@ -79,16 +81,32 @@ internal sealed class ReportTools(
 
     // The tools are registered with the application's MCP server, so another endpoint could offer them too.
     // They work only for requests that passed this package's own checks.
-    private void Guard()
+    private void Guard([CallerMemberName] string tool = "")
     {
         if (http.HttpContext?.Items.ContainsKey(ReportMcpGuard.Passed) != true)
             throw new McpException("Report tools work only through the endpoint mapped by MapReportForgeMcp.");
+        Audit(tool);
+    }
+
+    /// <summary>Logs who is calling, so a shared endpoint can be audited.</summary>
+    private void Audit(string tool) =>
+        logger.LogInformation("MCP tool {Tool} called by {UserId} (tenant {Tenant})", tool, user.UserId ?? "anonymous", user.Tenant ?? "none");
+
+    /// <summary>
+    /// A signed-in user with a tenant renders for that tenant only: no tenant argument means theirs, and another
+    /// tenant's is refused. Users without a tenant (including every caller in Development) may name any.
+    /// </summary>
+    private string? EffectiveTenant(string? requested)
+    {
+        if (user.Tenant is not { } own) return requested;
+        if (requested is null || requested == own) return own;
+        throw new McpException("This user may render only for their own tenant.");
     }
 
     /// <summary>Passes the reason for a failure on to the assistant, which is what it needs to fix the report.</summary>
-    private async Task<T> Run<T>(Func<Task<T>> tool)
+    private async Task<T> Run<T>(Func<Task<T>> tool, [CallerMemberName] string name = "")
     {
-        Guard();
+        Guard(name);
         try
         {
             return await tool();
