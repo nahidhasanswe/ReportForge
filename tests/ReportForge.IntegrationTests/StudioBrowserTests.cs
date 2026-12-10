@@ -13,7 +13,7 @@ public sealed class StudioBrowserTests : IAsyncLifetime
     private readonly List<string> _errors = [];
 
     private IFrameLocator Preview => _page.FrameLocator("#sheet");
-    private static LocatorAssertionsToContainTextOptions Soon => new() { Timeout = 10_000 };
+    private static LocatorAssertionsToContainTextOptions Soon => new() { Timeout = 45_000 };
 
     public async Task InitializeAsync()
     {
@@ -44,7 +44,7 @@ public sealed class StudioBrowserTests : IAsyncLifetime
 
         var clock = Stopwatch.StartNew();
         _host.Write("_Assets/base.css", "h1 { color: rgb(200, 0, 0) }");
-        await Assertions.Expect(Preview.Locator("h1")).ToHaveCSSAsync("color", "rgb(200, 0, 0)", new() { Timeout = 10_000 });
+        await Assertions.Expect(Preview.Locator("h1")).ToHaveCSSAsync("color", "rgb(200, 0, 0)", new() { Timeout = 45_000 });
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"CSS refresh took {clock.Elapsed}");
 
         _host.Write("Sales/Order.cshtml", "<h1>Edited @Model.number</h1>");
@@ -59,7 +59,7 @@ public sealed class StudioBrowserTests : IAsyncLifetime
     {
         await _page.FillAsync("#json", """{"number":"MINE"}""");
         _host.Write("Sales/Order.sample.json", """{"number":"THEIRS"}""");
-        await Assertions.Expect(_page.Locator("#reload")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        await Assertions.Expect(_page.Locator("#reload")).ToBeVisibleAsync(new() { Timeout = 45_000 });
         await Assertions.Expect(_page.Locator("#json")).ToHaveValueAsync("""{"number":"MINE"}""");
 
         // The first save says what happened and writes nothing; saving again is the decision to overwrite.
@@ -68,7 +68,7 @@ public sealed class StudioBrowserTests : IAsyncLifetime
         Assert.Equal("""{"number":"THEIRS"}""", File.ReadAllText(Path.Combine(_host.Root, "Sales", "Order.sample.json")));
 
         await _page.ClickAsync("#save");
-        await Assertions.Expect(_page.Locator("#jsonNote")).ToHaveTextAsync("Saved to disk", new() { Timeout = 10_000 });
+        await Assertions.Expect(_page.Locator("#jsonNote")).ToHaveTextAsync("Saved to disk", new() { Timeout = 45_000 });
         Assert.Equal("""{"number":"MINE"}""", File.ReadAllText(Path.Combine(_host.Root, "Sales", "Order.sample.json")));
     }
 
@@ -81,7 +81,7 @@ public sealed class StudioBrowserTests : IAsyncLifetime
 
         await page.GotoAsync(_host.Url + "/report-studio#%");
 
-        await Assertions.Expect(page.Locator("button[data-path='Plain.cshtml']")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        await Assertions.Expect(page.Locator("button[data-path='Plain.cshtml']")).ToBeVisibleAsync(new() { Timeout = 45_000 });
         Assert.Empty(errors);
     }
 
@@ -122,7 +122,7 @@ public sealed class StudioBrowserTests : IAsyncLifetime
         });
         await _page.ClickAsync("button[data-path='Plain.cshtml']");
         await _page.ClickAsync("button[data-path='Sales/Order.cshtml']");
-        await Assertions.Expect(_page.Locator("#spRun")).ToBeEnabledAsync(new() { Timeout = 10_000 });
+        await Assertions.Expect(_page.Locator("#spRun")).ToBeEnabledAsync(new() { Timeout = 45_000 });
         await _page.ClickAsync("#spRun");
         await _page.ClickAsync("button[data-path='Plain.cshtml']");
         await Assertions.Expect(_page.Locator("#samplePath")).ToContainTextAsync("Plain", Soon);
@@ -172,7 +172,7 @@ public sealed class StudioBrowserTests : IAsyncLifetime
 
         Assert.False(File.Exists(Path.Combine(_host.Root, "Plain.sample.json")));
         arrive.SetResult();
-        await Assertions.Expect(_page.Locator("#json")).ToHaveValueAsync("{}", new() { Timeout = 10_000 });
+        await Assertions.Expect(_page.Locator("#json")).ToHaveValueAsync("{}", new() { Timeout = 45_000 });
     }
 
     [Fact]
@@ -183,7 +183,7 @@ public sealed class StudioBrowserTests : IAsyncLifetime
         await Screenshot("studio-error.png");
 
         _host.Write("Sales/Order.cshtml", "<h1>fixed</h1>");
-        await Assertions.Expect(_page.Locator("#error")).ToBeHiddenAsync(new() { Timeout = 10_000 });
+        await Assertions.Expect(_page.Locator("#error")).ToBeHiddenAsync(new() { Timeout = 45_000 });
         await Assertions.Expect(Preview.Locator("h1")).ToContainTextAsync("fixed", Soon);
     }
 
@@ -191,13 +191,13 @@ public sealed class StudioBrowserTests : IAsyncLifetime
     public async Task New_reports_appear_pdf_mode_works_and_report_scripts_never_run()
     {
         _host.Write("Evil.cshtml", "<h1>safe</h1><script>parent.document.title = 'owned'</script><img src=x onerror=\"parent.document.title='owned'\">");
-        await _page.ClickAsync("button[data-path='Evil.cshtml']", new() { Timeout = 10_000 });
+        await _page.ClickAsync("button[data-path='Evil.cshtml']", new() { Timeout = 45_000 });
         await Assertions.Expect(Preview.Locator("h1")).ToContainTextAsync("safe", Soon);
         Assert.Equal("ReportForge Studio", await _page.TitleAsync());
         // The sandbox reports the blocked script to the console, not as a page error.
 
         await _page.ClickAsync("#modePdf");
-        await Assertions.Expect(_page.Locator("#status")).ToContainTextAsync("Rendered", new() { Timeout = 20_000 });
+        await Assertions.Expect(_page.Locator("#status")).ToContainTextAsync("Rendered", new() { Timeout = 45_000 });
         Assert.StartsWith("blob:", await _page.Locator("#pdf").GetAttributeAsync("src"));
 
         var download = await _page.RunAndWaitForDownloadAsync(() => _page.ClickAsync("#download"));

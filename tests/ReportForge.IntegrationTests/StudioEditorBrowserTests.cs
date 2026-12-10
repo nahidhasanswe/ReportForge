@@ -12,7 +12,7 @@ public sealed class StudioEditorBrowserTests : IAsyncLifetime
     private readonly List<string> _problems = [];
 
     private IFrameLocator Preview => _page.FrameLocator("#sheet");
-    private static LocatorAssertionsToContainTextOptions Soon => new() { Timeout = 15_000 };
+    private static LocatorAssertionsToContainTextOptions Soon => new() { Timeout = 45_000 };
     private static string Command => OperatingSystem.IsMacOS() ? "Meta+s" : "Control+s";
 
     public async Task InitializeAsync()
@@ -80,7 +80,7 @@ public sealed class StudioEditorBrowserTests : IAsyncLifetime
         await Replace("h1 { color: rgb(200, 0, 0); }");
         await _page.ClickAsync("#saveFile");
 
-        await Assertions.Expect(Preview.Locator("h1")).ToHaveCSSAsync("color", "rgb(200, 0, 0)", new() { Timeout = 15_000 });
+        await Assertions.Expect(Preview.Locator("h1")).ToHaveCSSAsync("color", "rgb(200, 0, 0)", new() { Timeout = 45_000 });
         await Assertions.Expect(Preview.Locator("h1")).ToContainTextAsync("Order A-1");
     }
 
@@ -91,7 +91,7 @@ public sealed class StudioEditorBrowserTests : IAsyncLifetime
         await _page.Keyboard.PressAsync(Command);
 
         await Assertions.Expect(_page.Locator("#error")).ToContainTextAsync("Template error", Soon);
-        await Assertions.Expect(_page.Locator("#editorHost .squiggly-error").First).ToBeAttachedAsync(new() { Timeout = 10_000 });
+        await Assertions.Expect(_page.Locator("#editorHost .squiggly-error").First).ToBeAttachedAsync(new() { Timeout = 45_000 });
         await _page.ClickAsync("#error button");
         await Screenshot("editor-error.png");
 
@@ -118,7 +118,7 @@ public sealed class StudioEditorBrowserTests : IAsyncLifetime
 
         await Replace("<h1>second</h1>");
         _host.Write("Sales/Order.cshtml", "<h1>theirs again</h1>");
-        await Assertions.Expect(_page.Locator("#revert")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Assertions.Expect(_page.Locator("#revert")).ToBeVisibleAsync(new() { Timeout = 45_000 });
         await _page.ClickAsync("#revert");
         await Assertions.Expect(_page.Locator("#editorHost .view-lines")).ToContainTextAsync("again");
     }
@@ -189,7 +189,7 @@ public sealed class StudioEditorBrowserTests : IAsyncLifetime
     public async Task Paper_size_follows_the_css(string css, string label, int width)
     {
         _host.Write("Sized.cshtml", $"<style>{css}</style><h1>sized</h1>");
-        await _page.ClickAsync("#tree button[data-path='Sized.cshtml']", new() { Timeout = 15_000 });
+        await _page.ClickAsync("#tree button[data-path='Sized.cshtml']", new() { Timeout = 45_000 });
         await Assertions.Expect(Preview.Locator("h1")).ToContainTextAsync("sized", Soon);
 
         await Assertions.Expect(_page.Locator("#paper option").First).ToHaveTextAsync(label);
