@@ -9,6 +9,9 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.*" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.*" />
+    <!-- Not called by our code: the JWT/OIDC library brings in 10.0.2, which has a known denial-of-service
+         vulnerability (GHSA-jhxf-6qff-p2jg, fixed in 10.0.16). Naming it here makes NuGet use the fixed version. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="[10.0.16,)" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../ReportForge.Abstractions/ReportForge.Abstractions.csproj" />

@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- All packages are released together. -->
-    <Version>0.1.0-preview.1</Version>
+    <Version>0.1.0-beta.1</Version>
     <Authors>Nahid Hasan</Authors>
     <Copyright>Copyright (c) 2026 Nahid Hasan</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -15,6 +15,9 @@
     <!-- Symbols for debugging into the library, published beside each package. -->
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <PackageProjectUrl>https://github.com/nahidhasanswe/ReportForge</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/nahidhasanswe/ReportForge</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
     <PackageIcon>logo-mark-512.png</PackageIcon>
     <PackageReadmeFile Condition="Exists('$(MSBuildProjectDirectory)/README.md')">README.md</PackageReadmeFile>
   </PropertyGroup>

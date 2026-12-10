@@ -1,4 +1,11 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/nahidhasanswe/ReportForge/develop/assets/logo/logo-mark-512.png" alt="ReportForge" width="96">
+</p>
+
 # AspNet.Core.ReportForge.Mcp
+
+> **Beta.** `0.1.0-beta.1` is a pre-release: the API can still change before 1.0. Install with `--prerelease`, for example
+> `dotnet add package AspNet.Core.ReportForge.Mcp --prerelease`.
 
 An MCP endpoint for development, so an AI coding assistant can render and check your reports while it works on them.
 

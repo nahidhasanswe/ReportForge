@@ -7,6 +7,8 @@
 Renders Razor report templates from a folder, or compiled `.razor` components, to HTML and PDF in ASP.NET Core
 (.NET 10). Includes a live preview studio, background rendering, stored procedure support and a checker for CI.
 
+> **Beta.** All seven packages are released together as `0.1.0-beta.1`. The API can still change before 1.0.
+
 **Contents:** [Getting started](#getting-started) · [Templates](#templates) · [PDF](#pdf) ·
 [Gotenberg](#gotenberg-instead-of-in-process-chromium) · [Razor components](#razor-components) ·
 [Stored procedures](#stored-procedures) · [Tenants](#tenants) · [Background reports](#background-reports) ·
@@ -420,6 +422,14 @@ Requires the .NET 10 SDK (see `global.json`). From the repository root:
 
 The demo also has /reports, /invoice.pdf and /ticket.pdf. Its plain HTML routes (`/invoice`) show no styles
 or images, because only the studio and the PDF converter serve report assets.
+
+To try sign-in, run the mock OpenID Connect provider and the app that uses it, then open
+http://localhost:5399/report-studio (users `alice` / `alice-pw` and `bob` / `bob-pw`). The provider is for local testing only:
+
+    dotnet run --project samples/ReportForge.DemoIdp      # http://localhost:5300
+    dotnet run --project samples/ReportForge.OidcDemo     # http://localhost:5399
+
+`samples/ReportForge.DemoApp` signs in with an API key instead (`demo-key-123` in its `appsettings.json`).
 
 To try stored procedures, run `samples/ReportForge.DemoApp/Data/setup.sql` on a SQL Server you can use, then
 start the demo with `ConnectionStrings__ReportForge` pointing at the `ReportForgeDemo` database. The

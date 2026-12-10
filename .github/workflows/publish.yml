@@ -1,0 +1,48 @@
+name: Publish to NuGet
+
+# Publishes the seven AspNet.Core.ReportForge* packages when a version tag is pushed, for example v0.1.0-beta.1.
+# Sign-in to nuget.org uses Trusted Publishing (OIDC): there is no API key stored in this repository.
+# The policy on nuget.org must name this repository (nahidhasanswe/ReportForge) and this file (publish.yml).
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write   # lets NuGet/login exchange the GitHub token for a short-lived nuget.org key
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Check the tag matches the package version
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match <Version> $version in Directory.Build.props."
+            exit 1
+          fi
+
+      - name: Pack
+        run: tools/pack.sh
+
+      - name: Sign in to nuget.org
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: nahidhasanswe
+
+      # Each .nupkg is pushed with its .snupkg (symbols). Pushing a version that exists is skipped, not an error.
+      - name: Push
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "artifacts/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
