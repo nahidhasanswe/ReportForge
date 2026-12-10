@@ -102,8 +102,7 @@
   #error h2 { margin: 0 0 8px; font-size: 15px; }
   #error pre { white-space: pre-wrap; margin: 6px 0; font: 12px/1.6 var(--mono); }
   #status { margin-left: auto; color: var(--muted); font-size: 12px; }
-  #previewBar { flex-wrap: nowrap; overflow-x: auto; }
-  #previewBar > * { flex: none; }
+  #previewBar { row-gap: 6px; }
 
   /* Splitters */
   .split { background: var(--line); position: relative; }
@@ -138,7 +137,7 @@
   #signin input, #signin select { width: 100%; height: 36px; }
   #signin button[type=submit] { height: 36px; }
   #signinProviders { display: grid; gap: 8px; }
-  #signinProviders:not([hidden])::before { content: "or"; text-align: center; color: var(--muted); font-size: 12px; }
+  #signinProviders[data-divided="true"]::before { content: "or"; text-align: center; color: var(--muted); font-size: 12px; }
   #signinProviders a { display: flex; align-items: center; justify-content: center; height: 36px; border: 1px solid var(--line-strong); border-radius: var(--r-sm);
                        color: var(--text); text-decoration: none; font-weight: 500; transition: background .15s; }
   #signinProviders a:hover { background: var(--bg); }
@@ -326,6 +325,7 @@
       providers.append(link);
     }
     providers.hidden = providers.children.length === 0;
+    providers.dataset.divided = String(hasForm);   // the "or" divider only makes sense below a form
     return signingIn = new Promise(resolve => {
       $('signinForm').onsubmit = async event => {
         event.preventDefault();
