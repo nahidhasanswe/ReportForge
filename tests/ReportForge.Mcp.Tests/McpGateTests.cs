@@ -90,7 +90,10 @@ internal sealed class McpGateHost : IAsyncDisposable
             AdditionalHeaders = tenant is null
                 ? new Dictionary<string, string> { ["X-User"] = user }
                 : new Dictionary<string, string> { ["X-User"] = user, ["X-Tenant"] = tenant },
-        }));
+        }),
+        // Ask for one protocol version instead of letting the client try a newer one first: on a busy runner the
+        // client's retry sent the newer version in the header and the older one in the body, and the server refused it.
+        new McpClientOptions { ProtocolVersion = "2025-11-25" });
 
     public async Task<HttpResponseMessage> Probe(string? user = null, string? origin = null, string? fetchSite = null)
     {

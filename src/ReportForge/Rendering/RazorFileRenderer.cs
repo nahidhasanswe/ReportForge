@@ -88,7 +88,6 @@ internal sealed class RazorFileRenderer(IServiceScopeFactory scopes, ITemplateCo
          where failure is not null
          from message in failure.Messages ?? []
          where message is not null
-         // Report paths use "/" everywhere; the compiler reports "\" on Windows, which the studio could not match to a file.
-         select new ReportDiagnostic(failure.SourceFilePath?.Replace('\\', '/'), message.StartLine, message.StartColumn, message.Message ?? ""))
+         select new ReportDiagnostic(failure.SourceFilePath, message.StartLine, message.StartColumn, message.Message ?? ""))
         .ToList();
 }

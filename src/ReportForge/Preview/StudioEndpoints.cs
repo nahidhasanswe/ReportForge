@@ -192,10 +192,13 @@ internal static class StudioEndpoints
             Results.Json(new StudioError(type, message, diagnostics), statusCode: StatusCodes.Status422UnprocessableEntity);
     }
 
+    // The compiler's path is absolute and uses the machine's separators; report paths use "/" everywhere, which is
+    // what the editor matches its tabs and error markers against (on Windows they were "Sales\\Order.cshtml").
     private static string? Shorten(string? file, string root) => file?
-        .Replace(root, "", StringComparison.OrdinalIgnoreCase)
+        .Replace('\\', '/')
+        .Replace(root.Replace('\\', '/'), "", StringComparison.OrdinalIgnoreCase)
         .Replace(RuntimeRazorTemplateCompiler.Prefix, "")
-        .TrimStart('/', '\\');
+        .TrimStart('/');
 
     private static async Task<IResult> SaveSampleAsync(
         SaveSampleRequest request, HttpContext http, ILoggerFactory logs, IReportCatalog catalog, StudioFileService files,
