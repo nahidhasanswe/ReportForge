@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo/logo-horizontal.svg" alt="ReportForge" width="360">
+</p>
+
 # ReportForge
 
 Renders Razor report templates from a folder, or compiled `.razor` components, to HTML and PDF in ASP.NET Core
