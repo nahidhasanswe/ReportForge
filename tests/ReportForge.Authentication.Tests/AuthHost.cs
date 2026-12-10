@@ -136,7 +136,23 @@ internal sealed class AuthHost : IAsyncDisposable
     {
         Client.Dispose();
         await _app.DisposeAsync();
-        _temp.Delete(recursive: true);
+        // Windows can keep a just-closed file locked for a moment; the folder is only scratch space.
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            try
+            {
+                _temp.Delete(recursive: true);
+                return;
+            }
+            catch (IOException) when (attempt < 9)
+            {
+                await Task.Delay(100);
+            }
+            catch (IOException)
+            {
+                return;
+            }
+        }
     }
 }
 

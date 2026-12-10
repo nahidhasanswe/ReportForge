@@ -2,6 +2,14 @@
   <img src="assets/logo/logo-horizontal.svg" alt="ReportForge" width="360">
 </p>
 
+<p align="center">
+  <a href="https://github.com/nahidhasanswe/ReportForge/actions/workflows/ci.yml"><img src="https://github.com/nahidhasanswe/ReportForge/actions/workflows/ci.yml/badge.svg?branch=main" alt="Tests"></a>
+  <a href="https://www.nuget.org/packages/AspNet.Core.ReportForge"><img src="https://img.shields.io/nuget/vpre/AspNet.Core.ReportForge?label=nuget" alt="NuGet"></a>
+  <a href="https://www.nuget.org/packages/AspNet.Core.ReportForge"><img src="https://img.shields.io/nuget/dt/AspNet.Core.ReportForge" alt="Downloads"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT licence"></a>
+  <img src="https://img.shields.io/badge/.NET-10-512bd4" alt=".NET 10">
+</p>
+
 # ReportForge
 
 Renders Razor report templates from a folder, or compiled `.razor` components, to HTML and PDF in ASP.NET Core
@@ -17,13 +25,13 @@ Renders Razor report templates from a folder, or compiled `.razor` components, t
 
 | Package | Contains | Add it when |
 | :--- | :--- | :--- |
-| `AspNet.Core.ReportForge.Abstractions` | Interfaces and options, trim and AOT safe | A library only needs the contracts |
-| `AspNet.Core.ReportForge` | Razor rendering, report catalog, preview studio | You render HTML |
-| `AspNet.Core.ReportForge.Playwright` | PDF output with headless Chromium (includes `AspNet.Core.ReportForge`) | You render PDF |
-| `AspNet.Core.ReportForge.Gotenberg` | PDF output through a Gotenberg server (includes `AspNet.Core.ReportForge`) | Chromium should run in its own container, or you need PDF/A |
-| `AspNet.Core.ReportForge.Mcp` | Development-only endpoint for AI coding assistants | An assistant should render and check your reports |
-| `AspNet.Core.ReportForge.Authentication` | API key, Basic, JWT and OIDC sign-in, and policies for the studio, queue and MCP endpoints | You expose any of those outside Development |
-| `AspNet.Core.ReportForge.EntityFrameworkCore` | Data from stored procedures (includes `AspNet.Core.ReportForge`) | Your reports read from a database |
+| [`AspNet.Core.ReportForge.Abstractions`](https://www.nuget.org/packages/AspNet.Core.ReportForge.Abstractions) <br> ![NuGet](https://img.shields.io/nuget/vpre/AspNet.Core.ReportForge.Abstractions?label=) | Interfaces and options, trim and AOT safe | A library only needs the contracts |
+| [`AspNet.Core.ReportForge`](https://www.nuget.org/packages/AspNet.Core.ReportForge) <br> ![NuGet](https://img.shields.io/nuget/vpre/AspNet.Core.ReportForge?label=) | Razor rendering, report catalog, preview studio | You render HTML |
+| [`AspNet.Core.ReportForge.Playwright`](https://www.nuget.org/packages/AspNet.Core.ReportForge.Playwright) <br> ![NuGet](https://img.shields.io/nuget/vpre/AspNet.Core.ReportForge.Playwright?label=) | PDF output with headless Chromium (includes `AspNet.Core.ReportForge`) | You render PDF |
+| [`AspNet.Core.ReportForge.Gotenberg`](https://www.nuget.org/packages/AspNet.Core.ReportForge.Gotenberg) <br> ![NuGet](https://img.shields.io/nuget/vpre/AspNet.Core.ReportForge.Gotenberg?label=) | PDF output through a Gotenberg server (includes `AspNet.Core.ReportForge`) | Chromium should run in its own container, or you need PDF/A |
+| [`AspNet.Core.ReportForge.Mcp`](https://www.nuget.org/packages/AspNet.Core.ReportForge.Mcp) <br> ![NuGet](https://img.shields.io/nuget/vpre/AspNet.Core.ReportForge.Mcp?label=) | Development-only endpoint for AI coding assistants | An assistant should render and check your reports |
+| [`AspNet.Core.ReportForge.Authentication`](https://www.nuget.org/packages/AspNet.Core.ReportForge.Authentication) <br> ![NuGet](https://img.shields.io/nuget/vpre/AspNet.Core.ReportForge.Authentication?label=) | API key, Basic, JWT and OIDC sign-in, and policies for the studio, queue and MCP endpoints | You expose any of those outside Development |
+| [`AspNet.Core.ReportForge.EntityFrameworkCore`](https://www.nuget.org/packages/AspNet.Core.ReportForge.EntityFrameworkCore) <br> ![NuGet](https://img.shields.io/nuget/vpre/AspNet.Core.ReportForge.EntityFrameworkCore?label=) | Data from stored procedures (includes `AspNet.Core.ReportForge`) | Your reports read from a database |
 
 Each package has its own guide: [Abstractions](src/ReportForge.Abstractions/README.md) ·
 [core](src/ReportForge/README.md) · [Playwright](src/ReportForge.Playwright/README.md) ·
@@ -31,11 +39,14 @@ Each package has its own guide: [Abstractions](src/ReportForge.Abstractions/READ
 [MCP](src/ReportForge.Mcp/README.md) · [Authentication](src/ReportForge.Authentication/README.md).
 
 ## Getting started
-The packages are **not published yet**. Build them and add the folder as a package source for your application:
+The packages are on [nuget.org](https://www.nuget.org/packages?q=AspNet.Core.ReportForge) as pre-releases, so add `--prerelease`:
 
-    tools/pack.sh                                   # builds the packages into artifacts/
+    dotnet add YourApp package AspNet.Core.ReportForge.Playwright --prerelease
+
+To build them from source instead, `tools/pack.sh` writes the packages to `artifacts/`; add that folder as a package source:
+
+    tools/pack.sh
     dotnet nuget add source "$PWD/artifacts" --name reportforge-local     # once
-    dotnet add YourApp package AspNet.Core.ReportForge.Playwright
 
 Then follow "Your first report" in the [core package guide](src/ReportForge/README.md#your-first-report), or run
 the demo ([Working on this repository](#run)).

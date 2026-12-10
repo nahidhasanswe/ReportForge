@@ -141,10 +141,11 @@ public sealed class DurableStoreTests(SqlDatabase database) : IClassFixture<SqlD
     public async Task A_job_whose_worker_vanished_is_queued_again_once_the_lease_runs_out()
     {
         var job = await QueueAsync();
-        await Store.ClaimNextAsync("ghost", TimeSpan.FromMilliseconds(150));
+        // A lease long enough that a slow machine does not use it up before the first check.
+        await Store.ClaimNextAsync("ghost", TimeSpan.FromMilliseconds(1500));
 
         Assert.Empty(await RequeueAsync(5));
-        await Task.Delay(600);
+        await Task.Delay(2200);
         Assert.Equal([job.Id], await RequeueAsync(5));
 
         Assert.Equal(ReportJobState.Queued, (await Store.FindAsync(job.Id))!.State);
