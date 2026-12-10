@@ -134,6 +134,6 @@ public sealed class QueueStorageTests
         finish.SetResult();
 
         Assert.Equal(4, await writing);
-        folder.Delete(recursive: true);
+        TestFolder.Delete(folder);
     }
 }

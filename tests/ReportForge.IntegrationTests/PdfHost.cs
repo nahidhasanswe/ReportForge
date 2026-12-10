@@ -49,23 +49,7 @@ public sealed class PdfHost : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await _app.DisposeAsync();
-        // Windows can keep a just-closed file locked for a moment; the folder is only scratch space.
-        for (var attempt = 0; attempt < 10; attempt++)
-        {
-            try
-            {
-                _temp.Delete(recursive: true);
-                return;
-            }
-            catch (IOException) when (attempt < 9)
-            {
-                await Task.Delay(100);
-            }
-            catch (IOException)
-            {
-                return;
-            }
-        }
+        TestFolder.Delete(_temp);
     }
 
     private sealed class LogCollector : ILoggerProvider, ILogger

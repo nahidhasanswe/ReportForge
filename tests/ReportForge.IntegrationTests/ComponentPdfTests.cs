@@ -52,7 +52,7 @@ public sealed class ComponentPdfTests : IAsyncLifetime
     {
         _client.Dispose();
         await _app.DisposeAsync();
-        _temp.Delete(recursive: true);
+        TestFolder.Delete(_temp);
     }
 
     [Fact]

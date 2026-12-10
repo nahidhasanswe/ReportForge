@@ -145,7 +145,7 @@ internal sealed class QueueApp : IAsyncDisposable
     {
         Client.Dispose();
         await _app.DisposeAsync();
-        if (_ownsFolder) Folder.Delete(recursive: true);
+        if (_ownsFolder) TestFolder.Delete(Folder);
     }
 }
 
@@ -354,7 +354,7 @@ public sealed class QueueTests
             Assert.Equal("keep.pdf", results.GetFiles()[0].Name);
             Assert.Equal(HttpStatusCode.NotFound, (await app.Send(HttpMethod.Get, $"jobs/{id}/download")).StatusCode);
         }
-        folder.Delete(recursive: true);
+        TestFolder.Delete(folder);
     }
 
     [Fact]

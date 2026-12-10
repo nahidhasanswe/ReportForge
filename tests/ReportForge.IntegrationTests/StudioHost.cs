@@ -116,7 +116,7 @@ public sealed class StudioHost : IAsyncDisposable
     {
         Client.Dispose();
         await _app.DisposeAsync();
-        _temp.Delete(recursive: true);
+        TestFolder.Delete(_temp);
     }
 
     private sealed class CaptureProvider(System.Collections.Concurrent.ConcurrentQueue<string> sink) : ILoggerProvider
