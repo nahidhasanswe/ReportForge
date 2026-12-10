@@ -68,7 +68,8 @@ public sealed class DurableCrashTests(SqlDatabase database) : IClassFixture<SqlD
         next.Converter.Release();
 
         var done = await next.Finished(job.Id);
-        Assert.Equal(ReportJobState.Completed, done.State);
+        // Says why, when it fails: a state alone does not tell a slow machine from a bug.
+        Assert.True(done.State == ReportJobState.Completed, $"The job ended as {done.State} with error: {done.Error}");
         Assert.Contains("Hello survivor", next.Converter.Printed.Single());
     }
 
