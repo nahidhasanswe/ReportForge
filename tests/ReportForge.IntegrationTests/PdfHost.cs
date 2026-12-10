@@ -24,7 +24,13 @@ public sealed class PdfHost : IAsyncDisposable
             ContentRootPath = _temp.FullName
         });
         builder.Logging.ClearProviders().AddProvider(_logs);
-        builder.Services.AddReportForge(configure).AddPlaywrightPdfConverter();
+        builder.Services.AddReportForge(options =>
+        {
+            // The 30 s default is for production. A shared CI runner can need longer to start Chromium and print;
+            // a test that checks the timeout sets its own below.
+            options.PdfTimeout = TimeSpan.FromSeconds(120);
+            configure?.Invoke(options);
+        }).AddPlaywrightPdfConverter();
         _app = builder.Build();
     }
 
@@ -43,7 +49,23 @@ public sealed class PdfHost : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await _app.DisposeAsync();
-        _temp.Delete(recursive: true);
+        // Windows can keep a just-closed file locked for a moment; the folder is only scratch space.
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            try
+            {
+                _temp.Delete(recursive: true);
+                return;
+            }
+            catch (IOException) when (attempt < 9)
+            {
+                await Task.Delay(100);
+            }
+            catch (IOException)
+            {
+                return;
+            }
+        }
     }
 
     private sealed class LogCollector : ILoggerProvider, ILogger
