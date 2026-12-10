@@ -57,7 +57,9 @@ public static class StudioSessionEndpoints
         return await next(context);
     }
 
-    // A request with neither header is a tool, not a browser page.
+    // A request with neither header is a tool, not a browser page. Keep in step with CrossSite.IsCrossSite in the
+    // ReportForge package (not shared: this package does not reference it). Page loads are not exempt here: only
+    // same-origin script calls and the challenge link reach these endpoints.
     private static bool IsCrossSite(HttpRequest request)
     {
         var site = request.Headers["Sec-Fetch-Site"].ToString();

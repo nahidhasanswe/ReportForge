@@ -30,3 +30,8 @@ dotnet run --project samples/ReportForge.OidcDemo     # app, http://localhost:53
 ```
 
 Sign in as `alice` / `alice-pw` (admin) or `bob` / `bob-pw`. The mock IdP is for local testing only.
+
+## Session lifetime and sign-in limits
+
+- The studio session cookie lasts 8 hours from sign-in and is not extended by activity. Its claims are copied at sign-in, so a role removed at the provider applies after the cookie ends.
+- `POST api/session` checks credentials, so rate limit it in the host (see `samples/ReportForge.DemoApp`: `AddRateLimiter` and `.RequireRateLimiting(...)` on `MapStudioSessionEndpoints()`).

@@ -1,3 +1,5 @@
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using AspNet.Core.ReportForge;
 using AspNet.Core.ReportForge.Authentication;
 
@@ -27,11 +29,22 @@ builder.Services.AddReportForgeAuthentication()
     })
     .UseDefaultPolicies();
 
+// Sign-in guesses: at most 10 credential attempts a minute from one address. Reads of the session are not limited.
+builder.Services.AddRateLimiter(limits =>
+{
+    limits.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    limits.AddPolicy("studio-sign-in", http => HttpMethods.IsPost(http.Request.Method)
+        ? RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) })
+        : RateLimitPartition.GetNoLimiter("reads"));
+});
+
 var app = builder.Build();
 
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
-app.MapStudioSessionEndpoints();
+app.MapStudioSessionEndpoints().RequireRateLimiting("studio-sign-in");
 app.MapReportForgeStudio().RequireAuthorization(ReportForgePolicies.Studio);
 app.MapGet("/", () => Results.Redirect("/report-studio/"));
 app.MapGet("/whoami", (IReportUserAccessor user) => new { user.UserId, user.Tenant, user.Roles })

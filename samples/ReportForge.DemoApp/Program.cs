@@ -6,6 +6,8 @@ using AspNet.Core.ReportForge.DemoApp.Data;
 using AspNet.Core.ReportForge.Authentication;
 using AspNet.Core.ReportForge.Testing;
 using Microsoft.AspNetCore.Http;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 
 // One-off setup: dotnet run -- install-browser [--with-deps]   (--with-deps: Linux, as root)
 if (args is ["install-browser", ..]) return ReportForgeBrowser.Install(args.Contains("--with-deps"));
@@ -86,6 +88,16 @@ if (secured)
 if (builder.Environment.IsDevelopment() || secured)
     reportForge.AddReportForgeMcp(o => o.AllowOutsideDevelopment = secured);
 
+// Sign-in guesses: at most 10 credential attempts a minute from one address. Reads of the session are not limited.
+builder.Services.AddRateLimiter(limits =>
+{
+    limits.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    limits.AddPolicy("studio-sign-in", http => HttpMethods.IsPost(http.Request.Method)
+        ? RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) })
+        : RateLimitPartition.GetNoLimiter("reads"));
+});
+
 var app = builder.Build();
 
 // dotnet run -- verify : renders every report with its sample data, for example in CI.
@@ -99,10 +111,11 @@ if (args is ["verify", ..])
 
 if (secured)
 {
+    app.UseRateLimiter();
     app.UseAuthentication();
     app.UseAuthorization();
     // api/session under the studio: sign in with a key, token or password, get a cookie.
-    app.MapStudioSessionEndpoints();
+    app.MapStudioSessionEndpoints().RequireRateLimiting("studio-sign-in");
 }
 
 // http://localhost:5199/report-mcp. Without sign-in: Development and this machine only.

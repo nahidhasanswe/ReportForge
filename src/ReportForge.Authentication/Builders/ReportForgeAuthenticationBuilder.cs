@@ -35,7 +35,8 @@ public sealed partial class ReportForgeAuthenticationBuilder
             options.Cookie.HttpOnly = true;
             options.Cookie.SameSite = Microsoft.AspNetCore.Http.SameSiteMode.Strict;
             options.Cookie.SecurePolicy = Microsoft.AspNetCore.Http.CookieSecurePolicy.Always;
-            options.SlidingExpiration = true;
+            // Fixed lifetime: an active session still ends after 8 hours, and a role removed at the provider stops working then.
+            options.SlidingExpiration = false;
             options.ExpireTimeSpan = TimeSpan.FromHours(8);
             // An API surface: answer 401/403 rather than redirecting to a login page.
             options.Events.OnRedirectToLogin = context => { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return Task.CompletedTask; };

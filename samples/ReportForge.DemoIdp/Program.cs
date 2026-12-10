@@ -4,13 +4,18 @@ using System.Text;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
-// A minimal OpenID Connect provider for trying the ReportForge sign-in locally. NOT for production:
-// fixed users, in-memory codes, a key generated at start-up, no consent or refresh tokens.
+// ======================================================================================================
+// WARNING: a MINIMAL OpenID Connect provider for trying the ReportForge sign-in on localhost. NEVER deploy it.
+// Fixed users with published passwords, a published client secret, in-memory codes, a key generated at
+// start-up, no consent, no refresh tokens, no rate limiting.
+// ======================================================================================================
 // Supports the authorization code flow with PKCE and a client secret.
 var builder = WebApplication.CreateBuilder(args);
 var app = builder.Build();
 
 const string ClientId = "reportforge-demo", ClientSecret = "demo-client-secret";
+// Codes go only to the registered client: any other redirect_uri would hand the code to another site.
+const string RegisteredRedirect = "http://localhost:5399/signin-oidc";
 var users = new Dictionary<string, (string Password, string Name, string Role, string Tenant)>
 {
     ["alice"] = ("alice-pw", "Alice Admin", "admin", "acme"),
@@ -58,13 +63,13 @@ IResult LoginPage(HttpRequest r, string? error = null)
 }
 
 app.MapGet("/authorize", (HttpRequest r) =>
-    r.Query["client_id"] == ClientId && r.Query["response_type"] == "code"
-        ? LoginPage(r) : Results.BadRequest("Unknown client or response_type."));
+    r.Query["client_id"] == ClientId && r.Query["response_type"] == "code" && r.Query["redirect_uri"] == RegisteredRedirect
+        ? LoginPage(r) : Results.BadRequest("Unknown client, response_type or redirect_uri."));
 
 app.MapPost("/authorize", (HttpRequest r) =>
 {
     var q = r.Query;
-    if (q["client_id"] != ClientId) return Results.BadRequest("Unknown client.");
+    if (q["client_id"] != ClientId || q["redirect_uri"] != RegisteredRedirect) return Results.BadRequest("Unknown client or redirect_uri.");
     var form = r.Form;
     if (!users.TryGetValue(form["username"].ToString(), out var u) || u.Password != form["password"])
         return LoginPage(r, "Wrong username or password.");

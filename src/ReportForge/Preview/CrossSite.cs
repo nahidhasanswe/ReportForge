@@ -21,6 +21,7 @@ internal static class CrossSite
     /// True if the browser says the request is from another site, or its Origin is not this server's own.
     /// A request with neither header (a tool, not a browser page) is not cross-site.
     /// </summary>
+    // The sign-in endpoints in ReportForge.Authentication keep their own copy of this check: keep them in step.
     public static bool IsCrossSite(HttpRequest request)
     {
         // "none" is the user typing the address or using a bookmark. Anything else but "same-origin" is another page.

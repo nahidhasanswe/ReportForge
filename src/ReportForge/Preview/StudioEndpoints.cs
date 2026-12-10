@@ -87,6 +87,9 @@ internal static class StudioEndpoints
     {
         http.Response.Headers.CacheControl = "no-store";
         http.Response.Headers.XFrameOptions = "SAMEORIGIN";
+        http.Response.Headers.ContentSecurityPolicy = "frame-ancestors 'self'";
+        http.Response.Headers.XContentTypeOptions = "nosniff";
+        http.Response.Headers["Referrer-Policy"] = "no-referrer";
         var page = Page.Value
             .Replace("__BASE__", System.Net.WebUtility.HtmlEncode(basePath))
             .Replace("__EDITING__", editing ? "true" : "false");
