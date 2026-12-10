@@ -8,93 +8,169 @@
 <title>ReportForge Studio</title>
 <style>
   :root {
-    --bg: #f4f5f7; --panel: #fff; --text: #1d2127; --muted: #6b7280; --line: #dfe2e7;
-    --accent: #2563eb; --accent-soft: #e8effd; --bad: #b42318; --bad-soft: #fef3f2; --ok: #067647; --canvas: #d9dce1;
+    --bg: #f6f7f9; --panel: #fff; --panel-2: #fafbfc; --text: #111827; --muted: #6b7280; --line: #e5e7eb; --line-strong: #d1d5db;
+    --accent: #4f46e5; --accent-hover: #4338ca; --accent-fg: #fff; --accent-soft: #eef0ff;
+    --bad: #b42318; --bad-soft: #fef3f2; --ok: #067647; --ok-soft: #ecfdf3; --warn: #b54708; --canvas: #e9ebef;
+    --r-sm: 6px; --r-md: 8px; --r-lg: 12px;
+    --shadow-sm: 0 1px 2px rgb(16 24 40 / .06); --shadow-md: 0 4px 12px rgb(16 24 40 / .10), 0 1px 3px rgb(16 24 40 / .08);
+    --shadow-paper: 0 1px 3px rgb(16 24 40 / .12), 0 8px 24px rgb(16 24 40 / .10);
+    --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     color-scheme: light;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #14161a; --panel: #1c1f24; --text: #e6e8eb; --muted: #9aa1ac; --line: #30343b;
-      --accent: #6ea0ff; --accent-soft: #22304d; --bad: #ff9c92; --bad-soft: #361c1a; --ok: #6ee7a8; --canvas: #101215;
+      --bg: #0e1013; --panel: #16181d; --panel-2: #1a1d23; --text: #e8eaee; --muted: #9ba3af; --line: #272b33; --line-strong: #3a3f49;
+      --accent: #8b93ff; --accent-hover: #a3a9ff; --accent-fg: #0e1013; --accent-soft: #23264a;
+      --bad: #ff9c92; --bad-soft: #3a1d1b; --ok: #6ee7a8; --ok-soft: #12291d; --warn: #fdb022; --canvas: #0b0c0f;
+      --shadow-md: 0 4px 16px rgb(0 0 0 / .5); --shadow-paper: 0 2px 6px rgb(0 0 0 / .5), 0 12px 32px rgb(0 0 0 / .4);
       color-scheme: dark;
     }
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  body { margin: 0; height: 100vh; display: grid; grid-template-columns: minmax(300px, 34%) 1fr;
-         font: 13px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; background: var(--bg); color: var(--text); }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text);
+         font: 13px/1.5 var(--font); -webkit-font-smoothing: antialiased; }
+  svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* App bar */
+  .appbar { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
+  .logo { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--accent); color: var(--accent-fg); }
+  .appbar h1 { font-size: 14px; font-weight: 650; letter-spacing: -.01em; margin: 0; }
+  .appbar .spacer { flex: 1; }
+
+  /* Layout */
+  #app { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(300px, 34%) 1fr; }
   section { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   #side { background: var(--panel); border-right: 1px solid var(--line); }
-  header, .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--line); }
-  .bar { background: var(--panel); }
-  h1 { font-size: 13px; margin: 0; flex: 1; }
-  input, select, button, textarea { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
-  input, select, button { padding: 4px 9px; }
-  button { cursor: pointer; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .bar.bad { color: var(--bad); background: var(--bad-soft); }
+
+  /* Controls */
+  input, select, button, textarea { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line-strong); border-radius: var(--r-sm); }
+  input, select { height: 30px; padding: 0 10px; transition: border-color .15s, box-shadow .15s; }
+  input:hover, select:hover { border-color: var(--muted); }
+  button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 12px; cursor: pointer; font-weight: 500;
+           box-shadow: var(--shadow-sm); transition: background .15s, border-color .15s, color .15s, transform .05s; }
+  button:hover:not(:disabled) { background: var(--panel-2); border-color: var(--muted); }
+  button:active:not(:disabled) { transform: translateY(1px); }
   button:disabled { opacity: .45; cursor: default; }
   button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  button.primary, #save, #saveFile, #download { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+  button.primary:hover:not(:disabled), #save:hover:not(:disabled), #saveFile:hover:not(:disabled), #download:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  #search { margin: 8px 12px; }
-  #tree { overflow: auto; flex: 0 1 38%; padding: 0 6px 8px; border-bottom: 1px solid var(--line); }
-  .folder { color: var(--muted); padding: 8px 6px 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
-  .report { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: left; border: 0; padding: 5px 8px; }
-  .report.on { border: 0; }
-  .badge { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 10px; padding: 0 7px; white-space: nowrap; }
-  #json { flex: 1; min-height: 120px; resize: none; border: 0; border-radius: 0; padding: 10px 12px; tab-size: 2;
-          font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; }
-  .note { padding: 5px 12px; border-top: 1px solid var(--line); color: var(--muted); }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+  label select { color: var(--text); }
+  .seg { display: inline-flex; padding: 2px; gap: 2px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); }
+  .seg button { height: 26px; border: 0; box-shadow: none; background: transparent; color: var(--muted); padding: 0 12px; }
+  .seg button.on { background: var(--panel); color: var(--text); box-shadow: var(--shadow-sm); }
+  .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 500; color: var(--muted); background: var(--bg);
+           border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+  #live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+  #live[data-state="live"] { color: var(--ok); background: var(--ok-soft); border-color: transparent; }
+  #live[data-state="live"]::before { background: var(--ok); }
+  #live[data-state="retry"] { color: var(--warn); }
+  #live[data-state="retry"]::before { background: var(--warn); animation: pulse 1.2s infinite; }
+  #editingBadge { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
+  @keyframes pulse { 50% { opacity: .3; } }
+
+  /* Sidebar */
+  .searchbox { position: relative; margin: 12px 12px 4px; }
+  .searchbox svg { position: absolute; left: 10px; top: 7px; color: var(--muted); pointer-events: none; }
+  #search { width: 100%; padding-left: 32px; background: var(--bg); }
+  #tree { overflow: auto; flex: 0 1 38%; padding: 4px 8px 8px; border-bottom: 1px solid var(--line); }
+  .folder { color: var(--muted); padding: 12px 8px 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+  .report { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; height: auto; min-height: 30px; text-align: left;
+            border: 0; border-radius: var(--r-sm); padding: 5px 10px; background: transparent; box-shadow: none; font-weight: 450; justify-content: space-between; }
+  .report:hover:not(:disabled) { background: var(--bg); border: 0; }
+  .report.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; border: 0; box-shadow: inset 2px 0 0 var(--accent); }
+  #json { flex: 1; min-height: 120px; resize: none; border: 0; border-radius: 0; padding: 12px 14px; tab-size: 2; background: var(--panel);
+          font: 12px/1.6 var(--mono); white-space: pre; box-shadow: none; }
+  #json:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-soft); }
+  .note { padding: 6px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; background: var(--panel-2); }
   .note.bad { color: var(--bad); background: var(--bad-soft); }
   .note.ok { color: var(--ok); }
-  .bar.bad { color: var(--bad); background: var(--bad-soft); }
-  #stage { flex: 1; min-height: 0; position: relative; background: var(--canvas); overflow: auto; }
-  #sheet { display: block; margin: 16px auto; border: 0; background: #fff; height: calc(100% - 32px); box-shadow: 0 2px 14px rgb(0 0 0 / .18); }
-  #pdf { display: block; width: 100%; height: 100%; border: 0; }
-  #error { position: absolute; inset: 0; overflow: auto; padding: 20px; background: var(--bad-soft); color: var(--bad); }
-  #error h2 { margin: 0 0 8px; font-size: 15px; }
-  #error pre { white-space: pre-wrap; margin: 6px 0; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-  #status { margin-left: auto; color: var(--muted); }
   #samplePane { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-  .split { background: var(--line); }
+  #samplePath { font-family: var(--mono); font-size: 12px; font-weight: 500; }
+
+  /* Preview */
+  #stage { flex: 1; min-height: 0; position: relative; background: var(--canvas); overflow: auto; }
+  #sheet { display: block; margin: 16px auto; border: 0; background: #fff; height: calc(100% - 32px); box-shadow: var(--shadow-paper); border-radius: 2px; }
+  #pdf { display: block; width: 100%; height: 100%; border: 0; }
+  #error { position: absolute; inset: 0; overflow: auto; padding: 24px; background: var(--bad-soft); color: var(--bad); border-left: 4px solid var(--bad); }
+  #error h2 { margin: 0 0 8px; font-size: 15px; }
+  #error pre { white-space: pre-wrap; margin: 6px 0; font: 12px/1.6 var(--mono); }
+  #status { margin-left: auto; color: var(--muted); font-size: 12px; }
+  #previewBar { flex-wrap: nowrap; overflow-x: auto; }
+  #previewBar > * { flex: none; }
+
+  /* Splitters */
+  .split { background: var(--line); position: relative; }
   .split:hover, .split.dragging { background: var(--accent); }
   .split.v { cursor: col-resize; }
   .split.h { cursor: row-resize; flex: 0 0 5px; }
-  body.editing { grid-template-columns: var(--side, 220px) 5px var(--editor, 1fr) 5px minmax(0, 1fr); }
+  body.editing #app { grid-template-columns: var(--side, 240px) 5px var(--editor, 1fr) 5px minmax(0, 1fr); }
   body.editing #side { border-right: 0; }
   body.editing #tree { flex: 1; border-bottom: 0; }
-  body.editing #samplePane { flex: 0 0 var(--sample, 220px); }
+  body.editing #samplePane { flex: 0 0 var(--sample, 220px); border-top: 1px solid var(--line); }
+
+  /* Editor */
   #editorPane { background: var(--panel); }
-  #tabs { display: flex; overflow-x: auto; border-bottom: 1px solid var(--line); min-height: 34px; }
-  .tab { display: flex; align-items: center; border-right: 1px solid var(--line); white-space: nowrap; }
-  .tab button { border: 0; border-radius: 0; padding: 7px 8px; background: none; }
-  .tab.on { background: var(--accent-soft); color: var(--accent); }
+  #tabs { display: flex; overflow-x: auto; border-bottom: 1px solid var(--line); min-height: 36px; background: var(--panel-2); }
+  .tab { display: flex; align-items: center; border-right: 1px solid var(--line); white-space: nowrap; border-bottom: 2px solid transparent; }
+  .tab button { border: 0; border-radius: 0; height: 34px; padding: 0 10px; background: none; box-shadow: none; color: var(--muted); }
+  .tab button:last-child { padding: 0 8px; opacity: .6; }
+  .tab button:last-child:hover { opacity: 1; }
+  .tab.on { background: var(--panel); border-bottom-color: var(--accent); }
+  .tab.on button { color: var(--text); }
   #editorHost { flex: 1; min-height: 120px; position: relative; }
   #newFile input { flex: 1; min-width: 0; }
+
+  /* Sign in */
+  #signin { margin: auto; width: min(400px, 92vw); padding: 28px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); color: var(--text); box-shadow: var(--shadow-md); }
+  #signin::backdrop { background: rgb(15 18 25 / .5); backdrop-filter: blur(4px); }
+  #signin form { display: grid; gap: 12px; }
+  #signin .logo { width: 36px; height: 36px; border-radius: 10px; }
+  #signin h2 { margin: 0; font-size: 18px; letter-spacing: -.01em; }
+  #signin p { margin: -6px 0 0; color: var(--muted); }
+  #signin label { display: grid; gap: 4px; }
+  #signin input, #signin select { width: 100%; height: 36px; }
+  #signin button[type=submit] { height: 36px; }
+  #signinProviders { display: grid; gap: 8px; }
+  #signinProviders:not([hidden])::before { content: "or"; text-align: center; color: var(--muted); font-size: 12px; }
+  #signinProviders a { display: flex; align-items: center; justify-content: center; height: 36px; border: 1px solid var(--line-strong); border-radius: var(--r-sm);
+                       color: var(--text); text-decoration: none; font-weight: 500; transition: background .15s; }
+  #signinProviders a:hover { background: var(--bg); }
+  #signinError { color: var(--bad); min-height: 1.4em; font-size: 12px; }
+
   @media (max-width: 760px) {
     .split { display: none; }
-    body.editing { grid-template-columns: 1fr; grid-template-rows: auto 90vh 80vh; }
+    body { height: auto; }
+    #app, body.editing #app { grid-template-columns: 1fr; grid-template-rows: auto 80vh; }
+    body.editing #app { grid-template-rows: auto 90vh 80vh; }
     #editorHost { min-height: 300px; }
-    body { grid-template-columns: 1fr; grid-template-rows: auto 80vh; height: auto; }
     #tree { max-height: 200px; }
     #json { min-height: 220px; }
   }
-  #signin { margin: auto; width: min(380px, 92vw); padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); }
-  #signin::backdrop { background: rgb(0 0 0 / .45); }
-  #signin form { display: grid; gap: 8px; }
-  #signin h2 { margin: 0; font-size: 15px; }
-  #signin input, #signin select { width: 100%; }
-  #signinProviders { display: grid; gap: 4px; margin-top: 8px; }
-  #signinError { color: var(--bad); min-height: 1.4em; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
 </head>
 <body>
+<header class="appbar">
+  <span class="logo" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg></span>
+  <h1>ReportForge Studio</h1>
+  <span class="spacer"></span>
+  <span id="editingBadge" class="badge" hidden title="Templates can be changed from this page">editing</span>
+  <span id="live" class="badge" data-state="connecting">connecting</span>
+  <button id="signOut" hidden title="End this session and sign in again">Sign out</button>
+</header>
+<main id="app">
 <section id="side">
-  <header>
-    <h1>ReportForge Studio</h1>
-    <span id="editingBadge" class="badge" hidden title="Templates can be changed from this page">editing</span>
-    <span id="live" class="badge">connecting</span>
-    <button id="signOut" hidden title="End this session and sign in again">Sign out</button>
-  </header>
-  <input id="search" type="search" placeholder="Search reports" aria-label="Search reports">
+  <div class="searchbox">
+    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="search" type="search" placeholder="Search reports" aria-label="Search reports">
+  </div>
   <nav id="tree" aria-label="Reports"></nav>
   <div id="newFile" class="bar" hidden>
     <button id="newStart">New file</button>
@@ -137,9 +213,8 @@
 <div id="splitEditor" class="split v" hidden></div>
 
 <section>
-  <div class="bar">
-    <button id="modeHtml" class="on">HTML</button>
-    <button id="modePdf">PDF</button>
+  <div class="bar" id="previewBar">
+    <div class="seg" role="group" aria-label="Preview type"><button id="modeHtml" class="on">HTML</button><button id="modePdf">PDF</button></div>
     <label id="tenantLabel" hidden title="Use the files in _Tenants/ where they exist">Tenant
       <select id="tenant"></select>
     </label>
@@ -168,11 +243,14 @@
     <div id="error" hidden></div>
   </div>
 </section>
+</main>
 
 <!-- Shown when the studio answers 401. The credential goes to api/session once and is never kept in the page. -->
 <dialog id="signin" aria-labelledby="signinTitle">
   <form id="signinForm" autocomplete="off">
+    <span class="logo" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg></span>
     <h2 id="signinTitle">Sign in to the studio</h2>
+    <p>Use the method your administrator set up.</p>
     <label>Method
       <select id="signinKind">
         <option value="token">Bearer token</option>
@@ -1081,12 +1159,12 @@
     stream.addEventListener('change', onFilesChanged);
     stream.addEventListener('code', async () => { codeApplied(); await onFilesChanged(); });
     stream.onopen = () => {
-      $('live').textContent = 'live';
+      $('live').textContent = 'live'; $('live').dataset.state = 'live';
       if (connectedBefore) { codeApplied(); onFilesChanged(); }   // catch up after a restart of the app
       connectedBefore = true;
     };
     stream.onerror = () => {
-      $('live').textContent = 'reconnecting';
+      $('live').textContent = 'reconnecting'; $('live').dataset.state = 'retry';
       // A refused connection (401, 5xx) is final for EventSource: open a new one after a pause.
       if (stream.readyState === EventSource.CLOSED) watchRetry = setTimeout(watchChanges, 3000);
     };
