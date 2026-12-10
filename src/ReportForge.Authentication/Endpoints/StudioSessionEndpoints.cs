@@ -157,9 +157,11 @@ public static class StudioSessionEndpoints
         return Results.Json(new { message = "Unknown or unconfigured provider." }, statusCode: StatusCodes.Status400BadRequest);
     }
 
-    // Only a path on this site, so the endpoint cannot send a signed-in user elsewhere.
+    // Only a path on this site, so the endpoint cannot send a signed-in user elsewhere. Control characters are refused:
+    // a browser drops a tab or line break, so "/<tab>/host" would become "//host".
     private static bool IsLocal(string? url) =>
-        !string.IsNullOrEmpty(url) && url[0] == '/' && (url.Length == 1 || (url[1] != '/' && url[1] != '\\'));
+        !string.IsNullOrEmpty(url) && url[0] == '/' && (url.Length == 1 || (url[1] != '/' && url[1] != '\\'))
+        && !url.Any(char.IsControl);
 
     private static async Task<IResult> SignOutAsync(HttpContext http, IAuthenticationService authentication)
     {

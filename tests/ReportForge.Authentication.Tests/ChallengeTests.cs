@@ -107,6 +107,8 @@ public class ChallengeEndpointTests
     [InlineData("//evil.test")]
     [InlineData("/\\evil.test")]
     [InlineData("https://evil.test/")]
+    [InlineData("/\t/evil.test")]
+    [InlineData("/\n/evil.test")]
     public async Task A_non_local_return_url_falls_back_to_the_studio_root(string returnUrl)
     {
         var (app, client) = await StartAsync(oidc: false, windows: true);
