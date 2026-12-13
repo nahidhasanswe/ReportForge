@@ -4,7 +4,7 @@
 
 # AspNet.Core.ReportForge.EntityFrameworkCore
 
-> **Beta.** `0.1.0-beta.1` is a pre-release: the API can still change before 1.0. Install with `--prerelease`, for example
+> **Beta.** `0.1.0-beta.2` is a pre-release: the API can still change before 1.0. Install with `--prerelease`, for example
 > `dotnet add package AspNet.Core.ReportForge.EntityFrameworkCore --prerelease`.
 
 Fills ReportForge reports from stored procedures, using your `DbContext`'s connection and transaction.

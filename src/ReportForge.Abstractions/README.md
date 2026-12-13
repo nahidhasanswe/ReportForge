@@ -4,7 +4,7 @@
 
 # AspNet.Core.ReportForge.Abstractions
 
-> **Beta.** `0.1.0-beta.1` is a pre-release: the API can still change before 1.0. Install with `--prerelease`, for example
+> **Beta.** `0.1.0-beta.2` is a pre-release: the API can still change before 1.0. Install with `--prerelease`, for example
 > `dotnet add package AspNet.Core.ReportForge.Abstractions --prerelease`.
 
 The contracts of [ReportForge](#related-packages): interfaces, options, records and exceptions, with no rendering

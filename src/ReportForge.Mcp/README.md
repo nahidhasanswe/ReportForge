@@ -4,7 +4,7 @@
 
 # AspNet.Core.ReportForge.Mcp
 
-> **Beta.** `0.1.0-beta.1` is a pre-release: the API can still change before 1.0. Install with `--prerelease`, for example
+> **Beta.** `0.1.0-beta.2` is a pre-release: the API can still change before 1.0. Install with `--prerelease`, for example
 > `dotnet add package AspNet.Core.ReportForge.Mcp --prerelease`.
 
 An MCP endpoint for development, so an AI coding assistant can render and check your reports while it works on them. With a switch you turn on, it can also read, edit and upload Excel templates, which are zip files an assistant cannot change as text.

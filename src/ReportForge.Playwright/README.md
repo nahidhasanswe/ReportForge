@@ -4,7 +4,7 @@
 
 # AspNet.Core.ReportForge.Playwright
 
-> **Beta.** `0.1.0-beta.1` is a pre-release: the API can still change before 1.0. Install with `--prerelease`, for example
+> **Beta.** `0.1.0-beta.2` is a pre-release: the API can still change before 1.0. Install with `--prerelease`, for example
 > `dotnet add package AspNet.Core.ReportForge.Playwright --prerelease`.
 
 PDF output for ReportForge using headless Chromium inside your application's machine, through Playwright.

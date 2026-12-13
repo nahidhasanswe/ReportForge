@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- All packages are released together. -->
-    <Version>0.1.0-beta.1</Version>
+    <Version>0.1.0-beta.2</Version>
     <Authors>Nahid Hasan</Authors>
     <Copyright>Copyright (c) 2026 Nahid Hasan</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

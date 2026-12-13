@@ -15,7 +15,7 @@
 Renders Razor report templates from a folder, or compiled `.razor` components, to HTML and PDF in ASP.NET Core
 (.NET 10). Includes a live preview studio, background rendering, stored procedure support and a checker for CI.
 
-> **Beta.** All eight packages are released together as `0.1.0-beta.1`. The API can still change before 1.0.
+> **Beta.** All eight packages are released together as `0.1.0-beta.2`. The API can still change before 1.0.
 
 **Contents:** [Getting started](#getting-started) · [Templates](#templates) · [PDF](#pdf) ·
 [Gotenberg](#gotenberg-instead-of-in-process-chromium) · [Excel](#excel) · [Razor components](#razor-components) ·

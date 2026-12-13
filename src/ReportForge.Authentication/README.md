@@ -4,7 +4,7 @@
 
 # AspNet.Core.ReportForge.Authentication
 
-> **Beta.** `0.1.0-beta.1` is a pre-release: the API can still change before 1.0. Install with `--prerelease`, for example
+> **Beta.** `0.1.0-beta.2` is a pre-release: the API can still change before 1.0. Install with `--prerelease`, for example
 > `dotnet add package AspNet.Core.ReportForge.Authentication --prerelease`.
 
 Authentication and authorization for ReportForge, built on ASP.NET Core: API key, JWT bearer, OpenID Connect,

@@ -1,5 +1,8 @@
 # AspNet.Core.ReportForge.Excel
 
+> **Beta.** `0.1.0-beta.2` is a pre-release: the API can still change before 1.0. Install with `--prerelease`, for example
+> `dotnet add package AspNet.Core.ReportForge.Excel --prerelease`.
+
 Excel (`.xlsx`) output for [ReportForge](https://github.com/nahidhasanswe/ReportForge). A designer builds the workbook in
 Excel; the application fills it from a .NET object or JSON. The core package gets no new dependencies.
 
