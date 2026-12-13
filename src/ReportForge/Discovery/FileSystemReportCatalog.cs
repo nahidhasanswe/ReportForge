@@ -8,10 +8,10 @@ namespace AspNet.Core.ReportForge.Discovery;
 
 /// <summary>Registered components, plus the directory read on every call so that it can never be out of date.</summary>
 internal sealed partial class FileSystemReportCatalog(
-    ReportPathResolver paths, ReportFileWatcher watcher, ComponentReports components) : IReportCatalog
+    ReportPathResolver paths, ReportFileWatcher watcher, ComponentReports components, IEnumerable<IReportFileKind> kinds)
+    : IReportCatalog
 {
     private const int LayoutSearchLines = 50;
-    private const string TemplateExtension = ".cshtml";
 
     public IReadOnlyList<ReportDescriptor> GetReports()
     {
@@ -25,8 +25,10 @@ internal sealed partial class FileSystemReportCatalog(
             return files.ContainsKey(sample) && IsInsideRoot(sample) ? sample : null;
         }
 
-        var templates = files.Keys.Where(IsReport).Select(path =>
-            new ReportDescriptor(path, Path.GetFileNameWithoutExtension(path), DeclaredLayout(path), SampleOf(path)));
+        var templates = files.Keys.Select(path => (Path: path, Kind: KindOf(path))).Where(file => file.Kind is not null && IsReport(file.Path))
+            .Select(file => new ReportDescriptor(
+                file.Path, Path.GetFileNameWithoutExtension(file.Path),
+                file.Kind!.Format == ReportFormat.Html ? DeclaredLayout(file.Path) : null, SampleOf(file.Path)) { Format = file.Kind.Format });
         var compiled = components.All.Select(report => new ReportDescriptor(
             report.Key, Path.GetFileNameWithoutExtension(report.Key),
             report.Value.GetCustomAttribute<LayoutAttribute>()?.LayoutType.Name, SampleOf(report.Key)));
@@ -42,7 +44,7 @@ internal sealed partial class FileSystemReportCatalog(
         if (components.Find(relativePath) is not null) return true;
         try
         {
-            if (!relativePath.EndsWith(TemplateExtension, StringComparison.OrdinalIgnoreCase)
+            if (KindOf(relativePath) is null
                 || paths.Resolve(relativePath) != relativePath
                 || relativePath.Split('/').Any(part => part.StartsWith('_') || part.StartsWith('.'))
                 || paths.AsOnDisk(relativePath) != relativePath)
@@ -68,9 +70,16 @@ internal sealed partial class FileSystemReportCatalog(
     public IAsyncEnumerable<ReportChangeSet> WatchAsync(CancellationToken cancellationToken = default) =>
         watcher.SubscribeAsync(cancellationToken);
 
+    // The first kind whose extension the path has and whose own rules accept the file.
+    private IReportFileKind? KindOf(string path)
+    {
+        var name = path[(path.LastIndexOf('/') + 1)..];
+        return kinds.FirstOrDefault(kind =>
+            path.EndsWith(kind.Extension, StringComparison.OrdinalIgnoreCase) && kind.IsReportFile(name));
+    }
+
     private bool IsReport(string path) =>
-        path.EndsWith(TemplateExtension, StringComparison.OrdinalIgnoreCase)
-        && !path.Split('/').Any(part => part.StartsWith('_'))
+        !path.Split('/').Any(part => part.StartsWith('_'))
         && IsInsideRoot(path);
 
     // A linked file can point elsewhere; list only what the engine would accept.

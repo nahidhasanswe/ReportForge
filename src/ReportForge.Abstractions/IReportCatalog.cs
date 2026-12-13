@@ -8,7 +8,11 @@ namespace AspNet.Core.ReportForge;
 /// by code are not detected.
 /// </param>
 /// <param name="SampleJsonPath">The <c>{name}.sample.json</c> file for this path in the reports directory, if present.</param>
-public sealed record ReportDescriptor(string RelativePath, string DisplayName, string? Layout, string? SampleJsonPath);
+public sealed record ReportDescriptor(string RelativePath, string DisplayName, string? Layout, string? SampleJsonPath)
+{
+    /// <summary>What the report renders to: <see cref="ReportFormat.Html"/> (which can also be made into a PDF) or <see cref="ReportFormat.Excel"/>.</summary>
+    public ReportFormat Format { get; init; } = ReportFormat.Html;
+}
 
 /// <summary>Files that changed since the previous notification. A rename is a deletion plus an addition.</summary>
 public sealed record ReportChangeSet(

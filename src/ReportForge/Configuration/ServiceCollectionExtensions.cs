@@ -39,6 +39,7 @@ public static class ReportForgeServiceCollectionExtensions
             sp.GetRequiredService<IHostEnvironment>().ContentRootPath)));
 
         services.TryAddSingleton<ReportFileWatcher>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IReportFileKind, RazorReportFileKind>());
         services.TryAddSingleton<IReportCatalog, FileSystemReportCatalog>();
         RuntimeRazorTemplateCompiler.Register(services);
 

@@ -29,6 +29,7 @@
     <InternalsVisibleTo Include="AspNet.Core.ReportForge.Gotenberg" />
     <!-- Excel reports share the path, tenant and studio checks. -->
     <InternalsVisibleTo Include="AspNet.Core.ReportForge.Excel" />
+    <InternalsVisibleTo Include="ReportForge.Excel.Tests" />
     <InternalsVisibleTo Include="ReportForge.Gotenberg.Tests" />
     <None Include="build/AspNet.Core.ReportForge.targets" Pack="true" PackagePath="build/;buildTransitive/" />
     <!-- Beside build/, where the ReportForgeAddSkill target looks for it. -->

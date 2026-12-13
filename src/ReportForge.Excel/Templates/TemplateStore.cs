@@ -50,7 +50,7 @@ internal sealed class TemplateStore(
         var (requested, replacement) = paths.ResolveTemplate(reportPath, ".xlsx", tenant);
 
         // Layouts, partials and hidden folders are not reports.
-        if (requested.Split('/').Any(part => part.StartsWith('_') || part.StartsWith('.')))
+        if (requested.Split('/').Any(part => part.StartsWith('_') || part.StartsWith('.')) || System.IO.Path.GetFileName(requested).StartsWith("~$", StringComparison.Ordinal))
             throw new ReportNotFoundException(reportPath);
 
         var onDisk = paths.AsOnDisk(replacement) ?? throw new ReportNotFoundException(reportPath);

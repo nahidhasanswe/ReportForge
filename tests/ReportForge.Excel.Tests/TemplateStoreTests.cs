@@ -78,6 +78,8 @@ public sealed class TemplateStoreTests : IAsyncLifetime
     [InlineData("a/../../b")]
     [InlineData("a\0b")]
     [InlineData("%2e%2e/x")]
+    [InlineData("~$R.xlsx")]
+    [InlineData("Sales/~$R.xlsx")]
     public void Paths_that_leave_the_reports_directory_are_refused(string path)
     {
         Assert.ThrowsAny<ReportException>(() => _host.Store.Get(path, null));
