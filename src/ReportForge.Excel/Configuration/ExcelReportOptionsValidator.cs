@@ -22,6 +22,7 @@ internal sealed class ExcelReportOptionsValidator : IValidateOptions<ExcelReport
             "Excel QueueWaitTimeout must be positive and at most 30 minutes.");
 
         Check(o.MaxRows is >= 1 and <= FormatMaxRows, $"Excel MaxRows must be between 1 and {FormatMaxRows:N0}.");
+        Check(o.MaxStreamingRows is >= 1 and <= FormatMaxRows, $"Excel MaxStreamingRows must be between 1 and {FormatMaxRows:N0}.");
         Check(o.MaxCells >= o.MaxRows, "Excel MaxCells must be at least MaxRows.");
         Check(o.MaxCells <= 100_000_000, "Excel MaxCells must be at most 100,000,000.");
         Check(o.MaxSheets is >= 1 and <= 1000, "Excel MaxSheets must be between 1 and 1,000.");

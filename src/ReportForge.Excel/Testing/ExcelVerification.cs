@@ -52,10 +52,18 @@ internal static partial class ExcelVerification
         using var file = new LimitedMemoryStream(engine.Limits.MaxOutputBytes);
         workbook.SaveAs(file);
         var output = file.ToArray();
-        file.Position = 0;
+        findings.AddRange(CheckFile(output));
+        return (findings.Take(MostFindings).ToList(), output);
+    }
+
+    /// <summary>The file as a file: valid by the schema, and with nothing in it that runs or fetches.</summary>
+    public static List<Finding> CheckFile(byte[] output)
+    {
+        var findings = new List<Finding>();
         try
         {
-            using var document = SpreadsheetDocument.Open(file, false);
+            using var stream = new MemoryStream(output);
+            using var document = SpreadsheetDocument.Open(stream, false);
             foreach (var error in new OpenXmlValidator().Validate(document).Take(20))
                 // The error's own description can quote cell content, so only where and what kind are given.
                 findings.Add(new Finding("error", "invalid-file", null, $"The file is not valid ({error.ErrorType}) in {error.Part?.Uri}."));
@@ -65,7 +73,7 @@ internal static partial class ExcelVerification
             findings.Add(new Finding("error", "invalid-file", null, "The result could not be opened as an Excel file."));
         }
         findings.AddRange(ExternalContent(output));
-        return (findings.Take(MostFindings).ToList(), output);
+        return findings;
     }
 
     // As Excel shows them, not as the enum is named.

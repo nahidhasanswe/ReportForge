@@ -121,3 +121,27 @@ public static partial class ExcelReportExtensions
         return source;
     }
 }
+
+/// <summary>Large Excel exports from queries, written row by row.</summary>
+public static class ExcelExportExtensions
+{
+    /// <summary>
+    /// Streams a query into a workbook: rows are read from the database as they are written, without change tracking, so memory does
+    /// not grow with their number. The template must be marked as an export; see <see cref="IExcelExportEngine"/>. The context's global
+    /// query filters apply. The database call stays open until the export ends, which is limited by the render timeout.
+    /// </summary>
+    /// <typeparam name="T">The row type: a keyless projection is best.</typeparam>
+    /// <param name="query">The query, including its ordering.</param>
+    /// <param name="engine">The export engine.</param>
+    /// <param name="templatePath">The <c>.xlsx</c> template.</param>
+    /// <param name="destination">Where the workbook goes. Nothing is written unless the export succeeded.</param>
+    /// <param name="options">Tenant and timeout.</param>
+    /// <param name="cancellationToken">Cancels the database call and the export.</param>
+    public static Task ExportToExcelAsync<T>(this IQueryable<T> query, IExcelExportEngine engine, string templatePath, Stream destination,
+        ExcelRenderOptions? options = null, CancellationToken cancellationToken = default) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(engine);
+        return engine.ExportAsync(templatePath, query.AsNoTracking().AsAsyncEnumerable(), destination, options, cancellationToken);
+    }
+}

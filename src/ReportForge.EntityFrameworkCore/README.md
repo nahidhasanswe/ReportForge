@@ -109,6 +109,16 @@ Reading stops one row past the engine's `MaxRows`, and the report is refused wit
 everything first. Queries run without change tracking and keep the context's global query filters. The render timeout also cancels the
 database call. Procedure names given in code must be identifiers (`name`, `schema.name`, or in square brackets).
 
+### Large exports
+For hundreds of thousands of rows, mark the template as an export with a file beside it, `Stock.xlsx.meta.json`: `{ "mode": "stream" }`.
+The template has one sheet: a header (copied with its styles) and one row of placeholders, one per cell (`{{Name}}`, `{{Price:#,##0.00}}`).
+```csharp
+await db.Products.OrderBy(p => p.Name).ExportToExcelAsync(exporter, "Stock.xlsx", Response.Body);   // IExcelExportEngine
+```
+Rows are written as they are read, so memory stays flat (500,000 rows of 10 columns took about 3.5 seconds and 22 MB more than idle in our
+measurement). Limits: `MaxStreamingRows` (default 1,000,000) and `MaxOutputBytes` (default 50 MB, which 500,000 such rows nearly fill: raise
+it for bigger exports). Not carried into an export: conditional formats, data validation, images, charts, tables and totals below the data.
+
 ## Keep background jobs in the database
 By default the background report queue forgets its jobs when the application stops. To keep them in your database:
 ```csharp

@@ -24,6 +24,12 @@ public sealed class ExcelReportOptions
     /// </summary>
     public int MaxRows { get; set; } = 100_000;
 
+    /// <summary>
+    /// Most rows (header included) in a streaming export, see <see cref="IExcelExportEngine"/>. Default 1,000,000. The workbook
+    /// format allows 1,048,576. <see cref="MaxOutputBytes"/> applies as well.
+    /// </summary>
+    public int MaxStreamingRows { get; set; } = 1_000_000;
+
     /// <summary>Most cells in the whole workbook. Default 1,500,000.</summary>
     public long MaxCells { get; set; } = 1_500_000;
 

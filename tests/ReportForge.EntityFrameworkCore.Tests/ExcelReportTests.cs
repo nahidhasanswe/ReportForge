@@ -71,6 +71,14 @@ internal sealed class ExcelShop : IAsyncDisposable
             sheet.Cell("A4").Value = "{{/Rows}}";
             book.SaveAs(Path.Combine(reports, "Products.xlsx"));
         }
+        using (var book = new XLWorkbook())
+        {
+            var sheet = book.AddWorksheet("Stock");
+            sheet.Cell("A1").Value = "Name"; sheet.Cell("B1").Value = "Price";
+            sheet.Cell("A2").Value = "{{Name}}"; sheet.Cell("B2").Value = "{{Price:0.00}}";
+            book.SaveAs(Path.Combine(reports, "Stock.xlsx"));
+            File.WriteAllText(Path.Combine(reports, "Stock.xlsx.meta.json"), """{ "mode": "stream" }""");
+        }
 
         _connection.Open();
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -95,6 +103,7 @@ internal sealed class ExcelShop : IAsyncDisposable
         Log.Commands.Clear();          // what the tests look at is what the report runs, not the set-up
     }
 
+    public IExcelExportEngine Exporter => _app.Services.GetRequiredService<IExcelExportEngine>();
     public IExcelReportEngine Engine => _app.Services.GetRequiredService<IExcelReportEngine>();
     public AsyncServiceScope Scope() => _app.Services.CreateAsyncScope();
 
@@ -205,6 +214,38 @@ public sealed class ExcelReportTests
             new Dictionary<string, object?> { ["Title"] = "From a dictionary" });
         using var book = Open(fromDictionary);
         Assert.Equal("From a dictionary", book.Worksheet("Products").Cell("A1").GetString());
+    }
+
+    [Fact]
+    public async Task A_query_is_streamed_into_an_export_with_the_filter_applied_and_without_tracking()
+    {
+        await using var shop = new ExcelShop();
+        await using var scope = shop.Scope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        using var output = new MemoryStream();
+
+        await db.Products.OrderBy(p => p.Name).ExportToExcelAsync(shop.Exporter, "Stock.xlsx", output);
+
+        using var book = Open(output.ToArray());
+        var sheet = book.Worksheet("Stock");
+        Assert.Equal(["Name", "Ink", "Pen", "Rope"], new[] { "A1", "A2", "A3", "A4" }.Select(a => sheet.Cell(a).GetString()));
+        Assert.Equal(4, sheet.LastRowUsed()!.RowNumber());             // the other tenant's row is not there
+        Assert.Empty(db.ChangeTracker.Entries());
+    }
+
+    [Fact]
+    public async Task Cancelling_a_streamed_export_leaves_the_destination_empty()
+    {
+        await using var shop = new ExcelShop();
+        await using var scope = shop.Scope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        using var output = new MemoryStream();
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            db.Products.ExportToExcelAsync(shop.Exporter, "Stock.xlsx", output, null, cancelled.Token));
+        Assert.Equal(0, output.Length);
     }
 
     // ---- stored procedures ----------------------------------------------------------------------------------------------

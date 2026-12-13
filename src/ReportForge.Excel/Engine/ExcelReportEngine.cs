@@ -15,7 +15,7 @@ namespace AspNet.Core.ReportForge.Excel;
 /// back only when the work has really ended, even if the caller was told it timed out. Otherwise abandoned renders would
 /// pile up beyond the number allowed at once.
 /// </remarks>
-internal sealed class ExcelReportEngine : IExcelReportEngine, IDisposable
+internal sealed class ExcelReportEngine : IExcelReportEngine, IExcelExportEngine, IDisposable
 {
     private readonly TemplateStore _store;
     private readonly IExcelTemplateEngine _engine;
@@ -87,6 +87,36 @@ internal sealed class ExcelReportEngine : IExcelReportEngine, IDisposable
         await buffer.CopyToAsync(destination, cancellationToken);
     }
 
+    // ---- IExcelExportEngine --------------------------------------------------------------------------------------------
+
+    public async Task ExportAsync<TRow>(string reportPath, IAsyncEnumerable<TRow> rows, Stream destination,
+        ExcelRenderOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reportPath);
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(destination);
+        if (!destination.CanWrite) throw new ArgumentException("The stream cannot be written to.", nameof(destination));
+
+        // The workbook is made in a file of its own that only this process can read, and copied out when it is whole:
+        // memory does not grow with the rows, and a failure part-way leaves the destination untouched.
+        await using var temporary = TemporaryWorkbook.Create();
+        var total = Stopwatch.StartNew();
+        var count = await RunStreamAsync("export", options?.Timeout, async ct =>
+        {
+            var template = _store.Get(reportPath, options?.Tenant);
+            if (!_store.IsStreaming(template))
+                throw new ReportTemplateException($"'{reportPath}' is not marked as a streaming export: add a '{Path.GetFileName(template.Path)}.meta.json' containing {{ \"mode\": \"stream\" }}.");
+            return await StreamingExcelWriter.WriteAsync(template.Bytes, temporary.Stream, rows, _limits, CellWriteRules.From(_options), ct);
+        }, cancellationToken);
+
+        ExcelTelemetry.Rows.Record(count);
+        ExcelTelemetry.OutputBytes.Record(temporary.Stream.Length);
+        _logger.LogDebug("Exported an Excel report: {Rows} rows, {Bytes} bytes, {Milliseconds} ms.", count, temporary.Stream.Length, total.ElapsedMilliseconds);
+
+        temporary.Stream.Position = 0;
+        await temporary.Stream.CopyToAsync(destination, cancellationToken);
+    }
+
     // ---- rendering ---------------------------------------------------------------------------------------------------
 
     private sealed record Rendered(LimitedMemoryStream Buffer, long Rows, long Cells);
@@ -112,7 +142,14 @@ internal sealed class ExcelReportEngine : IExcelReportEngine, IDisposable
     /// Runs <paramref name="work"/> in a render slot, for a limited time, and records how it ended. The work is
     /// synchronous and cannot be interrupted from outside: the slot goes back only when it has really ended.
     /// </summary>
-    internal async Task<T> RunAsync<T>(string operation, TimeSpan? timeoutOverride, Func<CancellationToken, T> work, CancellationToken cancellationToken)
+    internal Task<T> RunAsync<T>(string operation, TimeSpan? timeoutOverride, Func<CancellationToken, T> work, CancellationToken cancellationToken) =>
+        RunCoreAsync(operation, timeoutOverride, token => Task.FromResult(work(token)), cancellationToken);
+
+    /// <summary>Like <see cref="RunAsync{T}"/>, for work that awaits (reading rows from a database): the slot goes back when it ends.</summary>
+    internal Task<T> RunStreamAsync<T>(string operation, TimeSpan? timeoutOverride, Func<CancellationToken, Task<T>> work, CancellationToken cancellationToken) =>
+        RunCoreAsync(operation, timeoutOverride, work, cancellationToken);
+
+    private async Task<T> RunCoreAsync<T>(string operation, TimeSpan? timeoutOverride, Func<CancellationToken, Task<T>> work, CancellationToken cancellationToken)
     {
         var timeout = timeoutOverride ?? _options.RenderTimeout;
         if (timeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(timeoutOverride), "The time limit must be positive.");
@@ -212,6 +249,8 @@ internal sealed class ExcelReportEngine : IExcelReportEngine, IDisposable
         CancellationToken ct, Func<PreparedTemplate, ResolvedModel, T> use)
     {
         var template = _store.Get(reportPath, options?.Tenant);
+        if (_store.IsStreaming(template))
+            throw new ReportTemplateException($"'{reportPath}' is a streaming export (its .meta.json says \"stream\"): use IExcelExportEngine.ExportAsync, not a render.");
         ct.ThrowIfCancellationRequested();
 
         JsonDocument? document = null;
@@ -271,6 +310,9 @@ internal sealed class ExcelReportEngine : IExcelReportEngine, IDisposable
     internal IExcelTemplateEngine TemplateEngine => _engine;
 
     int IExcelReportEngine.MaxRows => _limits.MaxRows;
+
+    /// <summary>Whether the report is a streaming export (its <c>.meta.json</c> says so).</summary>
+    internal bool IsStreamingExport(string reportPath, string? tenant) => _store.IsStreaming(_store.Get(reportPath, tenant));
     internal TemplateStore Templates => _store;
     internal ExcelReportOptions Options => _options;
     internal ExcelLimits Limits => _limits;

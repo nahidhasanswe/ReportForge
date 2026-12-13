@@ -37,6 +37,7 @@ public static class ExcelReportForgeBuilderExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IReportFileKind, ExcelReportFileKind>());
         services.TryAddSingleton<ExcelReportEngine>();
         services.TryAddSingleton<IExcelReportEngine>(sp => sp.GetRequiredService<ExcelReportEngine>());
+        services.TryAddSingleton<IExcelExportEngine>(sp => sp.GetRequiredService<ExcelReportEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStudioFormat, ExcelStudioFormat>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<AspNet.Core.ReportForge.Testing.IReportFormatVerifier, ExcelFormatVerifier>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<AspNet.Core.ReportForge.Testing.IReportFormatSummary, ExcelFormatSummary>());

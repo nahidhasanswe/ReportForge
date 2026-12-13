@@ -152,6 +152,43 @@ public sealed class VerifierTests
             r => r.RelativePath.EndsWith(".expected.xlsx"));
     }
 
+    // ---- streaming exports ----------------------------------------------------------------------------------------------
+
+    private static void Export(ExcelHost host, string sample)
+    {
+        host.Write("Rows.xlsx", Templates.Sheet(ws =>
+        {
+            ws.Cell("A1").Value = "Name"; ws.Cell("B1").Value = "Qty";
+            ws.Cell("A2").Value = "{{Name}}"; ws.Cell("B2").Value = "{{Qty}}";
+        }, "Export"));
+        File.WriteAllText(Path.Combine(host.Root, "Rows.xlsx.meta.json"), """{ "mode": "stream" }""");
+        File.WriteAllText(Path.Combine(host.Root, "Rows.sample.json"), sample);
+    }
+
+    [Fact]
+    public async Task A_streaming_export_is_verified_by_exporting_its_sample_rows()
+    {
+        await using var host = new ExcelHost();
+        Export(host, """[ { "Name": "Pen", "Qty": 3 }, { "Name": "=1+1", "Qty": 4 } ]""");
+
+        (await Verify(host)).EnsureSucceeded();
+    }
+
+    [Theory]
+    [InlineData("""{ "Name": "Pen", "Qty": 3 }""", "array of rows")]
+    [InlineData("""[ { "Name": "Pen" } ]""", "Qty")]
+    [InlineData("not json", "not valid JSON")]
+    public async Task A_streaming_export_whose_sample_does_not_fit_fails(string sample, string expected)
+    {
+        await using var host = new ExcelHost();
+        Export(host, sample);
+
+        var result = await Verify(host);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(expected, result.ToString());
+    }
+
     // ---- external content -----------------------------------------------------------------------------------------------
 
     [Theory]

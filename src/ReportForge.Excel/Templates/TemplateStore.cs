@@ -78,6 +78,42 @@ internal sealed class TemplateStore(
         return prepared;
     }
 
+    private const int MaxMetaBytes = 4096;
+
+    /// <summary>
+    /// Whether the template's <c>{name}.xlsx.meta.json</c> makes it a streaming export. Read each time (it is a few bytes), so that
+    /// changing it takes effect at once. A link, a large file or an unknown mode is refused.
+    /// </summary>
+    /// <exception cref="ReportTemplateException">The file is not a valid description.</exception>
+    public bool IsStreaming(PreparedTemplate template)
+    {
+        var info = new FileInfo(System.IO.Path.Combine(paths.Root, template.Path + ".meta.json"));
+        if (!info.Exists) return false;
+        if (info.LinkTarget is not null || info.Length > MaxMetaBytes)
+            throw new ReportTemplateException($"The file '{info.Name}' is a link or larger than {MaxMetaBytes:N0} bytes, which is not allowed.");
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(info.FullName),
+                new System.Text.Json.JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = System.Text.Json.JsonCommentHandling.Skip, MaxDepth = 8 });
+            if (document.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object) throw new FormatException();
+            if (!document.RootElement.TryGetProperty("mode", out var mode)) return false;
+            return mode.ValueKind == System.Text.Json.JsonValueKind.String && mode.GetString() switch
+            {
+                "stream" => true,
+                "document" => false,
+                _ => throw new FormatException(),
+            };
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or FormatException or InvalidOperationException)
+        {
+            throw new ReportTemplateException($"'{info.Name}' must be a JSON object whose \"mode\" is \"stream\" or \"document\".");
+        }
+        catch (IOException)
+        {
+            throw new ReportTemplateException($"'{info.Name}' could not be read.");
+        }
+    }
+
     private PreparedTemplate Load(string path, FileInfo info)
     {
         var bytes = Read(info);
