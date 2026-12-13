@@ -17,7 +17,7 @@ namespace AspNet.Core.ReportForge.Excel;
 /// The studio for Excel reports: an approximate preview, a contract panel, a download and a strict check. It goes through
 /// the same engine, slots and limits as production, and its endpoints are on the studio's group, behind its access checks.
 /// </summary>
-internal sealed class ExcelStudioFormat(ExcelReportEngine engine, ILoggerFactory logs, IHostEnvironment environment) : IStudioFormat
+internal sealed partial class ExcelStudioFormat(ExcelReportEngine engine, ILoggerFactory logs, IHostEnvironment environment) : IStudioFormat
 {
     private readonly ILogger _logger = logs.CreateLogger("AspNet.Core.ReportForge.Studio");
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _inFlight = new(StringComparer.Ordinal);
@@ -30,6 +30,8 @@ internal sealed class ExcelStudioFormat(ExcelReportEngine engine, ILoggerFactory
         group.MapPost("/api/excel/download", DownloadAsync);
         group.MapPost("/api/excel/check", CheckAsync);
         group.MapPost("/api/excel/sample", SampleAsync);
+        group.MapPost("/api/excel/upload", UploadAsync);
+        group.MapGet("/api/excel/template", TemplateAsync);
     }
 
     private static ExcelRenderOptions Options(RenderRequest request, JsonModelBinding binding) =>
@@ -44,7 +46,7 @@ internal sealed class ExcelStudioFormat(ExcelReportEngine engine, ILoggerFactory
 
     // ---- preview -----------------------------------------------------------------------------------------------------
 
-    private sealed record Built(WorkbookPreview Preview, ModelReport Report, Dictionary<string, long> SheetRows, ResolvedModel Model);
+    private sealed record Built(WorkbookPreview Preview, ModelReport Report, Dictionary<string, long> SheetRows, ResolvedModel Model, string Version);
 
     public async Task<IResult> PreviewAsync(RenderRequest request, ReportDescriptor report, HttpContext http)
     {
@@ -65,8 +67,8 @@ internal sealed class ExcelStudioFormat(ExcelReportEngine engine, ILoggerFactory
                         var modelReport = ModelInspector.Inspect(template, resolved, findUnused: true);
                         using var workbook = engine.TemplateEngine.Build(
                             template.Bytes, template.Plan, resolved.Truncated(o.StudioPreviewItems), new RenderSettings(false, null), ct);
-                        var preview = WorkbookHtmlPreview.Build(workbook, o.StudioPreviewRows, o.StudioPreviewMaxBytes);
-                        return new Built(preview, modelReport, SheetRowsOf(template.Plan, resolved), resolved);
+                        var preview = WorkbookHtmlPreview.Build(workbook, o.StudioPreviewRows, o.StudioPreviewMaxBytes, template.Bytes);
+                        return new Built(preview, modelReport, SheetRowsOf(template.Plan, resolved), resolved, StudioFileService.VersionOf(template.Bytes));
                     }),
                 mine.Token);
 
@@ -81,6 +83,8 @@ internal sealed class ExcelStudioFormat(ExcelReportEngine engine, ILoggerFactory
             return Results.Json(new
             {
                 format = "excel",
+                // What a replacing upload must name, so that a change made on disk meanwhile is noticed.
+                version = built.Version,
                 css = built.Preview.Css,
                 sheets,
                 contract = new
@@ -107,7 +111,8 @@ internal sealed class ExcelStudioFormat(ExcelReportEngine engine, ILoggerFactory
         }
         catch (Exception e)
         {
-            return Describe(e, report);
+            // The file's own version, so that a template that fails to preview can still be replaced.
+            return Describe(e, report, VersionOnDisk(report, request.Tenant));
         }
         finally
         {
@@ -223,13 +228,16 @@ internal sealed class ExcelStudioFormat(ExcelReportEngine engine, ILoggerFactory
     private static IResult Failure(string type, string message, int status, IReadOnlyList<ReportDiagnostic>? diagnostics = null) =>
         Results.Json(new StudioError(type, message, diagnostics), statusCode: status);
 
-    private IResult Describe(Exception e, ReportDescriptor report)
+    private IResult Describe(Exception e, ReportDescriptor report, string? version = null)
     {
+        IResult Failure(string type, string message, int status, IReadOnlyList<ReportDiagnostic>? diagnostics = null) =>
+            Results.Json(new StudioError(type, message, diagnostics) { Version = version }, statusCode: status);
+
         switch (e)
         {
             case ReportTemplateException template:
                 return Failure("template", "The template has problems.", StatusCodes.Status422UnprocessableEntity,
-                    template.Problems.Select(p => new ReportDiagnostic(report.RelativePath, 0, 0, $"{p.Location}: {p.Message}")).ToList());
+                    template.Problems.Select(p => new ReportDiagnostic(report.RelativePath, 0, 0, string.IsNullOrEmpty(p.Location) ? p.Message : $"{p.Location}: {p.Message}")).ToList());
             case ReportLimitExceededException limit:
                 return Failure("limit", limit.Message, StatusCodes.Status422UnprocessableEntity);
             case ReportBusyException busy:

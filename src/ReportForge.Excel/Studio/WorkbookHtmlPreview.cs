@@ -26,8 +26,9 @@ internal static class WorkbookHtmlPreview
         ".f{color:#888;font-style:italic}.n{font:12px sans-serif;color:#666;margin:6px 0}";
 
     /// <exception cref="ReportLimitExceededException">The preview would be larger than <paramref name="maxBytes"/>.</exception>
-    public static WorkbookPreview Build(XLWorkbook workbook, int maxRows, int maxBytes)
+    public static WorkbookPreview Build(XLWorkbook workbook, int maxRows, int maxBytes, byte[]? template = null)
     {
+        var palette = CustomPalette(template);
         var classes = new Dictionary<string, string>(StringComparer.Ordinal);
         long size = 0;
         var sheets = new List<SheetPreview>();
@@ -52,7 +53,7 @@ internal static class WorkbookHtmlPreview
             if (sheet.Pictures.Count > 0) notes.Add($"{sheet.Pictures.Count} image(s) are not shown.");
 
             var html = new StringBuilder();
-            AppendSheet(html, sheet, shownRows, shownColumns, classes);
+            AppendSheet(html, sheet, shownRows, shownColumns, classes, palette);
             size += html.Length;
             if (size > maxBytes) throw new ReportLimitExceededException("StudioPreviewMaxBytes", size, maxBytes);
 
@@ -64,7 +65,7 @@ internal static class WorkbookHtmlPreview
         return new WorkbookPreview(sheets, css.ToString());
     }
 
-    private static void AppendSheet(StringBuilder html, IXLWorksheet sheet, int rows, int columns, Dictionary<string, string> classes)
+    private static void AppendSheet(StringBuilder html, IXLWorksheet sheet, int rows, int columns, Dictionary<string, string> classes, string?[]? palette)
     {
         // A merged range is written once, in its first cell; the cells it covers are left out.
         var spans = new Dictionary<(int, int), (int Rows, int Columns)>();
@@ -103,7 +104,7 @@ internal static class WorkbookHtmlPreview
                     if (span.Columns > 1) html.Append(" colspan=\"").Append(span.Columns).Append('"');
                 }
 
-                var rule = StyleOf(cell, r <= frozen ? stickyTop : null);
+                var rule = StyleOf(cell, r <= frozen ? stickyTop : null, palette);
                 var isFormula = cell.HasFormula;
                 var name = rule.Length == 0 ? null : Class(classes, rule);
                 if (isFormula) name = name is null ? "f" : name + " f";
@@ -136,7 +137,7 @@ internal static class WorkbookHtmlPreview
     }
 
     // Only fixed words and numbers go into a rule, and colours are formatted here from their parts.
-    private static string StyleOf(IXLCell cell, int? stickyTop)
+    private static string StyleOf(IXLCell cell, int? stickyTop, string?[]? palette)
     {
         var style = cell.Style;
         var css = new StringBuilder();
@@ -144,9 +145,9 @@ internal static class WorkbookHtmlPreview
         if (style.Font.Bold) css.Append("font-weight:700;");
         if (style.Font.Italic) css.Append("font-style:italic;");
         if (style.Font.Underline != XLFontUnderlineValues.None) css.Append("text-decoration:underline;");
-        if (Hex(style.Font.FontColor) is { } font && font != "#000000") css.Append("color:").Append(font).Append(';');
+        if (Hex(style.Font.FontColor, palette) is { } font && font != "#000000") css.Append("color:").Append(font).Append(';');
 
-        var filled = style.Fill.PatternType == XLFillPatternValues.Solid ? Hex(style.Fill.BackgroundColor) : null;
+        var filled = style.Fill.PatternType == XLFillPatternValues.Solid ? Hex(style.Fill.BackgroundColor, palette) : null;
         if (filled is not null) css.Append("background:").Append(filled).Append(';');
 
         var align = style.Alignment.Horizontal switch
@@ -180,10 +181,35 @@ internal static class WorkbookHtmlPreview
         if (width > 0) css.Append("border-").Append(side).Append(':').Append(width).Append("px solid #000;");
     }
 
-    private static string? Hex(XLColor color)
+    // A workbook may replace Excel's built-in indexed colours with its own list (Apple Numbers does). ClosedXML
+    // only knows the built-in one, so read the file's list and use it for indexed colours.
+    private static string?[]? CustomPalette(byte[]? template)
+    {
+        if (template is null) return null;
+        try
+        {
+            using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(template, writable: false), System.IO.Compression.ZipArchiveMode.Read);
+            var entry = zip.GetEntry("xl/styles.xml");
+            if (entry is null || entry.Length > 4_000_000) return null;
+            using var stream = entry.Open();
+            var settings = new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null };
+            var doc = System.Xml.Linq.XDocument.Load(System.Xml.XmlReader.Create(stream, settings));
+            var colors = doc.Descendants().Where(e => e.Name.LocalName == "rgbColor" && e.Parent?.Name.LocalName == "indexedColors")
+                .Select(e => (string?)e.Attribute("rgb")).Take(256).ToArray();
+            return colors.Length == 0 ? null : colors.Select(c => c is { Length: 8 } ? "#" + c[2..].ToLowerInvariant() : null).ToArray();
+        }
+        catch (Exception e) when (e is InvalidDataException or System.Xml.XmlException or IOException)
+        {
+            return null;
+        }
+    }
+
+    private static string? Hex(XLColor color, string?[]? palette)
     {
         try
         {
+            if (palette is not null && color.ColorType == XLColorType.Indexed && color.Indexed < palette.Length && palette[color.Indexed] is { } custom)
+                return custom;
             if (color.ColorType == XLColorType.Color && color.Color.A == 0) return null;
             var c = color.Color;
             return string.Create(CultureInfo.InvariantCulture, $"#{c.R:x2}{c.G:x2}{c.B:x2}");

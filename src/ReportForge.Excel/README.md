@@ -70,12 +70,22 @@ of the template. Limits: `MaxStreamingRows` (default 1,000,000), `MaxOutputBytes
 when opened). Text with a lone surrogate is refused with `ReportModelException` naming the row and column, not changed.
 
 ## Where it connects
-- **Studio:** `/report-studio` lists Excel reports, previews each sheet, shows which placeholders have values, generates a sample, runs a strict check and downloads the file.
+- **Studio:** `/report-studio` lists Excel reports, previews each sheet, shows which placeholders have values, generates a sample, runs a strict check and downloads the file. With template editing on (see below) it also uploads templates.
 - **Background queue:** `ReportJobSubmission.Format = ReportFormat.Excel` (the HTTP endpoints choose it from the `.xlsx` extension); `ReportQueueOptions.ExcelTimeout`.
 - **CI:** `ReportVerifier.VerifyAsync` binds under `Exact`, renders, validates the file, and looks for error cells and external content. `CompareGoldenFiles` compares with `{name}.expected.xlsx`.
 - **AI assistants:** the MCP server's `render_excel` describes the workbook as text.
 - **Databases:** `RenderExcelFromSpAsync`, `ToExcelReportAsync` and `ExportToExcelAsync` in the EF Core package.
 - **Telemetry:** an `ActivitySource` and a `Meter` named `ReportForge.Excel` (renders, outcomes, rows, cells, output size, queue time).
+
+## Changing a template from the studio
+Excel has no editor in the studio: design the workbook in Excel and upload it. With `StudioAllowEditing = true` (Development only, the same switch as the
+text editor, behind the same access checks) the studio shows **Replace .xlsx** for the open report and **Upload .xlsx** for a new one (or drop a file on the
+preview or the file list). A replace names the version you were looking at, so a template changed on disk meanwhile is not overwritten.
+
+A file is saved only if it passes the checks every template passes before it is opened (size, zip limits, macros, links to other files, embedded objects)
+and its placeholders parse; otherwise nothing is written and the problems are listed. Uploads are limited to `MaxTemplateBytes`, go through the render
+limits, and are logged with the user. There is no backup of the replaced file: keep templates in source control, or use **Download** first.
+Sidecars (`.sample.json`, `.xlsx.meta.json`) are not part of an upload.
 
 ## Security
 - **Who can write templates:** a template is a file in your reports directory, as trusted as the application's own code. It is still

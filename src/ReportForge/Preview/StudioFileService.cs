@@ -133,6 +133,65 @@ internal sealed class StudioFileService(
         return WriteAsync(relative, full, Starter(relative), expectedVersion: null, cancellationToken);
     }
 
+    /// <summary>
+    /// Writes an uploaded <c>.xlsx</c> template. Only <c>.xlsx</c> paths are accepted, and this is the only way the studio writes one:
+    /// the text editor never sees them. <paramref name="validate"/> runs after the version check and before anything is written, so a
+    /// file it refuses leaves the disk as it was. As with <see cref="SaveAsync"/>, an existing file is replaced only when
+    /// <paramref name="expectedVersion"/> is the version that was seen; a new file must not exist yet.
+    /// </summary>
+    /// <param name="path">File relative to the reports directory.</param>
+    /// <param name="bytes">The workbook.</param>
+    /// <param name="expectedVersion">Stamp of the file being replaced; null for a new file.</param>
+    /// <param name="validate">Throws to refuse the content.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    public async Task<StudioFile> SaveTemplateAsync(string path, byte[] bytes, string? expectedVersion,
+        Func<byte[], CancellationToken, Task> validate, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        ArgumentNullException.ThrowIfNull(validate);
+        var (relative, full) = Locate(path, ".xlsx");
+        if (Directory.Exists(full)) throw new StudioFileException(409, $"'{relative}' is a folder.");
+
+        await _writes.WaitAsync(cancellationToken);
+        var temporary = $"{full}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            var existing = File.Exists(full) ? await File.ReadAllBytesAsync(full, cancellationToken) : null;
+            var current = existing is null ? null : VersionOf(existing);
+            if (expectedVersion is null && current is not null) throw new StudioFileException(409, $"'{relative}' already exists.", current);
+            if (current != expectedVersion)
+                throw new StudioFileException(409, current is null ? $"'{relative}' was deleted on disk." : $"'{relative}' changed on disk.", current);
+
+            await validate(bytes, cancellationToken);
+
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(full)!);
+            await File.WriteAllBytesAsync(temporary, bytes, cancellationToken);
+            if (existing is not null && !OperatingSystem.IsWindows())
+                File.SetUnixFileMode(temporary, File.GetUnixFileMode(full));
+            File.Move(temporary, full, overwrite: true);
+            return new StudioFile(relative, "", VersionOf(bytes));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new StudioFileException(422, $"'{relative}' could not be written: {ex.GetType().Name}.");
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(temporary)) File.Delete(temporary);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // A scanner may be holding it. A leftover file is better than no more saving.
+            }
+            finally
+            {
+                _writes.Release();
+            }
+        }
+    }
+
     /// <summary>Writes a sample data file. As <see cref="SaveAsync"/>, it overwrites only the version it was given.</summary>
     public Task<StudioFile> SaveSampleAsync(string path, string content, string? expectedVersion, CancellationToken cancellationToken)
     {

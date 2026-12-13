@@ -117,6 +117,14 @@
   .xlOnly { display: none; }
   body.excel .xlOnly { display: inline-flex; gap: 8px; align-items: center; }
   body.excel .htmlOnly { display: none !important; }
+  /* Uploading a template */
+  #uploadStrip { padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel-2); font-size: 12px; }
+  #uploadStrip.bad { color: var(--bad); background: var(--bad-soft); }
+  #uploadStrip .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  #uploadStrip .msg { flex: 1; min-width: 160px; overflow-wrap: anywhere; }
+  #uploadStrip ul { margin: 6px 0 0; padding-left: 20px; max-height: 30vh; overflow: auto; font: 12px/1.6 var(--mono); overflow-wrap: anywhere; }
+  .dropping { outline: 2px dashed var(--accent); outline-offset: -4px; }
+  #upInfo { flex-basis: 100%; }
   #xlView { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--canvas); }
   #xlTabs { display: flex; gap: 2px; padding: 6px 12px 0; overflow-x: auto; flex: none; }
   #xlTabs button { border-radius: var(--r-sm) var(--r-sm) 0 0; border-bottom: 0; height: 28px; padding: 0 12px; background: var(--panel-2); color: var(--muted); white-space: nowrap; }
@@ -278,6 +286,11 @@
   <nav id="tree" aria-label="Reports"></nav>
   <div id="newFile" class="bar" hidden>
     <button id="newStart">New file</button>
+    <button id="upStart" hidden title="Add a workbook you made in Excel as a new report">Upload .xlsx…</button>
+    <input id="upFile" type="file" accept=".xlsx" hidden aria-label="Choose a workbook to upload as a new report">
+    <input id="upPath" hidden placeholder="Folder/Name.xlsx" aria-label="Path for the uploaded workbook (must end in .xlsx)">
+    <button id="upGo" hidden>Upload</button>
+    <button id="upCancel" hidden>Cancel</button>
     <input id="newPath" hidden placeholder="Folder/Name.cshtml or ~components/Name.razor" aria-label="New file path">
     <button id="newCreate" hidden>Create</button>
     <button id="newCancel" hidden>Cancel</button>
@@ -339,6 +352,8 @@
     <span class="xlOnly" id="xlTools">
       <button id="xlSample" title="Fill the sample box with the names this template uses. Nothing is saved until you save it.">Generate sample</button>
       <button id="xlCheck" title="Run the checks CI runs: exact names, a valid file, no formulas that give errors">Check strict</button>
+      <button id="xlUpload" hidden title="Replace this template with a workbook from your computer">Replace .xlsx…</button>
+      <input id="xlFile" type="file" accept=".xlsx" hidden aria-label="Choose a workbook to replace this template">
     </span>
     <span class="xlOnly" id="xlChoice" hidden>Sample has text:
       <button id="xlMerge" title="Add only the members the sample lacks">Merge</button>
@@ -349,6 +364,7 @@
     <button id="download" aria-label="Download PDF" title="Download PDF"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg><span class="lbl">Download PDF</span></button>
     <span id="status" role="status"></span>
   </div>
+  <div id="uploadStrip" role="status" hidden></div>
   <div id="stage">
     <div id="progress" aria-hidden="true"></div>
     <div id="empty" class="empty"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg><h2>Pick a report</h2><p>Choose a report on the left to preview it here.</p></div>
@@ -712,7 +728,7 @@
   }
 
   async function select(path) {
-    if (current !== path) savedSample = null;
+    if (current !== path) { savedSample = null; $('uploadStrip').hidden = true; }
     current = path;
     scrollTop = 0;
     location.hash = encodeURIComponent(path);
@@ -881,6 +897,7 @@
   // ---- Excel reports -------------------------------------------------------------------------------------------------
   // The server answers with the sheets as encoded HTML, and what the template reads. The preview is a picture: it cannot run
   // anything (the frame has no scripts), and everything this page builds from the answer is set as text.
+  let xlVersion = null;   // { path, version }: the hash of the template file the open preview was built from
   let xl = null, xlSheet = null, xlStamp = 0, xlShownStamp = -1, xlShownSheet = null, strict = null, xlGoto = null;
   const xlScroll = new Map();
 
@@ -909,6 +926,7 @@
   async function renderExcel() {
     running?.abort();
     const controller = running = new AbortController();
+    controller.path = current;
     $('status').textContent = 'Rendering…';
     const started = performance.now();
     try {
@@ -917,6 +935,7 @@
       const payload = await response.json();
       if (controller !== running) return;
       xl = payload;
+      xlVersion = { path: controller.path, version: payload.version ?? '' };
       xlStamp++;
       strict = null;
       if (!xl.sheets.some(s => s.name === xlSheet)) xlSheet = (xl.sheets.find(s => !s.hidden) ?? xl.sheets[0])?.name ?? null;
@@ -927,6 +946,8 @@
     } catch (error) {
       // A newer preview of the same report replaced this one: its answer is on the way.
       if (error.name === 'AbortError' || controller !== running || error.details?.type === 'superseded') return;
+      // A template that cannot be previewed can still be replaced: the error names the version of the file on disk.
+      xlVersion = error.details?.version ? { path: controller.path, version: error.details.version } : null;
       showError(error);
       $('status').textContent = 'Failed';
     }
@@ -1111,6 +1132,24 @@
   $('xlMerge').onclick = () => generateSample(true);
   $('xlReplace').onclick = () => generateSample(false);
   $('xlCancel').onclick = () => { $('xlChoice').hidden = true; };
+
+  // The template file itself (a backup before a replace), not a render of it.
+  async function downloadTemplate(path) {
+    $('status').textContent = 'Downloading template…';
+    try {
+      const response = await api('api/excel/template?report=' + encodeURIComponent(path) + '&tenant=' + encodeURIComponent($('tenant').value || ''));
+      const url = URL.createObjectURL(await response.blob());
+      const link = element('a');
+      link.href = url;
+      link.download = nameOf(path).replace(/\.xlsx$/i, '') + '.xlsx';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      $('status').textContent = 'Template downloaded';
+    } catch (error) {
+      showError(error);
+      $('status').textContent = 'Failed';
+    }
+  }
 
   async function downloadExcel(path) {
     $('status').textContent = 'Creating workbook…';
@@ -1570,6 +1609,9 @@
 
   function showNewFile(open) {
     $('newStart').hidden = open;
+    $('upStart').hidden = open;
+    showUploadNew(false);
+    $('newNote').className = 'note bad';
     $('newPath').hidden = $('newCreate').hidden = $('newCancel').hidden = !open;
     $('newNote').hidden = true;
     if (open) $('newPath').focus();
@@ -1607,6 +1649,178 @@
     };
   }
 
+  // ---- Uploading a template -------------------------------------------------------------------------------------------
+  // The workbook goes to the server as raw bytes; the server checks it like any template before it writes anything, so a
+  // refused file leaves the old one in place and this page keeps all its state. Names come from disk and from the file the
+  // user picked: everything here is set as text.
+  let uploading = false, uploadChosen = null;
+  const sizeText = n => n < 1024 ? `${n} bytes` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+  const isXlsx = file => /\.xlsx$/i.test(file.name);
+
+  function showStrip(text, { actions = [], problems = [], bad = false } = {}) {
+    const box = $('uploadStrip');
+    const row = element('div', 'row');
+    row.append(element('span', 'msg', text));
+    const buttons = actions.map(([label, handler]) => {
+      const button = element('button', '', label);
+      button.type = 'button';
+      button.onclick = handler;
+      row.append(button);
+      return button;
+    });
+    box.replaceChildren(row);
+    if (problems.length) {
+      const list = element('ul');
+      list.append(...problems.map(p => element('li', '', p)));
+      box.append(list);
+    }
+    box.className = bad ? 'bad' : '';
+    box.setAttribute('role', bad ? 'alert' : 'status');
+    box.hidden = false;
+    return buttons;
+  }
+  const hideStrip = () => { $('uploadStrip').hidden = true; };
+  const lockStrip = () => $('uploadStrip').querySelectorAll('button').forEach(b => b.disabled = true);
+
+  const problemText = d => (d.file ? d.file + ' ' : '') + (d.line ? `(line ${d.line}, column ${d.column}): ` : d.file ? ': ' : '') + d.message;
+
+  async function sendUpload(path, file, version) {
+    const url = base + `api/excel/upload?path=${encodeURIComponent(path)}&version=${encodeURIComponent(version)}`;
+    const send = () => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-ReportForge': '1' }, body: file });
+    let response = await send();
+    if (response.status === 401) { await signIn(await response.json().catch(() => ({}))); response = await send(); }
+    if (!response.ok) {
+      const text = await response.text();
+      let details;
+      try { details = JSON.parse(text); } catch { details = { message: text || response.statusText }; }
+      throw Object.assign(new Error(details.message || response.statusText), { details, status: response.status });
+    }
+    return response.json();
+  }
+
+  async function upload(path, file, version) {
+    if (uploading) return;
+    uploading = true;
+    lockStrip();
+    $('upGo').disabled = true;
+    $('status').textContent = 'Uploading…';
+    try {
+      const result = await sendUpload(path, file, version);
+      $('search').value = '';
+      showUploadNew(false);
+      showNewFile(false);
+      await loadReports();
+      if (reports.some(r => r.relativePath === result.path)) await select(result.path);
+      const count = result.placeholders;
+      showStrip(`Uploaded ${result.path}: ${count} placeholder${count === 1 ? '' : 's'}`);
+      $('status').textContent = 'Uploaded';
+      toast(`Uploaded ${result.path}`);
+    } catch (error) {
+      $('status').textContent = 'Upload failed';
+      uploadFailed(error, path, file, version);
+    } finally {
+      uploading = false;
+      $('upGo').disabled = false;
+    }
+  }
+
+  function uploadFailed(error, path, file, version) {
+    if (error.status === 422) {
+      showStrip(`${file.name} was not uploaded. ${error.message}`, { bad: true, problems: (error.details?.diagnostics ?? []).map(problemText),
+        actions: [['Dismiss', hideStrip]] });
+    } else if (error.status === 409 && version) {
+      const [reload] = showStrip(`${path} changed on disk since it was opened. Nothing was written.`, { bad: true,
+        actions: [['Reload', async () => { await select(path); askReplace(file); }], ['Dismiss', hideStrip]] });
+      reload.focus();
+    } else {
+      showStrip(error.message, { bad: true, actions: [['Dismiss', hideStrip]] });
+    }
+  }
+
+  // Replacing the report that is open.
+  function askReplace(file) {
+    if (!file) return;
+    if (!current || !isExcel(current)) return askNew(file);
+    const path = current;
+    if (!isXlsx(file)) { showStrip(`${file.name} is not an .xlsx workbook.`, { bad: true, actions: [['Dismiss', hideStrip]] }); return; }
+    const version = xlVersion?.path === path ? xlVersion.version : '';
+    if (!version) {
+      showStrip(`The current ${path} could not be read, so it cannot be replaced from here yet. Refresh the preview first.`,
+        { bad: true, actions: [['Refresh', () => { hideStrip(); render(); }], ['Dismiss', hideStrip]] });
+      return;
+    }
+    const [, , cancel] = showStrip(`Replace ${path} with ${file.name} (${sizeText(file.size)})?`, {
+      actions: [['Download current', () => downloadTemplate(path)], ['Replace', () => upload(path, file, version)], ['Cancel', hideStrip]],
+    });
+    cancel.focus();
+  }
+
+  // Adding a new report: a path box pre-filled from the open report's folder.
+  function showUploadNew(open, file) {
+    for (const id of ['upPath', 'upGo', 'upCancel']) $(id).hidden = !open;
+    if (!open) { uploadChosen = null; return; }
+    uploadChosen = file;
+    $('newStart').hidden = $('upStart').hidden = true;
+    $('newPath').hidden = $('newCreate').hidden = $('newCancel').hidden = true;
+    $('upPath').value = (current ? folderOf(current) : '') + file.name;
+    const note = $('newNote');
+    note.className = 'note';
+    note.textContent = `Uploading ${file.name} (${sizeText(file.size)}). The path must end in .xlsx.`;
+    note.hidden = false;
+    $('upPath').focus();
+    const at = $('upPath').value.length - file.name.length;
+    $('upPath').setSelectionRange(at, $('upPath').value.length);
+  }
+
+  function askNew(file) {
+    if (!file) return;
+    if (!isXlsx(file)) { toast(`${file.name} is not an .xlsx workbook.`, true); return; }
+    showUploadNew(true, file);
+  }
+
+  function goUploadNew() {
+    const path = $('upPath').value.trim().replace(/\\/g, '/');
+    if (!uploadChosen) return;
+    if (!/\.xlsx$/i.test(path) || path.endsWith('/')) {
+      $('newNote').className = 'note bad';
+      $('newNote').textContent = 'The path must end in .xlsx, for example Sales/Summary.xlsx.';
+      $('upPath').focus();
+      return;
+    }
+    upload(path, uploadChosen, '');
+  }
+
+  function wireUploads() {
+    $('xlUpload').hidden = $('upStart').hidden = false;
+    $('xlUpload').onclick = () => $('xlFile').click();
+    $('xlFile').onchange = () => { const file = $('xlFile').files[0]; $('xlFile').value = ''; askReplace(file); };
+    $('upStart').onclick = () => $('upFile').click();
+    $('upFile').onchange = () => { const file = $('upFile').files[0]; $('upFile').value = ''; askNew(file); };
+    $('upGo').onclick = goUploadNew;
+    $('upCancel').onclick = () => showNewFile(false);
+    $('upPath').onkeydown = e => { if (e.key === 'Enter') goUploadNew(); else if (e.key === 'Escape') showNewFile(false); };
+
+    // Dropping a workbook: on the preview it replaces the open report, on the file list it adds a new one. The preview frames are
+    // separate documents that would take the drop (and open the file), so they ignore the pointer while a file is dragged.
+    const hasFiles = e => [...(e.dataTransfer?.types ?? [])].includes('Files');
+    const frames = on => document.querySelectorAll('iframe').forEach(f => f.style.pointerEvents = on ? 'none' : '');
+    const clear = () => { frames(false); document.querySelectorAll('.dropping').forEach(n => n.classList.remove('dropping')); };
+    document.addEventListener('dragenter', e => { if (hasFiles(e)) frames(true); });
+    document.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
+    document.addEventListener('dragleave', e => { if (!e.relatedTarget) clear(); });
+    document.addEventListener('drop', e => { if (hasFiles(e)) { e.preventDefault(); clear(); } });
+    for (const [id, handle] of [['stage', askReplace], ['tree', askNew]]) {
+      const zone = $(id);
+      zone.addEventListener('dragover', e => { if (hasFiles(e)) { e.dataTransfer.dropEffect = 'copy'; zone.classList.add('dropping'); } });
+      zone.addEventListener('dragleave', e => { if (!zone.contains(e.relatedTarget)) zone.classList.remove('dropping'); });
+      zone.addEventListener('drop', e => {
+        if (!hasFiles(e)) return;
+        const file = e.dataTransfer.files[0];
+        if (file) handle(file);
+      });
+    }
+  }
+
   async function startEditing() {
     document.body.classList.add('editing');
     for (const id of ['editingBadge', 'newFile', 'splitSide', 'editorPane', 'splitEditor']) $(id).hidden = false;
@@ -1623,6 +1837,7 @@
     $('keep').onclick = () => { closing = null; drawTabs(); };
     $('newStart').onclick = () => showNewFile(true);
     $('newCancel').onclick = () => showNewFile(false);
+    wireUploads();
     $('newCreate').onclick = createFile;
     $('newPath').onkeydown = e => { if (e.key === 'Enter') createFile(); if (e.key === 'Escape') showNewFile(false); };
 

@@ -157,7 +157,7 @@ await excel.RenderExcelToStreamAsync("Sales/MonthlySummary.xlsx", response.Body,
   silently rounded. A `DateTimeOffset` is written as its local time by default. An ISO date in JSON becomes a date in a cell formatted as one.
 - **Limits, on by default:** rows, cells, template, JSON and output size, concurrent renders and render time. Templates are checked
   before they are opened: zip bombs, macros, external links and embedded objects are refused.
-- **Studio:** list, sheet preview, contract panel, sample generator, strict check and download, in `/report-studio`.
+- **Studio:** list, sheet preview, contract panel, sample generator, strict check and download, in `/report-studio`. With editing on (`StudioAllowEditing`, Development only) you can also **upload** a workbook: replace the open template, or add a new one.
 - **Background queue:** `.xlsx` reports queue like PDFs, with their own `ExcelTimeout`.
 - **CI and assistants:** `ReportVerifier` checks Excel reports strictly (and can compare with `Name.expected.xlsx`); the MCP server has `render_excel`.
 - **Databases:** stored procedures and queries feed templates through the [EF Core package](src/ReportForge.EntityFrameworkCore/README.md).

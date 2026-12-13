@@ -78,6 +78,27 @@ internal sealed class TemplateStore(
         return prepared;
     }
 
+    /// <summary>
+    /// The template file as it is on disk, found by the same path rules as <see cref="Get"/> but not inspected or parsed, so that a template
+    /// that cannot be opened can still be downloaded or replaced.
+    /// </summary>
+    /// <exception cref="ReportPathException">The path is not an .xlsx inside the reports directory.</exception>
+    /// <exception cref="ReportNotFoundException">There is no such template.</exception>
+    /// <exception cref="ReportLimitExceededException">The file is larger than <c>MaxTemplateBytes</c>.</exception>
+    public byte[] ReadRaw(string reportPath, string? tenant)
+    {
+        var (requested, replacement) = paths.ResolveTemplate(reportPath, ".xlsx", tenant);
+        if (requested.Split('/').Any(part => part.StartsWith('_') || part.StartsWith('.')) || System.IO.Path.GetFileName(requested).StartsWith("~$", StringComparison.Ordinal))
+            throw new ReportNotFoundException(reportPath);
+        var onDisk = paths.AsOnDisk(replacement) ?? throw new ReportNotFoundException(reportPath);
+        var info = new FileInfo(System.IO.Path.Combine(paths.Root, onDisk));
+        if (!info.Exists) throw new ReportNotFoundException(reportPath);
+        ExcelLimits.Enforce("MaxTemplateBytes", info.Length, limits.MaxTemplateBytes);
+        var bytes = Read(info);
+        ExcelLimits.Enforce("MaxTemplateBytes", bytes.Length, limits.MaxTemplateBytes);
+        return bytes;
+    }
+
     private const int MaxMetaBytes = 4096;
 
     /// <summary>
@@ -114,9 +135,16 @@ internal sealed class TemplateStore(
         }
     }
 
-    private PreparedTemplate Load(string path, FileInfo info)
+    private PreparedTemplate Load(string path, FileInfo info) => Prepare(path, Read(info));
+
+    /// <summary>
+    /// Checks template bytes exactly as a file in the reports directory is checked, and reads their placeholders. Nothing is cached or
+    /// written: the studio uses it to refuse an upload before it reaches the disk.
+    /// </summary>
+    /// <exception cref="ReportTemplateException">The template is not allowed or its placeholders are not valid.</exception>
+    /// <exception cref="ReportLimitExceededException">The template is larger than a limit.</exception>
+    internal PreparedTemplate Prepare(string path, byte[] bytes)
     {
-        var bytes = Read(info);
         ExcelLimits.Enforce("MaxTemplateBytes", bytes.Length, limits.MaxTemplateBytes);
         var inspection = inspector.Inspect(bytes);          // before anything opens the file
         var plan = engine.Analyse(bytes);

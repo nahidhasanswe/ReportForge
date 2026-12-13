@@ -92,7 +92,7 @@ internal sealed class TemplatePackageInspector(ExcelLimits limits)
         }
         catch (Exception e) when (e is InvalidDataException or NotSupportedException or IOException)
         {
-            throw new ReportTemplateException("The file is not a valid .xlsx workbook (it is not a readable zip file).");
+            throw new ReportTemplateException(NotAZipReason(template));
         }
 
         using (archive)
@@ -118,7 +118,7 @@ internal sealed class TemplatePackageInspector(ExcelLimits limits)
 
             if (!parts.TryGetValue(ContentTypesPart, out var typesEntry))
             {
-                problems.Add(new(null, $"The file has no {ContentTypesPart}, so it is not an .xlsx workbook."));
+                problems.Add(new(null, WrongFormatReason(parts.Keys) ?? $"The file has no {ContentTypesPart}, so it is not an .xlsx workbook."));
             }
             else
             {
@@ -167,6 +167,22 @@ internal sealed class TemplatePackageInspector(ExcelLimits limits)
                 budget.Used);
         }
     }
+
+    // A file that is some other spreadsheet format under an .xlsx name: say what it is and how to get a real workbook.
+    private static string? WrongFormatReason(IEnumerable<string> names)
+    {
+        var entries = names.ToList();
+        if (entries.Any(n => n.EndsWith(".iwa", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Index/", StringComparison.OrdinalIgnoreCase)))
+            return "This is an Apple Numbers file, not an Excel workbook. In Numbers use File > Export To > Excel, and upload the exported .xlsx.";
+        if (entries.Any(n => n.Equals("content.xml", StringComparison.OrdinalIgnoreCase)) && entries.Any(n => n.Equals("mimetype", StringComparison.OrdinalIgnoreCase)))
+            return "This is an OpenDocument spreadsheet (.ods), not an Excel workbook. Save it as .xlsx (Excel Workbook) and upload that.";
+        return null;
+    }
+
+    internal static string NotAZipReason(byte[] template) =>
+        template.AsSpan().StartsWith(new byte[] { 0xD0, 0xCF, 0x11, 0xE0 })
+            ? "This is an old Excel file (.xls), not an .xlsx workbook. Open it in Excel and save it as .xlsx."
+            : "The file is not a valid .xlsx workbook (it is not a readable zip file).";
 
     // ---- names -------------------------------------------------------------------------------------------------------
 

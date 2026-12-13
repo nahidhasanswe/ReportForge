@@ -20,7 +20,11 @@ internal sealed record RenderRequest(string Report, string? Json, string? Format
 
 internal sealed record SaveSampleRequest(string Report, string Json, string? Version = null);
 
-internal sealed record StudioError(string Type, string Message, IReadOnlyList<ReportDiagnostic>? Diagnostics = null);
+internal sealed record StudioError(string Type, string Message, IReadOnlyList<ReportDiagnostic>? Diagnostics = null)
+{
+    /// <summary>Version of the report file on disk, when a tool needs it to replace a file that failed to preview.</summary>
+    public string? Version { get; init; }
+}
 
 /// <summary>Marks the studio page itself, which may load before sign-in once the studio has a policy.</summary>
 internal sealed class StudioShellMarker
