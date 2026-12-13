@@ -120,11 +120,12 @@ public sealed class ExportTests
     {
         await using var host = Host();
 
-        var bytes = await Export(host, [new { Name = "a\u0001b\uD800c", Price = 1m, When = new DateTime(2026, 1, 1) }]);
+        // (a lone surrogate used to become U+FFFD here; it is now refused, see StreamingFixesTests)
+        var bytes = await Export(host, [new { Name = "a\u0001b\U0001F600c", Price = 1m, When = new DateTime(2026, 1, 1) }]);
 
         AssertValid(bytes);
         // As Excel writes a control character, and reads it back; the library that reads the file here does not decode it for inline text.
-        Assert.Equal("a_x0001_b\uFFFDc", RawText(bytes, "A2"));
+        Assert.Equal("a_x0001_b\U0001F600c", RawText(bytes, "A2"));
     }
 
     [Fact]

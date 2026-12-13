@@ -111,6 +111,16 @@ if (args is ["verify", ..])
     return result.Succeeded ? 0 : 1;
 }
 
+// dotnet run -- export-excel <file> : writes the sales summary workbook, for opening in Excel or LibreOffice (CI does).
+if (args is ["export-excel", var target])
+{
+    var json = await File.ReadAllTextAsync(Path.Combine(app.Environment.ContentRootPath, "Reports", "Sales", "SalesSummary.sample.json"));
+    await File.WriteAllBytesAsync(target, await app.Services.GetRequiredService<IExcelReportEngine>()
+        .RenderExcelFromJsonAsync("Sales/SalesSummary.xlsx", json));
+    await app.DisposeAsync();
+    return 0;
+}
+
 if (secured)
 {
     app.UseRateLimiter();
@@ -186,6 +196,14 @@ demo.MapGet("/invoice-stream.pdf", async (IReportEngine engine, IWebHostEnvironm
     return Results.Stream(
         body => engine.RenderPdfFromJsonToStreamAsync("Invoice/Invoice.cshtml", json, body, cancellationToken: ct),
         "application/pdf");
+});
+
+// An Excel workbook from the same kind of sample data: /sales-summary.xlsx
+demo.MapGet("/sales-summary.xlsx", async (IExcelReportEngine excel, IWebHostEnvironment env, CancellationToken ct) =>
+{
+    var json = await File.ReadAllTextAsync(Path.Combine(env.ContentRootPath, "Reports", "Sales", "SalesSummary.sample.json"), ct);
+    return Results.File(await excel.RenderExcelFromJsonAsync("Sales/SalesSummary.xlsx", json, cancellationToken: ct),
+        ReportFormats.ExcelContentType, "SalesSummary.xlsx");
 });
 
 // Data straight from the stored procedure named in RegionSales.sp.json.

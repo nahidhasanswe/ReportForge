@@ -15,10 +15,10 @@
 Renders Razor report templates from a folder, or compiled `.razor` components, to HTML and PDF in ASP.NET Core
 (.NET 10). Includes a live preview studio, background rendering, stored procedure support and a checker for CI.
 
-> **Beta.** All seven packages are released together as `0.1.0-beta.1`. The API can still change before 1.0.
+> **Beta.** All eight packages are released together as `0.1.0-beta.1`. The API can still change before 1.0.
 
 **Contents:** [Getting started](#getting-started) · [Templates](#templates) · [PDF](#pdf) ·
-[Gotenberg](#gotenberg-instead-of-in-process-chromium) · [Excel (planned)](#excel-planned) · [Razor components](#razor-components) ·
+[Gotenberg](#gotenberg-instead-of-in-process-chromium) · [Excel](#excel) · [Razor components](#razor-components) ·
 [Stored procedures](#stored-procedures) · [Tenants](#tenants) · [Background reports](#background-reports) ·
 [Preview studio](#preview-studio) · [CI checks](#checking-reports-in-ci) · [Working on this repository](#run) ·
 [Licence](#licence)
@@ -31,13 +31,14 @@ Renders Razor report templates from a folder, or compiled `.razor` components, t
 | [`AspNet.Core.ReportForge.Gotenberg`](https://www.nuget.org/packages/AspNet.Core.ReportForge.Gotenberg) <br> ![NuGet](https://img.shields.io/nuget/vpre/AspNet.Core.ReportForge.Gotenberg?label=) | PDF output through a Gotenberg server (includes `AspNet.Core.ReportForge`) | Chromium should run in its own container, or you need PDF/A |
 | [`AspNet.Core.ReportForge.Mcp`](https://www.nuget.org/packages/AspNet.Core.ReportForge.Mcp) <br> ![NuGet](https://img.shields.io/nuget/vpre/AspNet.Core.ReportForge.Mcp?label=) | Development-only endpoint for AI coding assistants | An assistant should render and check your reports |
 | [`AspNet.Core.ReportForge.Authentication`](https://www.nuget.org/packages/AspNet.Core.ReportForge.Authentication) <br> ![NuGet](https://img.shields.io/nuget/vpre/AspNet.Core.ReportForge.Authentication?label=) | API key, Basic, JWT and OIDC sign-in, and policies for the studio, queue and MCP endpoints | You expose any of those outside Development |
-| `AspNet.Core.ReportForge.Excel` *(planned)* | `.xlsx` output from Excel templates (see [Excel](#excel-planned)) | You render Excel |
+| [`AspNet.Core.ReportForge.Excel`](https://www.nuget.org/packages/AspNet.Core.ReportForge.Excel) <br> ![NuGet](https://img.shields.io/nuget/vpre/AspNet.Core.ReportForge.Excel?label=) | `.xlsx` output from Excel templates, large exports, studio preview (includes `AspNet.Core.ReportForge`) | You render Excel |
 | [`AspNet.Core.ReportForge.EntityFrameworkCore`](https://www.nuget.org/packages/AspNet.Core.ReportForge.EntityFrameworkCore) <br> ![NuGet](https://img.shields.io/nuget/vpre/AspNet.Core.ReportForge.EntityFrameworkCore?label=) | Data from stored procedures (includes `AspNet.Core.ReportForge`) | Your reports read from a database |
 
 Each package has its own guide: [Abstractions](src/ReportForge.Abstractions/README.md) ·
 [core](src/ReportForge/README.md) · [Playwright](src/ReportForge.Playwright/README.md) ·
 [Gotenberg](src/ReportForge.Gotenberg/README.md) · [EF Core](src/ReportForge.EntityFrameworkCore/README.md) ·
-[MCP](src/ReportForge.Mcp/README.md) · [Authentication](src/ReportForge.Authentication/README.md).
+[MCP](src/ReportForge.Mcp/README.md) · [Authentication](src/ReportForge.Authentication/README.md) ·
+[Excel](src/ReportForge.Excel/README.md).
 
 ## Getting started
 The packages are on [nuget.org](https://www.nuget.org/packages?q=AspNet.Core.ReportForge) as pre-releases, so add `--prerelease`:
@@ -135,41 +136,34 @@ Run the server with at least these options, and the `GOTENBERG_API_BASIC_AUTH_US
 - `PdfA` is passed to Gotenberg. Check the result with a validator such as veraPDF if you depend on it.
 - Tested with Gotenberg 8.40.
 
-## Excel (planned)
-
-> **Not released yet.** This describes the design in [`ReportForge_Excel_Integration_Spec.md`](ReportForge_Excel_Integration_Spec.md).
-> Names and defaults can change before the first beta of the package.
-
-A separate package, `AspNet.Core.ReportForge.Excel`, will render `.xlsx` reports from an `.xlsx` template and the
-same kind of model as a Razor report (a .NET object or JSON). The core package gets no new dependencies.
+## Excel
+`AspNet.Core.ReportForge.Excel` renders `.xlsx` reports from an `.xlsx` template and the same kind of model as a Razor
+report (a .NET object or JSON). Design it in Excel, put `{{Customer.Name}}` in a cell, repeat rows with `{{#Items}}` and
+`{{/Items}}`, keep a `.sample.json` beside it.
 
 ```csharp
 builder.Services.AddReportForge(o => o.ReportsDirectory = "Reports")
     .AddExcelReports(x => x.MaxConcurrentRenders = 2);
 
-await excel.RenderExcelToStreamAsync("Sales/MonthlySummary.xlsx", response.Body, model);
+await excel.RenderExcelToStreamAsync("Sales/MonthlySummary.xlsx", response.Body, model);   // IExcelReportEngine
 ```
 
 - **Engine:** [ClosedXML](https://github.com/ClosedXML/ClosedXML) with a small template layer of our own. It does not use
   ClosedXML.Report, because that evaluates template expressions at run time. Here a placeholder is only a lookup in the
   model, and values are always written as typed cells, so data such as `=HYPERLINK(...)` can never become a formula.
-- **Templates:** designed in Excel, kept in the reports directory beside a `.sample.json`, with the same path, tenant and
-  reload rules as `.cshtml`. `{{Customer.Name}}` fills a cell. A pair of marker rows, `{{#Items}}` and `{{/Items}}`, repeats
-  the rows between them for each item, with their styles, merged cells and formulas. Not in the first version: pivot
-  tables, nested or grouped regions, and subtotals.
-- **JSON binding:** `Complete`, `Exact` and `Lenient` mean what they mean for Razor, checked against the placeholders in the
-  template (or against a model type you register).
-- **Numbers and dates:** Excel stores numbers as doubles, so a `decimal` with more than 15 significant digits is written as
-  text unless you choose otherwise, never silently rounded. Excel has no time zones: a `DateTimeOffset` is written as its
-  local time by default.
-- **Limits, on by default:** rows, cells, template, JSON and output size, concurrent renders and render time. An
-  oversized request fails before a workbook is built. Templates are checked before they are opened: zip bombs, macros,
-  external links and embedded objects are refused.
-- **Also covered:** the studio (list, table preview, download), the background queue, `ReportVerifier`, and an
-  `AspNet.Core.ReportForge.Excel.EntityFrameworkCore` package for stored procedures (including several result sets,
-  one per sheet) and `IQueryable<T>`.
-- **Large exports:** a later streaming mode writes rows straight from a `DbDataReader` with flat memory, for tables of
-  hundreds of thousands of rows that need no template.
+- **Templates:** same path, tenant and reload rules as `.cshtml`. Not supported: pivot tables, nested or grouped regions, subtotals.
+- **JSON binding:** `Complete`, `Exact` and `Lenient` mean what they mean for Razor.
+- **Numbers and dates:** a `decimal` with more than 15 significant digits is written as text unless you choose otherwise, never
+  silently rounded. A `DateTimeOffset` is written as its local time by default. An ISO date in JSON becomes a date in a cell formatted as one.
+- **Limits, on by default:** rows, cells, template, JSON and output size, concurrent renders and render time. Templates are checked
+  before they are opened: zip bombs, macros, external links and embedded objects are refused.
+- **Studio:** list, sheet preview, contract panel, sample generator, strict check and download, in `/report-studio`.
+- **Background queue:** `.xlsx` reports queue like PDFs, with their own `ExcelTimeout`.
+- **CI and assistants:** `ReportVerifier` checks Excel reports strictly (and can compare with `Name.expected.xlsx`); the MCP server has `render_excel`.
+- **Databases:** stored procedures and queries feed templates through the [EF Core package](src/ReportForge.EntityFrameworkCore/README.md).
+- **Large exports:** mark a template with `Name.xlsx.meta.json` containing `{ "mode": "stream" }` and export rows one at a time with flat memory.
+
+The package guide has the full syntax, options and security notes: [src/ReportForge.Excel/README.md](src/ReportForge.Excel/README.md).
 
 ## Razor components
 Compiled `.razor` components can be reports too, with compile-time checks and reusable parts.
@@ -505,6 +499,6 @@ See [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md) for where things are 
 ## Licence
 [MIT](LICENSE). Copyright (c) 2026 Nahid Hasan.
 
-The packages bundle the Monaco editor (MIT, notices included). The demo includes the Noto Sans Bengali font under
+The packages bundle the Monaco editor (MIT, notices included). The Excel package depends on ClosedXML (MIT) and its dependencies; their licences are listed in `third-party/ThirdPartyNotices.txt` in that package. The demo includes the Noto Sans Bengali font under
 the SIL Open Font License (`samples/ReportForge.DemoApp/Reports/_Fonts/OFL.txt`). Chromium and Gotenberg are
 installed or run separately and keep their own licences.

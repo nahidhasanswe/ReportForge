@@ -98,23 +98,87 @@ internal sealed class ExcelReportEngine : IExcelReportEngine, IExcelExportEngine
         if (!destination.CanWrite) throw new ArgumentException("The stream cannot be written to.", nameof(destination));
 
         // The workbook is made in a file of its own that only this process can read, and copied out when it is whole:
-        // memory does not grow with the rows, and a failure part-way leaves the destination untouched.
-        await using var temporary = TemporaryWorkbook.Create();
+        // memory does not grow with the rows, and a failure part-way leaves the destination untouched. The file belongs to
+        // the work: it is closed by the work when that really ends, never while a writer may still be using it.
+        var handoff = new TemporaryHandoff();
         var total = Stopwatch.StartNew();
-        var count = await RunStreamAsync("export", options?.Timeout, async ct =>
+        long count;
+        try
         {
-            var template = _store.Get(reportPath, options?.Tenant);
-            if (!_store.IsStreaming(template))
-                throw new ReportTemplateException($"'{reportPath}' is not marked as a streaming export: add a '{Path.GetFileName(template.Path)}.meta.json' containing {{ \"mode\": \"stream\" }}.");
-            return await StreamingExcelWriter.WriteAsync(template.Bytes, temporary.Stream, rows, _limits, CellWriteRules.From(_options), ct);
-        }, cancellationToken);
+            count = await RunStreamAsync("export", options?.Timeout, async ct =>
+            {
+                var template = _store.Get(reportPath, options?.Tenant);
+                if (!_store.IsStreaming(template))
+                    throw new ReportTemplateException($"'{reportPath}' is not marked as a streaming export: add a '{Path.GetFileName(template.Path)}.meta.json' containing {{ \"mode\": \"stream\" }}.");
 
+                var temporary = TemporaryWorkbook.Create();
+                long written;
+                try
+                {
+                    written = await StreamingExcelWriter.WriteAsync(template.Bytes, temporary.Stream, rows, _limits, CellWriteRules.From(_options), ct);
+                }
+                catch
+                {
+                    await temporary.DisposeAsync();
+                    throw;
+                }
+                if (!handoff.TryGive(temporary)) await temporary.DisposeAsync();     // the caller has stopped waiting
+                return written;
+            }, cancellationToken);
+        }
+        catch
+        {
+            if (handoff.Abandon() is { } orphan) await orphan.DisposeAsync();
+            throw;
+        }
+
+        var temporary = handoff.Take() ?? throw new InvalidOperationException("The workbook was not kept.");
+        await using var _ = temporary;
         ExcelTelemetry.Rows.Record(count);
         ExcelTelemetry.OutputBytes.Record(temporary.Stream.Length);
         _logger.LogDebug("Exported an Excel report: {Rows} rows, {Bytes} bytes, {Milliseconds} ms.", count, temporary.Stream.Length, total.ElapsedMilliseconds);
 
         temporary.Stream.Position = 0;
         await temporary.Stream.CopyToAsync(destination, cancellationToken);
+    }
+
+    /// <summary>Passes a finished temporary file from the work to the caller, or to disposal when the caller gave up first.</summary>
+    private sealed class TemporaryHandoff
+    {
+        private readonly object _gate = new();
+        private TemporaryWorkbook? _file;
+        private bool _abandoned;
+
+        public bool TryGive(TemporaryWorkbook file)
+        {
+            lock (_gate)
+            {
+                if (_abandoned) return false;
+                _file = file;
+                return true;
+            }
+        }
+
+        public TemporaryWorkbook? Abandon()
+        {
+            lock (_gate)
+            {
+                _abandoned = true;
+                var file = _file;
+                _file = null;
+                return file;
+            }
+        }
+
+        public TemporaryWorkbook? Take()
+        {
+            lock (_gate)
+            {
+                var file = _file;
+                _file = null;
+                return file;
+            }
+        }
     }
 
     // ---- rendering ---------------------------------------------------------------------------------------------------
@@ -152,7 +216,8 @@ internal sealed class ExcelReportEngine : IExcelReportEngine, IExcelExportEngine
     private async Task<T> RunCoreAsync<T>(string operation, TimeSpan? timeoutOverride, Func<CancellationToken, Task<T>> work, CancellationToken cancellationToken)
     {
         var timeout = timeoutOverride ?? _options.RenderTimeout;
-        if (timeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(timeoutOverride), "The time limit must be positive.");
+        if (timeout <= TimeSpan.Zero || timeout > ExcelReportOptionsValidator.LongestTimeout)
+            throw new ArgumentOutOfRangeException(nameof(timeoutOverride), "The time limit must be positive and at most 30 minutes.");
         cancellationToken.ThrowIfCancellationRequested();
 
         using var activity = ExcelTelemetry.Source.StartActivity("ReportForge.Excel." + operation);
@@ -168,19 +233,30 @@ internal sealed class ExcelReportEngine : IExcelReportEngine, IExcelExportEngine
                     $"All {_options.MaxConcurrentRenders} Excel render slots were busy for {_options.QueueWaitTimeout.TotalSeconds:0.#} seconds. Try again shortly.");
             ExcelTelemetry.QueueMilliseconds.Record(waiting.Elapsed.TotalMilliseconds);
 
-            // From here the slot belongs to the work, and goes back when the work ends.
-            using var timer = new CancellationTokenSource(timeout);
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timer.Token);
+            // From here the slot belongs to the work, and goes back when the work ends. Until the work is started, any
+            // failure (a timer that cannot be made, say) gives it back here.
+            var started = false;
+            CancellationTokenSource? timer = null, linked = null;
             Task<T> task;
             try
             {
-                task = Task.Run(() => work(linked.Token), CancellationToken.None);
+                timer = new CancellationTokenSource(timeout);
+                linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timer.Token);
+                var token = linked.Token;
+                task = Task.Run(() => work(token), CancellationToken.None);
+                started = true;
             }
-            catch
+            finally
             {
-                _slots.Release();
-                throw;
+                if (!started)
+                {
+                    linked?.Dispose();
+                    timer?.Dispose();
+                    _slots.Release();
+                }
             }
+            using var timerScope = timer;
+            using var linkedScope = linked;
             _ = task.ContinueWith(static (finished, slots) =>
             {
                 ((SemaphoreSlim)slots!).Release();
@@ -190,9 +266,9 @@ internal sealed class ExcelReportEngine : IExcelReportEngine, IExcelExportEngine
             T result;
             try
             {
-                result = await task.WaitAsync(linked.Token);
+                result = await task.WaitAsync(linked!.Token);
             }
-            catch (OperationCanceledException) when (timer.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (timer!.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
             {
                 outcome = "timeout";
                 throw new ReportExcelException(

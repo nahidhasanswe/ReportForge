@@ -7,7 +7,8 @@ internal sealed class ExcelReportOptionsValidator : IValidateOptions<ExcelReport
 {
     // What the workbook format allows: 1,048,576 rows, one of them for a header.
     internal const int FormatMaxRows = 1_048_575;
-    private static readonly TimeSpan LongestTimeout = TimeSpan.FromMinutes(30);
+    /// <summary>The longest time limit accepted for a render, in options and per call.</summary>
+    internal static readonly TimeSpan LongestTimeout = TimeSpan.FromMinutes(30);
     private const long OneGigabyte = 1024L * 1024 * 1024;
 
     public ValidateOptionsResult Validate(string? name, ExcelReportOptions o)
@@ -23,6 +24,7 @@ internal sealed class ExcelReportOptionsValidator : IValidateOptions<ExcelReport
 
         Check(o.MaxRows is >= 1 and <= FormatMaxRows, $"Excel MaxRows must be between 1 and {FormatMaxRows:N0}.");
         Check(o.MaxStreamingRows is >= 1 and <= FormatMaxRows, $"Excel MaxStreamingRows must be between 1 and {FormatMaxRows:N0}.");
+        Check(o.MaxStreamingUncompressedBytes > 0, "Excel MaxStreamingUncompressedBytes must be positive.");
         Check(o.MaxCells >= o.MaxRows, "Excel MaxCells must be at least MaxRows.");
         Check(o.MaxCells <= 100_000_000, "Excel MaxCells must be at most 100,000,000.");
         Check(o.MaxSheets is >= 1 and <= 1000, "Excel MaxSheets must be between 1 and 1,000.");

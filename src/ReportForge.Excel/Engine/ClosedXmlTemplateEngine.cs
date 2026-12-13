@@ -79,6 +79,11 @@ internal sealed partial class ClosedXmlTemplateEngine : IExcelTemplateEngine
         p.Subject = p.Category = p.Keywords = p.Comments = p.Status = p.Company = p.Manager = "";
         p.Created = p.Modified = DateTime.UtcNow;
 
+        foreach (var property in workbook.CustomProperties.ToList()) workbook.CustomProperties.Delete(property.Name);
+        foreach (var sheet in workbook.Worksheets)
+            foreach (var cell in sheet.CellsUsed(XLCellsUsedOptions.Comments).Where(c => c.HasComment))
+                cell.GetComment().Author = GeneratedBy;
+
         workbook.CalculateMode = XLCalculateMode.Auto;
         workbook.FullCalculationOnLoad = true;                 // Excel calculates when the file is opened
         if (settings.EvaluateFormulas) workbook.RecalculateAllFormulas();

@@ -1,0 +1,42 @@
+name: Excel benchmarks
+
+# Run by hand from the Actions tab. Never on a pull request: the numbers depend on the machine and the run takes minutes.
+# Compare with tests/benchmarks/ReportForge.Excel.Benchmarks/baseline.md, which was taken on a developer machine.
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: 'BenchmarkDotNet job: short (quick) or default (accurate)'
+        default: short
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Run
+        env:
+          BENCHMARK_JOB: ${{ inputs.job }}
+        run: |
+          set -euo pipefail
+          case "$BENCHMARK_JOB" in
+            short|default) ;;
+            *) echo "job must be 'short' or 'default'."; exit 1 ;;
+          esac
+          dotnet run -c Release --project tests/benchmarks/ReportForge.Excel.Benchmarks -- \
+            --filter "*" --job "$BENCHMARK_JOB" --artifacts benchmark-results
+
+      - name: Upload results
+        uses: actions/upload-artifact@v7
+        with:
+          name: excel-benchmarks
+          path: benchmark-results/results/*

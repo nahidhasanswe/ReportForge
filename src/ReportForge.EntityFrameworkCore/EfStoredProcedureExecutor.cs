@@ -18,6 +18,29 @@ internal interface IRowLimitedProcedureExecutor
 internal sealed class EfStoredProcedureExecutor<TContext>(TContext db, ReportPathResolver paths) : IStoredProcedureExecutor, IRowLimitedProcedureExecutor
     where TContext : DbContext
 {
+    /// <summary>
+    /// Reads the reader and disposes it. When the read ends early (the row limit, an error, a cancel), <paramref name="cancel"/> runs
+    /// first: SqlClient drains the rest of a result when a reader is disposed mid-result, so the database would keep producing rows
+    /// nobody reads. A failing cancel is ignored; the original failure is what matters.
+    /// </summary>
+    internal static async Task<ExpandoObject> ReadAndDisposeAsync(DbDataReader reader, Action cancel, string procedure,
+        IReadOnlyList<ResultSet> resultSets, int? maxRowsPerSet, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await DbDataReaderMapper.ReadAsync(reader, procedure, resultSets, cancellationToken, maxRowsPerSet);
+        }
+        catch
+        {
+            try { cancel(); } catch (Exception) { /* best effort */ }
+            throw;
+        }
+        finally
+        {
+            await reader.DisposeAsync();
+        }
+    }
+
     public Task<ExpandoObject> ExecuteAsync(string procedure, object? parameters = null,
         IReadOnlyList<ResultSet>? resultSets = null, CancellationToken cancellationToken = default) =>
         ExecuteCoreAsync(procedure, parameters, resultSets, null, cancellationToken);
@@ -44,8 +67,8 @@ internal sealed class EfStoredProcedureExecutor<TContext>(TContext db, ReportPat
             try
             {
                 ProcedureParameters.Add(command, parameters);
-                await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-                return await DbDataReaderMapper.ReadAsync(reader, procedure, resultSets ?? [], cancellationToken, maxRowsPerSet);
+                var reader = await command.ExecuteReaderAsync(cancellationToken);
+                return await ReadAndDisposeAsync(reader, command.Cancel, procedure, resultSets ?? [], maxRowsPerSet, cancellationToken);
             }
             catch (Exception ex) when (cancellationToken.IsCancellationRequested && ex is DbException or InvalidOperationException)
             {

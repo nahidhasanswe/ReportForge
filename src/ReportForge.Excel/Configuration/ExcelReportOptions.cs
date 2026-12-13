@@ -30,6 +30,12 @@ public sealed class ExcelReportOptions
     /// </summary>
     public int MaxStreamingRows { get; set; } = 1_000_000;
 
+    /// <summary>
+    /// Most bytes of sheet XML a streaming export writes, counted before compression (checked every 1,024 rows), so that very
+    /// repetitive data cannot make a small file that is huge when opened. Default 1 GB. <see cref="MaxOutputBytes"/> limits the compressed file.
+    /// </summary>
+    public long MaxStreamingUncompressedBytes { get; set; } = 1L << 30;
+
     /// <summary>Most cells in the whole workbook. Default 1,500,000.</summary>
     public long MaxCells { get; set; } = 1_500_000;
 

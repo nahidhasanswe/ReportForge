@@ -103,15 +103,47 @@ public static partial class ExcelReportExtensions
         return await engine.RenderExcelAsync(templatePath, model, options, cancellationToken);
     }
 
-    private static IEnumerable<KeyValuePair<string, object?>> Header(object? metadata) => metadata switch
+    internal static IEnumerable<KeyValuePair<string, object?>> Header(object? metadata)
     {
-        null => [],
-        IEnumerable<KeyValuePair<string, object?>> pairs => pairs,
-        System.Collections.IDictionary dictionary => dictionary.Keys.Cast<object>()
-            .Select(k => new KeyValuePair<string, object?>(k.ToString() ?? "", dictionary[k])),
-        _ => metadata.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.GetIndexParameters().Length == 0)
-            .Select(p => new KeyValuePair<string, object?>(p.Name, p.GetValue(metadata))),
-    };
+        var pairs = metadata switch
+        {
+            null => [],
+            IEnumerable<KeyValuePair<string, object?>> typed => typed.ToList(),
+            System.Collections.IDictionary dictionary => dictionary.Keys.Cast<object?>()
+                .Select(k => new KeyValuePair<string, object?>(k?.ToString() ?? "", k is null ? null : dictionary[k])).ToList(),
+            _ => ReadProperties(metadata),
+        };
+
+        // The model looks names up ignoring case, so two keys that differ only by case would be ambiguous.
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, _) in pairs)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                throw new ArgumentException("The header has a null or empty name.", nameof(metadata));
+            if (!seen.Add(name))
+                throw new ArgumentException($"The header has '{name}' twice (names are compared ignoring case).", nameof(metadata));
+        }
+        return pairs;
+    }
+
+    private static List<KeyValuePair<string, object?>> ReadProperties(object metadata)
+    {
+        var list = new List<KeyValuePair<string, object?>>();
+        foreach (var property in metadata.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                     .Where(p => p.GetIndexParameters().Length == 0 && p.CanRead))
+        {
+            try
+            {
+                list.Add(new(property.Name, property.GetValue(metadata)));
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is not null)
+            {
+                throw new InvalidOperationException(
+                    $"The header property '{property.Name}' threw {ex.InnerException.GetType().Name}: {ex.InnerException.Message}", ex.InnerException);
+            }
+        }
+        return list;
+    }
 
     // The render's own timeout also stops the database, which can cancel what the engine cannot.
     private static CancellationTokenSource WithTimeout(ExcelRenderOptions? options, CancellationToken cancellationToken)

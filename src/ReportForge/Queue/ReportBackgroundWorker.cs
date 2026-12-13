@@ -121,7 +121,7 @@ internal sealed class ReportBackgroundWorker(
         await queue.UpdateAsync(job with { State = ReportJobState.Running });
 
         var options = submission.Options ?? new PdfRenderOptions();
-        options = options with { Timeout = options.Timeout ?? _options.PdfTimeout };
+        if (job.Format != ReportFormat.Excel) options = options with { Timeout = options.Timeout ?? _options.PdfTimeout };   // Excel applies its own default, only when the authorizer set none
         try
         {
             var size = await blobs.WriteAsync(job.Id, (file, ct) => job.Format == ReportFormat.Excel
@@ -266,7 +266,7 @@ internal sealed class ReportBackgroundWorker(
             var options = claimed.Payload.OptionsJson is { } text
                 ? JsonSerializer.Deserialize<PdfRenderOptions>(text) ?? new PdfRenderOptions()
                 : new PdfRenderOptions();
-            options = options with { Timeout = options.Timeout ?? _options.PdfTimeout };
+            if (job.Format != ReportFormat.Excel) options = options with { Timeout = options.Timeout ?? _options.PdfTimeout };   // Excel applies its own default, only when the authorizer set none
             var json = claimed.Payload.Json;
             var size = await blobs.WriteAsync(job.Id, (file, ct) => job.Format == ReportFormat.Excel
                 ? RenderExcelAsync(job.ReportPath, json, null, options, file, ct)
@@ -366,7 +366,7 @@ internal sealed class ReportBackgroundWorker(
     private Task RenderExcelAsync(string reportPath, string? json, object? model, PdfRenderOptions pdf, Stream file, CancellationToken ct)
     {
         if (excel is null) throw new InvalidOperationException("Rendering an Excel report needs the Excel package: call AddExcelReports().");
-        var options = new ExcelRenderOptions { Tenant = pdf.Tenant, JsonBinding = pdf.JsonBinding, Timeout = _options.ExcelTimeout };
+        var options = new ExcelRenderOptions { Tenant = pdf.Tenant, JsonBinding = pdf.JsonBinding, Timeout = pdf.Timeout ?? _options.ExcelTimeout };
         return json is not null
             ? excel.RenderExcelFromJsonToStreamAsync(reportPath, json, file, options, ct)
             : excel.RenderExcelToStreamAsync(reportPath, file, model, options, ct);

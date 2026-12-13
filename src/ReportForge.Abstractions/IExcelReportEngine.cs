@@ -6,7 +6,7 @@ namespace AspNet.Core.ReportForge;
 /// </summary>
 public record ExcelRenderOptions : RenderOptions
 {
-    /// <summary>Time allowed for this render. Null uses the configured default.</summary>
+    /// <summary>Time allowed for this render: positive, and at most 30 minutes (longer is refused with <see cref="ArgumentOutOfRangeException"/>). Null uses the configured default.</summary>
     public TimeSpan? Timeout { get; init; }
 
     /// <summary>The workbook's title property. Null leaves it empty. Control characters are removed.</summary>

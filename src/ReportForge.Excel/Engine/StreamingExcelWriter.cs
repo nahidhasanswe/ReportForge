@@ -45,7 +45,8 @@ internal static class StreamingExcelWriter
         var hasTheme = sourceBook.ThemePart is not null;
         WriteSmallParts(archive, sourceSheet, hasTheme);
         long written = 0;
-        using (var sheetStream = archive.CreateEntry("xl/worksheets/sheet1.xml", CompressionLevel.Fastest).Open())
+        using (var entryStream = archive.CreateEntry("xl/worksheets/sheet1.xml", CompressionLevel.Fastest).Open())
+        using (var sheetStream = new CountingStream(entryStream))
         using (var writer = OpenXmlWriter.Create(sheetStream))
         {
             writer.WriteStartElement(new Worksheet());
@@ -64,7 +65,8 @@ internal static class StreamingExcelWriter
             var lastHeaderRow = header.Count == 0 ? 0 : (long)(header[^1].RowIndex?.Value ?? 0);
             written = Math.Max(written, lastHeaderRow);
 
-            var number = lastHeaderRow;
+            // Empty rows between the header and the row of placeholders keep their place (they need no cells).
+            var number = Math.Max(lastHeaderRow, (long)(rowTemplate.RowIndex?.Value ?? 0) - 1);
             var encoder = new Encoder(rules, styles);
             await foreach (var item in rows.WithCancellation(ct))
             {
@@ -82,12 +84,25 @@ internal static class StreamingExcelWriter
                 }
                 writer.WriteEndElement();
 
-                if (number % LimitCheckEvery == 0 && output.Length > limits.MaxOutputBytes)
-                    throw new ReportLimitExceededException("MaxOutputBytes", output.Length, limits.MaxOutputBytes);
+                if (number % LimitCheckEvery == 0)
+                {
+                    // What is written so far is compressed in the file and as the sheet's XML before compression: either can run away.
+                    if (sheetStream.Count > limits.MaxStreamingUncompressedBytes)
+                        throw new ReportLimitExceededException("MaxStreamingUncompressedBytes", sheetStream.Count, limits.MaxStreamingUncompressedBytes);
+                    if (output.Length > limits.MaxOutputBytes)
+                        throw new ReportLimitExceededException("MaxOutputBytes", output.Length, limits.MaxOutputBytes);
+                }
             }
             writer.WriteEndElement();           // sheetData
 
             var lastRow = number;
+            // The filter on the header, widened to the last row.
+            if (worksheet.GetFirstChild<AutoFilter>() is { } filter && FilterRange(filter.Reference?.Value, lastRow) is { } range)
+            {
+                var copy = (AutoFilter)filter.CloneNode(true);
+                copy.Reference = range;
+                writer.WriteElement(copy);
+            }
             var merges = worksheet.GetFirstChild<MergeCells>();
             if (merges is not null)
             {
@@ -237,6 +252,34 @@ internal static class StreamingExcelWriter
             cell.InlineString = new InlineString(new Text(text) { Space = SpaceProcessingModeValues.Preserve });
         }
         return copy;
+    }
+
+    // "A1:C1" with the last row 500 is "A1:C500"; null when the range cannot be read.
+    private static string? FilterRange(string? reference, long lastRow)
+    {
+        var parts = reference?.Split(':');
+        if (parts is not { Length: 2 }) return null;
+        var first = RowOf(parts[0]);
+        if (first is null) return null;
+        var end = parts[1].TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
+        return end.Length == 0 ? null : $"{parts[0]}:{end}{Math.Max(lastRow, first.Value)}";
+    }
+
+    private sealed class CountingStream(Stream inner) : Stream
+    {
+        public long Count { get; private set; }
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() => inner.Flush();
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) { Count += count; inner.Write(buffer, offset, count); }
+        public override void Write(ReadOnlySpan<byte> buffer) { Count += buffer.Length; inner.Write(buffer); }
+        protected override void Dispose(bool disposing) { if (disposing) inner.Dispose(); base.Dispose(disposing); }
     }
 
     private static int? RowOf(string? reference)
@@ -420,7 +463,14 @@ internal static class StreamingExcelWriter
             {
                 if (!rules.TruncateLongText)
                     throw new ReportLimitExceededException($"cell text (row {row}, column {column.Letter})", text.Length, ExcelLimits.MaxCellText);
-                text = text[..ExcelLimits.MaxCellText];
+                var keep = char.IsHighSurrogate(text[ExcelLimits.MaxCellText - 1]) ? ExcelLimits.MaxCellText - 1 : ExcelLimits.MaxCellText;   // not in the middle of a pair
+                text = text[..keep];
+            }
+            for (var i = 0; i < text.Length; i++)
+            {
+                if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1])) i++;
+                else if (char.IsSurrogate(text[i]))
+                    throw new ReportModelException($"The text in row {row}, column {column.Letter} has a lone surrogate (an invalid UTF-16 character) at position {i}; it cannot be written to a cell. Fix the data at its source.");
             }
             if (text.Length > 0 && text[0] == '=' && rules.FormulaInjection == FormulaInjectionPolicy.UnsafeAllowFormulas)
                 return new Cell { CellReference = reference, StyleIndex = style, CellFormula = new CellFormula(Escape(text[1..])) };

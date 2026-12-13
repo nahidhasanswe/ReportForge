@@ -84,12 +84,21 @@ internal static class ModelAccessor
 
         var type = owner.GetType();
         if (IsOffLimits(type)) return false;
-        var accessor = Accessors.GetOrAdd((type, name), static key => Build(key.Item1, key.Item2));
-        if (Accessors.Count > MaxCachedAccessors) Accessors.Clear();   // names come from templates, so this stays small; the bound is for safety
+        var accessor = AccessorFor(type, name);
         if (accessor is null) return false;
 
         value = accessor(owner);
         return value is null || !IsOffLimits(value.GetType());
+    }
+
+    // Names come from templates, so the cache stays small. The bound is for safety: once it is full nothing new is added (and
+    // nothing is cleared, so there is no rebuild storm); further names are built per lookup, which is slower but correct.
+    internal static Func<object, object?>? AccessorFor(Type type, string name)
+    {
+        var key = (type, name);
+        if (Accessors.TryGetValue(key, out var cached)) return cached;
+        var built = Build(type, name);
+        return Accessors.Count < MaxCachedAccessors ? Accessors.GetOrAdd(key, built) : built;
     }
 
     private static bool Lookup((bool Found, object? Value) result, out object? value)

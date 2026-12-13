@@ -116,8 +116,14 @@ The template has one sheet: a header (copied with its styles) and one row of pla
 await db.Products.OrderBy(p => p.Name).ExportToExcelAsync(exporter, "Stock.xlsx", Response.Body);   // IExcelExportEngine
 ```
 Rows are written as they are read, so memory stays flat (500,000 rows of 10 columns took about 3.5 seconds and 22 MB more than idle in our
-measurement). Limits: `MaxStreamingRows` (default 1,000,000) and `MaxOutputBytes` (default 50 MB, which 500,000 such rows nearly fill: raise
-it for bigger exports). Not carried into an export: conditional formats, data validation, images, charts, tables and totals below the data.
+measurement). `MaxOutputBytes` (default 50 MB, which 500,000 such rows nearly fill: raise it for bigger exports) limits the compressed file.
+**Carried into an export:** the sheet's name and visibility, styles and theme, column widths, frozen panes and other sheet views, header rows
+(with their merged cells, and empty rows between them and the placeholder row), the auto filter (widened to the last row), print options,
+margins, page setup and header/footer. **Not carried:** conditional formats, data validations, hyperlinks, defined names (so print titles and
+named ranges), images, charts, tables, totals or notes below the placeholder row (refused), comments, document properties and any other part
+of the template. Limits: `MaxStreamingRows` (default 1,000,000), `MaxOutputBytes` (compressed file, default 50 MB) and
+`MaxStreamingUncompressedBytes` (sheet XML before compression, default 1 GB, so that repetitive data cannot make a small file that is huge
+when opened). Text with a lone surrogate is refused with `ReportModelException` naming the row and column, not changed.
 
 ## Keep background jobs in the database
 By default the background report queue forgets its jobs when the application stops. To keep them in your database:

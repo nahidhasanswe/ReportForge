@@ -7,8 +7,8 @@ ReportForge renders Razor reports to HTML and PDF in ASP.NET Core. How to **use*
 
 ```text
 ReportForge/
-├── src/                      the seven packages
-├── tests/                    six test projects, and `ReportForge.DurableCrashHost`, an application the crash tests start and kill
+├── src/                      the eight packages
+├── tests/                    seven test projects, and `ReportForge.DurableCrashHost`, an application the crash tests start and kill
 ├── samples/ReportForge.DemoApp/
 ├── docs/                     this document
 ├── tools/pack.sh             builds all packages into artifacts/
@@ -30,7 +30,8 @@ ReportForge/
 AspNet.Core.ReportForge.Playwright ───────────┐
 AspNet.Core.ReportForge.Gotenberg ────────────┤
 AspNet.Core.ReportForge.EntityFrameworkCore ──┼──► AspNet.Core.ReportForge ──► AspNet.Core.ReportForge.Abstractions
-AspNet.Core.ReportForge.Mcp ──────────────────┘
+AspNet.Core.ReportForge.Mcp ──────────────────┤
+AspNet.Core.ReportForge.Excel ────────────────┘
 AspNet.Core.ReportForge.Authentication ───────────► AspNet.Core.ReportForge.Abstractions
 ```
 
@@ -44,6 +45,7 @@ solution keep the shorter `ReportForge` names.
 | [`AspNet.Core.ReportForge.Playwright`](../src/ReportForge.Playwright/README.md) | PDF with in-process Chromium | Microsoft.Playwright |
 | [`AspNet.Core.ReportForge.Gotenberg`](../src/ReportForge.Gotenberg/README.md) | PDF through a Gotenberg server | none |
 | [`AspNet.Core.ReportForge.EntityFrameworkCore`](../src/ReportForge.EntityFrameworkCore/README.md) | Reports from stored procedures | EF Core (relational) |
+| [`AspNet.Core.ReportForge.Excel`](../src/ReportForge.Excel/README.md) | Excel reports from `.xlsx` templates, large exports, studio and CI support | ClosedXML (and through it the Open XML SDK) |
 | [`AspNet.Core.ReportForge.Mcp`](../src/ReportForge.Mcp/README.md) | Development-only tools for AI assistants | ModelContextProtocol.AspNetCore |
 | [`AspNet.Core.ReportForge.Authentication`](../src/ReportForge.Authentication/README.md) | Sign-in schemes (API key, Basic, JWT, OIDC, studio session) and policies for the studio, queue, MCP and admin surfaces | Microsoft.AspNetCore.Authentication.JwtBearer, .OpenIdConnect |
 
@@ -92,13 +94,28 @@ solution keep the shorter `ReportForge` names.
 | `AspNet.Core.ReportForge.Mcp` | `ReportTools` (the tools), `ReportForgeMcpExtensions` (endpoint and its access guard) |
 | `AspNet.Core.ReportForge.Authentication` | `AddReportForgeAuthentication` builder, `Schemes` (API key, Basic, studio session), `Policies` (`ReportForgePolicies`), `Access` (`IReportUserAccessor`: user, tenant, roles), `Endpoints` (`MapStudioSessionEndpoints`, `RequireReportForge`) |
 
+## `src/ReportForge.Excel`
+
+| Folder | Contents |
+| :--- | :--- |
+| `Templates/` | `TemplatePackageInspector` (zip bombs, macros, external links), `TemplateGrammar` and `TemplateParser` (placeholders, regions), `TemplateStore` (cache, paths, `.meta.json`), the catalog file kind |
+| `Binding/` | `ModelAccessor` (what a template may read), `JsonModelBinder` (`Complete`, `Exact`, `Lenient`), `ModelResolver` (row and cell limits), `CellValueWriter` (typed cells, no formula injection) |
+| `Engine/` | `ExcelReportEngine` (slots, timeout, limits, telemetry), `ClosedXmlTemplateEngine` (fills a template, repeats rows), `StreamingExcelWriter` (large exports, written part by part) |
+| `Studio/` | Preview, contract panel, sample builder and strict check behind the studio's Excel endpoints |
+| `Testing/` | The checks `ReportVerifier` runs on Excel reports, the golden-file comparison, the MCP description |
+| `Configuration/` | `AddExcelReports`, `AddExcelReport<TModel>`, options and their validation |
+| `Diagnostics/` | Traces and metrics (`ReportForge.Excel`) |
+
+The Excel parts of other packages: `Excel` queue jobs in `src/ReportForge/Queue`, `RenderExcelFromSpAsync`, `ToExcelReportAsync` and
+`ExportToExcelAsync` in `src/ReportForge.EntityFrameworkCore/ExcelReportExtensions.cs`, `render_excel` in `src/ReportForge.Mcp`.
+
 ## `samples/ReportForge.DemoApp`
 
 | Folder or file | Contents |
 | :--- | :--- |
 | `Program.cs` | Registration and sample endpoints; also `install-browser` and `verify` commands; with `Auth__ApiKey` set (plus optional Basic, JWT, OIDC) it also secures the studio, queue and MCP endpoints |
 | `Reports/Invoice`, `Receipt`, `Ticket` | `.cshtml` reports with CSS and sample data |
-| `Reports/Sales` | Report fed by a stored procedure |
+| `Reports/Sales` | Report fed by a stored procedure, and `SalesSummary.xlsx`, an Excel template with its sample data |
 | `Reports/Monthly` | CSS and sample data of the component report |
 | `Reports/_Layouts`, `_Assets`, `_Fonts`, `_Tenants` | Shared layouts, files, Bengali font, tenant override |
 | `Components/` | `.razor` report components |
@@ -113,6 +130,7 @@ solution keep the shorter `ReportForge` names.
 | `ReportForge.EntityFrameworkCore.Tests` | Result mapping; stored procedures; database job store, durable queue, restart and kill recovery | Chromium; SQL Server through `REPORTFORGE_TEST_SQL` |
 | `ReportForge.Gotenberg.Tests` | Requests; comparison with Chromium | Chromium; server through `REPORTFORGE_TEST_GOTENBERG` |
 | `ReportForge.Mcp.Tests` | Tools and endpoint guard | Chromium |
+| `ReportForge.Excel.Tests` | Excel templates, limits and safety, studio (including in a real browser), queue, verifier, streaming | Chromium (installed by Playwright) |
 | `ReportForge.Authentication.Tests` | API key, Basic, JWT, OIDC and Auto schemes; policies; studio session and shell | nothing |
 
 Tests that need a server are skipped, visibly, when its variable is not set.

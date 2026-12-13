@@ -14,9 +14,12 @@
     <!-- MIT. Its dependencies were checked in the Phase 0 spike: all MIT or Apache-2.0, SixLabors.Fonts at 1.x (Apache-2.0).
          Do not let SixLabors.Fonts reach 2.x, which has a split license. -->
     <PackageReference Include="ClosedXML" Version="0.105.1" />
+    <!-- ClosedXML allows 1.x and 2.x; a consumer's restore could otherwise settle on 2.x. Pinned below 2.0 so the licence stays Apache-2.0. -->
+    <PackageReference Include="SixLabors.Fonts" Version="[1.0.0,2.0.0)" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../ReportForge/ReportForge.csproj" />
     <InternalsVisibleTo Include="ReportForge.Excel.Tests" />
+    <None Include="ThirdPartyNotices.txt" Pack="true" PackagePath="third-party/" />
   </ItemGroup>
 </Project>
