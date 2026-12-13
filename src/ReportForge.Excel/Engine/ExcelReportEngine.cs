@@ -1,0 +1,207 @@
+using System.Diagnostics;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace AspNet.Core.ReportForge.Excel;
+
+/// <summary>
+/// Renders Excel reports within limits: a few at a time, each for a limited time, none larger than allowed. A report is
+/// refused before a workbook is built when its model is over a limit.
+/// </summary>
+/// <remarks>
+/// Building a workbook is synchronous work that cannot be interrupted from outside. So the slot a render holds is given
+/// back only when the work has really ended, even if the caller was told it timed out. Otherwise abandoned renders would
+/// pile up beyond the number allowed at once.
+/// </remarks>
+internal sealed class ExcelReportEngine : IExcelReportEngine, IDisposable
+{
+    private readonly TemplateStore _store;
+    private readonly IExcelTemplateEngine _engine;
+    private readonly ExcelReportOptions _options;
+    private readonly ExcelLimits _limits;
+    private readonly ModelResolver _resolver;
+    private readonly IMemoryLoad _memory;
+    private readonly ILogger<ExcelReportEngine> _logger;
+    private readonly SemaphoreSlim _slots;
+
+    public ExcelReportEngine(
+        TemplateStore store, IExcelTemplateEngine engine, IOptions<ExcelReportOptions> options, ExcelLimits limits,
+        IMemoryLoad memory, ILogger<ExcelReportEngine> logger)
+    {
+        _store = store;
+        _engine = engine;
+        _options = options.Value;
+        _limits = limits;
+        _resolver = new ModelResolver(limits);
+        _memory = memory;
+        _logger = logger;
+        _slots = new SemaphoreSlim(_options.MaxConcurrentRenders);
+    }
+
+    public void Dispose() => _slots.Dispose();
+
+    // ---- IExcelReportEngine ------------------------------------------------------------------------------------------
+
+    public async Task<byte[]> RenderExcelAsync(string reportPath, object? model = null, ExcelRenderOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        await using var buffer = await RenderAsync(reportPath, model, options, cancellationToken);
+        return buffer.ToArray();
+    }
+
+    public async Task RenderExcelToStreamAsync(string reportPath, Stream destination, object? model = null,
+        ExcelRenderOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        if (!destination.CanWrite) throw new ArgumentException("The stream cannot be written to.", nameof(destination));
+
+        // Nothing reaches the destination unless the whole workbook was made.
+        await using var buffer = await RenderAsync(reportPath, model, options, cancellationToken);
+        buffer.Position = 0;
+        await buffer.CopyToAsync(destination, cancellationToken);
+    }
+
+    public Task<byte[]> RenderExcelFromJsonAsync(string reportPath, string json, ExcelRenderOptions? options = null,
+        CancellationToken cancellationToken = default) => throw JsonNotYet();
+
+    public Task RenderExcelFromJsonToStreamAsync(string reportPath, string json, Stream destination,
+        ExcelRenderOptions? options = null, CancellationToken cancellationToken = default) => throw JsonNotYet();
+
+    private static NotSupportedException JsonNotYet() =>
+        new("JSON models are not supported yet. Pass a .NET object or dictionary as the model.");
+
+    // ---- rendering ---------------------------------------------------------------------------------------------------
+
+    private sealed record Rendered(LimitedMemoryStream Buffer, long Rows, long Cells);
+
+    private async Task<LimitedMemoryStream> RenderAsync(
+        string reportPath, object? model, ExcelRenderOptions? options, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reportPath);
+        var timeout = options?.Timeout ?? _options.RenderTimeout;
+        if (timeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(options), "The time limit must be positive.");
+        cancellationToken.ThrowIfCancellationRequested();
+
+        using var activity = ExcelTelemetry.Source.StartActivity("ReportForge.Excel.Render");
+        var total = Stopwatch.StartNew();
+        var outcome = "error";
+        try
+        {
+            RejectWhenLowOnMemory();
+
+            var waiting = Stopwatch.StartNew();
+            if (!await _slots.WaitAsync(_options.QueueWaitTimeout, cancellationToken))
+                throw new ReportBusyException(
+                    $"All {_options.MaxConcurrentRenders} Excel render slots were busy for {_options.QueueWaitTimeout.TotalSeconds:0.#} seconds. Try again shortly.");
+            ExcelTelemetry.QueueMilliseconds.Record(waiting.Elapsed.TotalMilliseconds);
+
+            // From here the slot belongs to the work, and goes back when the work ends.
+            using var timer = new CancellationTokenSource(timeout);
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timer.Token);
+            Task<Rendered> work;
+            try
+            {
+                work = Task.Run(() => RenderCore(reportPath, model, options, linked.Token), CancellationToken.None);
+            }
+            catch
+            {
+                _slots.Release();
+                throw;
+            }
+            _ = work.ContinueWith(static (finished, slots) =>
+            {
+                ((SemaphoreSlim)slots!).Release();
+                _ = finished.Exception;        // seen, so that a render nobody waits for any more cannot fault the finalizer thread
+            }, _slots, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+
+            Rendered rendered;
+            try
+            {
+                rendered = await work.WaitAsync(linked.Token);
+            }
+            catch (OperationCanceledException) when (timer.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                outcome = "timeout";
+                throw new ReportExcelException(
+                    $"Rendering took longer than the {timeout.TotalSeconds:0.#} seconds allowed, and was stopped.");
+            }
+
+            ExcelTelemetry.Rows.Record(rendered.Rows);
+            ExcelTelemetry.Cells.Record(rendered.Cells);
+            ExcelTelemetry.OutputBytes.Record(rendered.Buffer.Length);
+            _logger.LogDebug("Rendered an Excel report: {Rows} rows, {Cells} cells, {Bytes} bytes, {Milliseconds} ms.",
+                rendered.Rows, rendered.Cells, rendered.Buffer.Length, total.ElapsedMilliseconds);
+            outcome = "ok";
+            return rendered.Buffer;
+        }
+        catch (OperationCanceledException)
+        {
+            if (outcome != "timeout") outcome = "cancelled";
+            throw;
+        }
+        catch (ReportBusyException)
+        {
+            outcome = "busy";
+            throw;
+        }
+        catch (ReportLimitExceededException)
+        {
+            outcome = "limit";
+            throw;
+        }
+        catch (ReportExcelException) when (outcome == "timeout")
+        {
+            throw;
+        }
+        catch (ReportException)
+        {
+            outcome = "rejected";       // path, template or model problems: the caller's to fix, not a failure of the library
+            throw;
+        }
+        catch (Exception e)
+        {
+            // What the library underneath says may mention values; the caller gets a message without them.
+            _logger.LogDebug(e, "An Excel report could not be produced.");
+            throw new ReportExcelException("The Excel workbook could not be produced.", e);
+        }
+        finally
+        {
+            ExcelTelemetry.RenderMilliseconds.Record(total.Elapsed.TotalMilliseconds);
+            ExcelTelemetry.Renders.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+            activity?.SetTag("reportforge.excel.outcome", outcome);
+        }
+    }
+
+    private Rendered RenderCore(string reportPath, object? model, ExcelRenderOptions? options, CancellationToken ct)
+    {
+        var template = _store.Get(reportPath, options?.Tenant);
+        ct.ThrowIfCancellationRequested();
+
+        // Counts and limits are settled here, before any workbook exists.
+        var resolved = _resolver.Resolve(template.Plan, model);
+        ct.ThrowIfCancellationRequested();
+
+        var buffer = new LimitedMemoryStream(_limits.MaxOutputBytes);
+        try
+        {
+            _engine.Render(template.Bytes, template.Plan, resolved,
+                new RenderSettings(_options.EvaluateFormulasOnSave, options?.DocumentTitle), buffer, ct);
+        }
+        catch
+        {
+            var limitReached = buffer.LimitReached;
+            buffer.Dispose();
+            // The library underneath may wrap the error that the full buffer raised.
+            if (limitReached) throw new ReportLimitExceededException("MaxOutputBytes", _limits.MaxOutputBytes + 1, _limits.MaxOutputBytes);
+            throw;
+        }
+        return new Rendered(buffer, resolved.LargestSheetRows, resolved.Cells);
+    }
+
+    private void RejectWhenLowOnMemory()
+    {
+        var threshold = _options.MemoryLoadRejectThreshold;
+        if (threshold > 0 && _memory.Fraction >= threshold)
+            throw new ReportBusyException("The server is short of memory. Try again shortly.");
+    }
+}

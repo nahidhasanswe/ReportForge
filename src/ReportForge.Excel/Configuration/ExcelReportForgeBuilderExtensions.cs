@@ -25,6 +25,13 @@ public static class ExcelReportForgeBuilderExtensions
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IValidateOptions<ExcelReportOptions>, ExcelReportOptionsValidator>());
 
+        services.TryAddSingleton(sp => ExcelLimits.From(sp.GetRequiredService<IOptions<ExcelReportOptions>>().Value));
+        services.TryAddSingleton<TemplatePackageInspector>();
+        services.TryAddSingleton<IExcelTemplateEngine, ClosedXmlTemplateEngine>();
+        services.TryAddSingleton<TemplateStore>();
+        services.TryAddSingleton<IMemoryLoad, GcMemoryLoad>();
+        services.TryAddSingleton<IExcelReportEngine, ExcelReportEngine>();
+
         return builder;
     }
 }
