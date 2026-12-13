@@ -12,6 +12,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/ReportForge.Mcp/ReportForge.Mcp.csproj" />
     <ProjectReference Include="../../src/ReportForge.Playwright/ReportForge.Playwright.csproj" />
+    <ProjectReference Include="../../src/ReportForge.Excel/ReportForge.Excel.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

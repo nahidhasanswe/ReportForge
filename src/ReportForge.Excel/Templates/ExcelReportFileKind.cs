@@ -9,5 +9,7 @@ internal sealed class ExcelReportFileKind : IReportFileKind
     public ReportFormat Format => ReportFormat.Excel;
 
     // Excel keeps a "~$Name.xlsx" file beside a workbook that is open: a lock marker, not a report.
-    public bool IsReportFile(string fileName) => !fileName.StartsWith("~$", StringComparison.Ordinal);
+    // "Name.expected.xlsx" is the golden file the verifier compares "Name.xlsx" with: not a report either.
+    public bool IsReportFile(string fileName) =>
+        !fileName.StartsWith("~$", StringComparison.Ordinal) && !fileName.EndsWith(".expected.xlsx", StringComparison.OrdinalIgnoreCase);
 }

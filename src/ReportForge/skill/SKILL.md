@@ -83,9 +83,19 @@ With `@inject AspNet.Core.ReportForge.ReportRazorHelper Report` (usually in `_Vi
 ```
 The sample JSON must have the same shape as the result sets (`Header` object, `Lines` array).
 
+## Excel reports
+A report ending in `.xlsx` is an Excel template, not Razor. Build it in Excel (or any tool) and put placeholders in cells:
+- `{{Name}}`, `{{Customer.Address}}`, `{{.}}` (the item itself in a list of values). A placeholder must be the whole cell, or the cell is text with `{{...}}` parts: `Total for {{Name}}`.
+- `{{Name:format}}` sets the number or date format of a cell, for example `{{Price:#,##0.00}}`.
+- A list repeats a row: put `{{#Items}}` alone in column A of the row above the row to repeat, and `{{/Items}}` alone in column A of the row below it. The repeated row holds `{{Items.Name}}`, `{{Items.Qty}}` and so on. Its styles, formulas and conditional formats carry over. One level of lists only.
+- Text from data is always text: a value beginning with `=` is not a formula. Formulas belong in the template. Dates arrive in JSON as ISO-8601 text (`2026-12-13`) and become real dates in a cell formatted as a date.
+- The template is refused if it has macros, external links, embedded objects, form controls, data connections, pivot tables, slicers, or SVG/EMF/WMF images (use PNG or JPEG).
+- The sample JSON must have a value for every placeholder and no member that nothing reads: verification binds strictly.
+- Use `render_excel` (a description of the workbook: sheets, sizes, first rows as text) instead of `render_html` and `render_pdf`. The workbook is not returned: download it from the studio to open it in Excel.
+
 ## Check your work
 1. Keep the sample JSON in step with the template, including empty lists and long values.
 2. Run the project's report verification test (`ReportVerifier.VerifyAsync`) if there is one.
-3. Look at the PDF itself, in the preview studio (`/report-studio`) or through the MCP tools. The HTML preview shows no page breaks.
+3. For a Razor report, look at the PDF itself, in the preview studio (`/report-studio`) or through the MCP tools. The HTML preview shows no page breaks.
 
 Templates are executable C#. Write only report presentation in them: no file, network or database access.

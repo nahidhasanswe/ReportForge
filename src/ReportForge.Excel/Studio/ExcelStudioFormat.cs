@@ -189,54 +189,10 @@ internal sealed class ExcelStudioFormat(ExcelReportEngine engine, ILoggerFactory
         }
     }
 
-    private const int MostCheckFindings = 100;
-
     private (List<Finding> Findings, long Cells, long Bytes) Verify(PreparedTemplate template, ResolvedModel resolved, CancellationToken ct)
     {
-        // What CI will check, in one place: every placeholder resolved, no member left unused, a valid file, no error cells.
-        var report = ModelInspector.Inspect(template, resolved, findUnused: true);
-        var findings = new List<Finding>(report.Findings);
-        findings.AddRange(report.UnusedMembers.Select(name =>
-            new Finding("error", "unused-json-member", null, $"The sample has '{name}', which no placeholder reads.")));
-
-        using var workbook = engine.TemplateEngine.Build(template.Bytes, template.Plan, resolved, new RenderSettings(false, null), ct);
-        var errors = 0;
-        foreach (var cell in workbook.Worksheets.SelectMany(s => s.CellsUsed(XLCellsUsedOptions.Contents)).Where(c => c.HasFormula))
-        {
-            ct.ThrowIfCancellationRequested();
-            if (errors >= MostCheckFindings) break;
-            try
-            {
-                if (cell.Value.IsError)
-                {
-                    errors++;
-                    findings.Add(new Finding("error", "formula-error", cell.Address.ToString(XLReferenceStyle.A1, true),
-                        $"The formula gives {cell.Value.GetError()}."));
-                }
-            }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                errors++;
-                findings.Add(new Finding("warning", "formula-not-calculated", cell.Address.ToString(XLReferenceStyle.A1, true),
-                    "The formula could not be calculated here, so Excel will calculate it when the file is opened."));
-            }
-        }
-
-        using var file = new LimitedMemoryStream(engine.Limits.MaxOutputBytes);
-        workbook.SaveAs(file);
-        file.Position = 0;
-        try
-        {
-            using var document = SpreadsheetDocument.Open(file, false);
-            foreach (var error in new OpenXmlValidator().Validate(document).Take(20))
-                // The error's own description can quote cell content, so only where and what kind are given.
-                findings.Add(new Finding("error", "invalid-file", null, $"The file is not valid ({error.ErrorType}) in {error.Part?.Uri}."));
-        }
-        catch (Exception e) when (e is OpenXmlPackageException or IOException or InvalidDataException)
-        {
-            findings.Add(new Finding("error", "invalid-file", null, "The result could not be opened as an Excel file."));
-        }
-        return (findings.Take(MostCheckFindings).ToList(), resolved.Cells, file.Length);
+        var result = ExcelVerification.Check(engine, template, resolved, ct);
+        return (result.Findings, resolved.Cells, result.Output.Length);
     }
 
     // ---- sample ------------------------------------------------------------------------------------------------------

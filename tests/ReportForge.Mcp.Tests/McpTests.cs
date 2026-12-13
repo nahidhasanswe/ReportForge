@@ -26,6 +26,18 @@ internal sealed class McpHost : IAsyncDisposable
             "<p>first @Model.Word</p><p style=\"break-before:page\">second</p>");
         File.WriteAllText(Path.Combine(reports, "Two.sample.json"), """{ "Word": "SAMPLE" }""");
         File.WriteAllText(Path.Combine(reports, "_Layouts", "_L.cshtml"), "@RenderBody()");
+        using (var book = new ClosedXML.Excel.XLWorkbook())
+        {
+            var sheet = book.AddWorksheet("Sales");
+            sheet.Cell("A1").Value = "Report for {{Customer}}";
+            sheet.Cell("A2").Value = "{{#Items}}";
+            sheet.Cell("A3").Value = "{{Items.Name}}"; sheet.Cell("B3").Value = "{{Items.Qty}}";
+            sheet.Cell("C3").FormulaA1 = "B3*2";
+            sheet.Cell("A4").Value = "{{/Items}}";
+            book.SaveAs(Path.Combine(reports, "Orders.xlsx"));
+        }
+        File.WriteAllText(Path.Combine(reports, "Orders.sample.json"),
+            """{ "Customer": "Ada", "Items": [ { "Name": "Pen", "Qty": 3 }, { "Name": "Ink", "Qty": 1 } ] }""");
 
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -35,7 +47,7 @@ internal sealed class McpHost : IAsyncDisposable
         });
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.Services.AddReportForge().AddPlaywrightPdfConverter().AddReportForgeMcp();
+        builder.Services.AddReportForge().AddPlaywrightPdfConverter().AddExcelReports().AddReportForgeMcp();
         var app = host._app = builder.Build();
         app.MapReportForgeMcp();
         app.MapMcp("/applications-own-mcp"); // as an application with its own MCP server might
@@ -89,13 +101,51 @@ public sealed class McpTests
         var pdf = await Call(client, "render_pdf", new() { ["report"] = "Two.cshtml" });
         var verify = await Call(client, "verify_reports");
 
-        Assert.Equal(["list_reports", "render_html", "render_pdf", "verify_reports"], tools);
+        Assert.Equal(["list_reports", "render_excel", "render_html", "render_pdf", "verify_reports"], tools);
         Assert.Contains("Two.cshtml", list.Text);
         Assert.Contains("first GIVEN", html.Text);
         Assert.Contains("\"pageCount\":2", pdf.Text);
         Assert.Contains("first SAMPLE", pdf.Text);
         Assert.Contains("\"widthMm\":210", pdf.Text);
-        Assert.StartsWith("1 of 1", verify.Text);
+        Assert.StartsWith("2 of 2", verify.Text);
+    }
+
+    [Fact]
+    public async Task An_assistant_can_list_and_render_an_Excel_report_as_a_description()
+    {
+        await using var host = await McpHost.StartAsync();
+        await using var client = await host.ConnectAsync();
+
+        var list = await Call(client, "list_reports");
+        var excel = await Call(client, "render_excel", new() { ["report"] = "Orders.xlsx" });
+        var given = await Call(client, "render_excel", new() { ["report"] = "Orders.xlsx", ["json"] = """{ "Customer": "Grace", "Items": [] }""" });
+
+        Assert.Contains("\"format\":\"excel\"", list.Text);
+        Assert.False(excel.Failed, excel.Text);
+        Assert.Contains("Report for Ada", excel.Text);
+        Assert.Contains("Pen", excel.Text);
+        Assert.Contains("=B3*2", excel.Text);                       // formulas as written, not calculated
+        Assert.Contains("\"sheetCount\":1", excel.Text);
+        Assert.DoesNotContain("UEs", excel.Text);                  // no base64 of a zip ("PK")
+        Assert.Contains("Report for Grace", given.Text);
+    }
+
+    [Fact]
+    public async Task Each_render_tool_refuses_the_other_kind_of_report_and_says_which_to_use()
+    {
+        await using var host = await McpHost.StartAsync();
+        await using var client = await host.ConnectAsync();
+
+        var html = await Call(client, "render_html", new() { ["report"] = "Orders.xlsx" });
+        var pdf = await Call(client, "render_pdf", new() { ["report"] = "Orders.xlsx" });
+        var excel = await Call(client, "render_excel", new() { ["report"] = "Two.cshtml" });
+
+        Assert.True(html.Failed);
+        Assert.Contains("render_excel", html.Text);
+        Assert.True(pdf.Failed);
+        Assert.Contains("render_excel", pdf.Text);
+        Assert.True(excel.Failed);
+        Assert.Contains("not an Excel report", excel.Text);
     }
 
     [Fact]

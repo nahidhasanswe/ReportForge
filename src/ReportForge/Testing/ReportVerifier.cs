@@ -18,6 +18,13 @@ public sealed class ReportVerifierOptions
     /// <summary>Also produces each PDF. Needs a converter and, for Playwright, an installed Chromium.</summary>
     public bool RenderPdf { get; set; }
 
+    /// <summary>
+    /// Excel only: also compares each workbook with <c>{name}.expected.xlsx</c> beside the template (cell values, formulas and
+    /// number formats, not timestamps), so that a change to a template shows up as a difference. A report without that file fails.
+    /// Save the file from the studio's download, check it, and commit it.
+    /// </summary>
+    public bool CompareGoldenFiles { get; set; }
+
     /// <summary>Tenants to check in addition to the shared reports.</summary>
     public IList<string> Tenants { get; } = [];
 
@@ -38,6 +45,9 @@ public sealed record ReportCheck(string ReportPath, string? Tenant)
 
     /// <summary>Referenced files that are there but are of a type reports cannot load.</summary>
     public IReadOnlyList<string> UnservedAssets { get; init; } = [];
+
+    /// <summary>Things worth a look that do not fail the report, such as a defined name that nothing uses.</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
 
     /// <summary>It was not rendered, for lack of sample data.</summary>
     public bool Skipped { get; init; }
@@ -77,11 +87,12 @@ public sealed record ReportVerificationResult(IReadOnlyList<ReportCheck> Reports
         if (skipped > 0) text.Append($", {skipped} skipped");
         text.Append('.');
         if (Reports.All(r => r.Skipped)) text.Append(" No report was rendered: every one was skipped for lack of sample data.");
-        foreach (var check in Reports.Where(r => !r.Succeeded || r.Skipped))
+        foreach (var check in Reports.Where(r => !r.Succeeded || r.Skipped || r.Warnings.Count > 0))
         {
             text.AppendLine().Append("- ").Append(check.ReportPath);
             if (check.Tenant is not null) text.Append(" [").Append(check.Tenant).Append(']');
             if (check.Skipped) text.Append(": skipped, no sample data");
+            if (check.Warnings.Count > 0) text.Append(" (warnings: ").AppendJoin("; ", check.Warnings).Append(')');
             if (check.Error is not null) text.Append(": ").Append(check.Error);
             if (check.MissingAssets.Count > 0) text.Append(": missing ").AppendJoin(", ", check.MissingAssets);
             if (check.UnservedAssets.Count > 0)
@@ -110,6 +121,7 @@ public static class ReportVerifier
         var engine = services.GetRequiredService<IReportEngine>();
         var paths = services.GetRequiredService<ReportPathResolver>();
         var assets = services.GetRequiredService<IReportAssetProvider>();
+        var formats = services.GetServices<IReportFormatVerifier>().ToList();
         var checks = new List<ReportCheck>();
 
         foreach (var report in services.GetRequiredService<IReportCatalog>().GetReports())
@@ -130,6 +142,24 @@ public static class ReportVerifier
                 try
                 {
                     var json = await File.ReadAllTextAsync(Path.Combine(paths.Root, sample), cancellationToken);
+                    if (report.Format != ReportFormat.Html)
+                    {
+                        // Not a Razor report: its own format checks it, and PDF, assets and HTML do not apply.
+                        var verifier = formats.FirstOrDefault(v => v.Format == report.Format);
+                        if (verifier is null)
+                            check = check with { Error = $"No verifier for {report.Format} reports is registered. Call AddExcelReports()." };
+                        else
+                        {
+                            var found = await verifier.VerifyAsync(report, json, tenant, options, cancellationToken);
+                            check = check with
+                            {
+                                Error = found.Errors.Count == 0 ? null : string.Join(" ", found.Errors),
+                                Warnings = found.Warnings,
+                            };
+                        }
+                        checks.Add(check);
+                        continue;
+                    }
                     // Exact: a sample with a wrong column name must fail here, not print a 0 in production.
                     var html = await engine.RenderHtmlFromJsonAsync(report.RelativePath, json,
                         new RenderOptions { Tenant = tenant, InlineLocalAssets = false, JsonBinding = JsonModelBinding.Exact },

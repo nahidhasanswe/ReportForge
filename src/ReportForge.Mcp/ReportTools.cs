@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
@@ -22,14 +23,14 @@ internal sealed class ReportTools(
     private const int MaxPages = 20;
 
     [McpServerTool(Name = "list_reports", ReadOnly = true)]
-    [Description("Lists the reports, their layouts and sample data files, relative to the reports folder.")]
+    [Description("Lists the reports, their format (html for Razor reports, which can be printed to PDF, or excel for .xlsx templates), layouts and sample data files, relative to the reports folder.")]
     public object ListReports()
     {
         Guard();
         return new
         {
             reportsFolder = paths.Root,
-            reports = catalog.GetReports().Select(r => new { path = r.RelativePath, layout = r.Layout, sample = r.SampleJsonPath }),
+            reports = catalog.GetReports().Select(r => new { path = r.RelativePath, format = r.Format.ToString().ToLowerInvariant(), layout = r.Layout, sample = r.SampleJsonPath }),
         };
     }
 
@@ -41,6 +42,7 @@ internal sealed class ReportTools(
         [Description("Tenant key, if any.")] string? tenant = null,
         CancellationToken cancellationToken = default) => Run(async () =>
     {
+        NotExcel(report);
         var html = await engine.RenderHtmlFromJsonAsync(report, await Data(report, json, cancellationToken),
             new RenderOptions { Tenant = EffectiveTenant(tenant) }, cancellationToken);
         return Shorten(html, MaxText);
@@ -54,6 +56,7 @@ internal sealed class ReportTools(
         [Description("Tenant key, if any.")] string? tenant = null,
         CancellationToken cancellationToken = default) => Run<object>(async () =>
     {
+        NotExcel(report);
         var pdf = await engine.RenderPdfFromJsonAsync(report, await Data(report, json, cancellationToken),
             new PdfRenderOptions { Tenant = EffectiveTenant(tenant) }, cancellationToken);
         using var document = PdfDocument.Open(pdf);
@@ -71,8 +74,25 @@ internal sealed class ReportTools(
         };
     });
 
+    [McpServerTool(Name = "render_excel", ReadOnly = true)]
+    [Description("Renders an Excel (.xlsx) report under the usual limits and describes the workbook: sheets, sizes, merged ranges, formulas and the first rows as text. " +
+        "The workbook itself is not returned: this server stores no files, so download it from the preview studio to open it in Excel.")]
+    public Task<object> RenderExcel(
+        [Description("Report path from list_reports, ending in .xlsx.")] string report,
+        [Description("Data as JSON. Default: the report's sample file.")] string? json = null,
+        [Description("Tenant key, if any.")] string? tenant = null,
+        CancellationToken cancellationToken = default) => Run(async () =>
+    {
+        var found = Find(report);
+        if (found.Format != ReportFormat.Excel) throw new McpException($"'{report}' is not an Excel report. Use render_html or render_pdf.");
+        var summary = services.GetServices<IReportFormatSummary>().FirstOrDefault(s => s.Format == ReportFormat.Excel)
+            ?? throw new McpException("Excel reports need the Excel package: call AddExcelReports().");
+        return await summary.DescribeAsync(found, await Data(report, json, cancellationToken), EffectiveTenant(tenant), cancellationToken);
+    });
+
     [McpServerTool(Name = "verify_reports", ReadOnly = true)]
-    [Description("Renders every report with its sample data and reports errors and missing files.")]
+    [Description("Renders every report with its sample data and reports errors, warnings and missing files. Excel reports are checked under strict binding, " +
+        "for error cells, file validity and external content.")]
     public Task<string> VerifyReports(CancellationToken cancellationToken = default) => Run(async () =>
     {
         var result = await ReportVerifier.VerifyAsync(services, cancellationToken: cancellationToken);
@@ -122,11 +142,19 @@ internal sealed class ReportTools(
         }
     }
 
+    // Only what the catalog lists.
+    private ReportDescriptor Find(string report) => catalog.GetReports().FirstOrDefault(r => r.RelativePath == report)
+        ?? throw new McpException($"There is no report '{report}'. Use list_reports.");
+
+    private void NotExcel(string report)
+    {
+        if (catalog.GetReports().FirstOrDefault(r => r.RelativePath == report)?.Format == ReportFormat.Excel)
+            throw new McpException($"'{report}' is an Excel report. Use render_excel.");
+    }
+
     private async Task<string> Data(string report, string? json, CancellationToken cancellationToken)
     {
-        // Only what the catalog lists.
-        var found = catalog.GetReports().FirstOrDefault(r => r.RelativePath == report)
-            ?? throw new McpException($"There is no report '{report}'. Use list_reports.");
+        var found = Find(report);
         if (json is not null) return json;
         return found.SampleJsonPath is { } sample
             ? await File.ReadAllTextAsync(Path.Combine(paths.Root, sample), cancellationToken)
