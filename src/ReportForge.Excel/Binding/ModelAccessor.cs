@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Concurrent;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Text.Json;
 
 namespace AspNet.Core.ReportForge.Excel;
 
@@ -22,14 +23,36 @@ internal static class ModelAccessor
         missing = null;
         foreach (var name in path)
         {
-            if (value is null) return true;
-            if (!TryMember(value, name, out value))
+            if (IsNull(value)) { value = null; return true; }
+            if (!TryMember(value!, name, out value))
             {
                 missing = name;
                 return false;
             }
         }
+        value = Unwrap(value);
         return true;
+    }
+
+    private static bool IsNull(object? value) =>
+        value is null || value is JsonElement { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined };
+
+    /// <summary>
+    /// A JSON value as a .NET one. Numbers become <see cref="decimal"/> where they fit, so that 0.1 stays 0.1 and is not
+    /// the nearest double; text stays text, dates included. Objects and lists stay JSON for the next step.
+    /// </summary>
+    private static object? Unwrap(object? value)
+    {
+        if (value is not JsonElement element) return value;
+        return element.ValueKind switch
+        {
+            JsonValueKind.String => element.GetString(),
+            JsonValueKind.Number => element.TryGetDecimal(out var d) ? d : element.GetDouble(),
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.Null or JsonValueKind.Undefined => null,
+            _ => element,
+        };
     }
 
     private static bool TryMember(object owner, string name, out object? value)
@@ -37,6 +60,16 @@ internal static class ModelAccessor
         value = null;
         switch (owner)
         {
+            case JsonElement json:
+                if (json.ValueKind != JsonValueKind.Object) return false;
+                JsonElement? found = null;
+                foreach (var member in json.EnumerateObject())
+                {
+                    if (member.NameEquals(name)) { found = member.Value; break; }
+                    if (found is null && string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)) found = member.Value;
+                }
+                value = found;
+                return found is not null;
             case IReadOnlyDictionary<string, object?> readOnly:
                 return Lookup(readOnly.TryGetValue(name, out value) ? (true, value) : FirstIgnoringCase(readOnly, name), out value);
             case IDictionary<string, object?> dictionary:
@@ -110,7 +143,15 @@ internal static class ModelAccessor
         switch (list)
         {
             case null:
+            case JsonElement { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined }:
                 return [];
+            case JsonElement { ValueKind: JsonValueKind.Array } array:
+                ExcelLimits.Enforce("MaxRows", array.GetArrayLength(), most);
+                var elements = new List<object?>(array.GetArrayLength());
+                foreach (var element in array.EnumerateArray()) elements.Add(element);
+                return elements;
+            case JsonElement:
+                throw new ReportModelException($"{description} is not a list.");
             case string or IDictionary or IReadOnlyDictionary<string, object?> or IDictionary<string, object?>:
                 throw new ReportModelException($"{description} is not a list.");
             case IReadOnlyList<object?> alreadyBoxed when alreadyBoxed.Count <= most:

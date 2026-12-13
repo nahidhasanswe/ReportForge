@@ -105,7 +105,7 @@ internal sealed class ClosedXmlTemplateEngine : IExcelTemplateEngine
         foreach (var cell in plan.Scalars)
         {
             if (++done % CheckEvery == 0) ct.ThrowIfCancellationRequested();
-            Fill(sheet.Cell(Map(cell.Row), cell.Column), cell, model.Root, item: null);
+            Fill(sheet.Cell(Map(cell.Row), cell.Column), cell, model.Root, item: null, model.Lenient);
         }
 
         // Cells in the rows of each item.
@@ -119,7 +119,7 @@ internal sealed class ClosedXmlTemplateEngine : IExcelTemplateEngine
             {
                 if (i % CheckEvery == 0) ct.ThrowIfCancellationRequested();
                 foreach (var cell in region.Cells)
-                    Fill(sheet.Cell(first + i * k + (cell.Row - region.StartRow - 1), cell.Column), cell, model.Root, items[i]);
+                    Fill(sheet.Cell(first + i * k + (cell.Row - region.StartRow - 1), cell.Column), cell, model.Root, items[i], model.Lenient);
             }
         }
     }
@@ -246,11 +246,11 @@ internal sealed class ClosedXmlTemplateEngine : IExcelTemplateEngine
 
     // ---- values ------------------------------------------------------------------------------------------------------
 
-    private void Fill(IXLCell cell, CellPlan plan, object? root, object? item)
+    private void Fill(IXLCell cell, CellPlan plan, object? root, object? item, bool lenient)
     {
         if (plan.WholeCell)
         {
-            var value = Resolve((HolePart)plan.Parts[0], plan, root, item);
+            var value = Resolve((HolePart)plan.Parts[0], plan, root, item, lenient);
             _writer.Write(cell, value);
             if (plan.Format is not null && value is not null) cell.Style.NumberFormat.Format = plan.Format;
             return;
@@ -260,14 +260,15 @@ internal sealed class ClosedXmlTemplateEngine : IExcelTemplateEngine
         foreach (var part in plan.Parts)
         {
             if (part is LiteralPart literal) text.Append(literal.Text);
-            else text.Append(TextOf(Resolve((HolePart)part, plan, root, item), plan));
+            else text.Append(TextOf(Resolve((HolePart)part, plan, root, item, lenient), plan));
         }
         _writer.Write(cell, text.ToString());
     }
 
-    private static object? Resolve(HolePart hole, CellPlan plan, object? root, object? item)
+    private static object? Resolve(HolePart hole, CellPlan plan, object? root, object? item, bool lenient)
     {
         if (ModelAccessor.TryGet(hole.FromItem ? item : root, hole.Path, out var value, out var missing)) return value;
+        if (lenient) return null;
         throw new ReportModelException($"The model has no value named '{missing}' for {hole.Source} (cell {plan.Address}).");
     }
 

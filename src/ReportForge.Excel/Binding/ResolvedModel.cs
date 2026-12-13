@@ -8,13 +8,17 @@ internal sealed class ResolvedModel
 {
     private readonly IReadOnlyList<object?>[] _items;
 
-    public ResolvedModel(object? root, IReadOnlyList<object?>[] items, long rows, long cells)
+    public ResolvedModel(object? root, IReadOnlyList<object?>[] items, long rows, long cells, bool lenient = false)
     {
         Root = root;
         _items = items;
         LargestSheetRows = rows;
         Cells = cells;
+        Lenient = lenient;
     }
+
+    /// <summary>Names the model does not have give empty cells instead of errors.</summary>
+    public bool Lenient { get; }
 
     public object? Root { get; }
 
@@ -32,7 +36,7 @@ internal sealed class ModelResolver(ExcelLimits limits)
 {
     /// <exception cref="ReportModelException">A list a region repeats over is missing or is not a list.</exception>
     /// <exception cref="ReportLimitExceededException">The result would be larger than a limit.</exception>
-    public ResolvedModel Resolve(TemplatePlan plan, object? root)
+    public ResolvedModel Resolve(TemplatePlan plan, object? root, bool lenient = false)
     {
         var items = new IReadOnlyList<object?>[plan.RegionCount];
         long largestRows = 0, cells = 0;
@@ -43,8 +47,12 @@ internal sealed class ModelResolver(ExcelLimits limits)
             foreach (var region in sheet.Regions)
             {
                 var description = $"'{region.Name}' (the repeating region at {region.Sheet}!A{region.StartRow})";
-                if (!ModelAccessor.TryGet(root, region.Path, out var value, out var missing))
-                    throw new ReportModelException($"The model has no list named '{missing}', which {description} needs.");
+                object? value = null;
+                if (!ModelAccessor.TryGet(root, region.Path, out value, out var missing))
+                {
+                    if (!lenient) throw new ReportModelException($"The model has no list named '{missing}', which {description} needs.");
+                    value = null;
+                }
 
                 var list = ModelAccessor.Items(value, limits.MaxRows, $"The value of {description}");
                 items[region.Id] = list;
@@ -56,6 +64,6 @@ internal sealed class ModelResolver(ExcelLimits limits)
             cells += rows * sheet.Columns;
             ExcelLimits.Enforce("MaxCells", cells, limits.MaxCells);
         }
-        return new ResolvedModel(root, items, largestRows, cells);
+        return new ResolvedModel(root, items, largestRows, cells, lenient);
     }
 }

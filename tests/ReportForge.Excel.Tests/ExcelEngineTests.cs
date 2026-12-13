@@ -191,14 +191,6 @@ public sealed class ExcelEngineTests
     }
 
     [Fact]
-    public async Task The_JSON_methods_say_they_are_not_supported_yet()
-    {
-        await using var host = new ExcelHost();
-
-        await Assert.ThrowsAsync<NotSupportedException>(() => host.Engine.RenderExcelFromJsonAsync("R.xlsx", "{}"));
-    }
-
-    [Fact]
     public async Task A_thousand_rows_render_quickly()
     {
         await using var host = new ExcelHost();

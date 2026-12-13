@@ -4,7 +4,11 @@ using AspNet.Core.ReportForge.Security;
 namespace AspNet.Core.ReportForge.Excel;
 
 /// <summary>A template that has been checked and read: its bytes, what it holds, and where its placeholders are.</summary>
-internal sealed record PreparedTemplate(string Path, byte[] Bytes, TemplateInspection Inspection, TemplatePlan Plan);
+internal sealed record PreparedTemplate(string Path, byte[] Bytes, TemplateInspection Inspection, TemplatePlan Plan)
+{
+    /// <summary>What the template expects of its data.</summary>
+    public ModelContract Contract { get; } = ModelContract.From(Plan);
+}
 
 /// <summary>
 /// Finds templates in the reports directory by the same rules as Razor reports (paths, tenants, links, letter case),

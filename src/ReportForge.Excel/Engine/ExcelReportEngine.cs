@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Text.Json;
+using AspNet.Core.ReportForge.Rendering;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -20,13 +22,15 @@ internal sealed class ExcelReportEngine : IExcelReportEngine, IDisposable
     private readonly ExcelReportOptions _options;
     private readonly ExcelLimits _limits;
     private readonly ModelResolver _resolver;
+    private readonly JsonModelBinder _json;
+    private readonly ExcelModelRegistry _registry;
     private readonly IMemoryLoad _memory;
     private readonly ILogger<ExcelReportEngine> _logger;
     private readonly SemaphoreSlim _slots;
 
     public ExcelReportEngine(
         TemplateStore store, IExcelTemplateEngine engine, IOptions<ExcelReportOptions> options, ExcelLimits limits,
-        IMemoryLoad memory, ILogger<ExcelReportEngine> logger)
+        IMemoryLoad memory, JsonModelBinder json, ExcelModelRegistry registry, ILogger<ExcelReportEngine> logger)
     {
         _store = store;
         _engine = engine;
@@ -34,6 +38,8 @@ internal sealed class ExcelReportEngine : IExcelReportEngine, IDisposable
         _limits = limits;
         _resolver = new ModelResolver(limits);
         _memory = memory;
+        _json = json;
+        _registry = registry;
         _logger = logger;
         _slots = new SemaphoreSlim(_options.MaxConcurrentRenders);
     }
@@ -45,7 +51,7 @@ internal sealed class ExcelReportEngine : IExcelReportEngine, IDisposable
     public async Task<byte[]> RenderExcelAsync(string reportPath, object? model = null, ExcelRenderOptions? options = null,
         CancellationToken cancellationToken = default)
     {
-        await using var buffer = await RenderAsync(reportPath, model, options, cancellationToken);
+        await using var buffer = await RenderAsync(reportPath, model, null, options, cancellationToken);
         return buffer.ToArray();
     }
 
@@ -56,26 +62,37 @@ internal sealed class ExcelReportEngine : IExcelReportEngine, IDisposable
         if (!destination.CanWrite) throw new ArgumentException("The stream cannot be written to.", nameof(destination));
 
         // Nothing reaches the destination unless the whole workbook was made.
-        await using var buffer = await RenderAsync(reportPath, model, options, cancellationToken);
+        await using var buffer = await RenderAsync(reportPath, model, null, options, cancellationToken);
         buffer.Position = 0;
         await buffer.CopyToAsync(destination, cancellationToken);
     }
 
-    public Task<byte[]> RenderExcelFromJsonAsync(string reportPath, string json, ExcelRenderOptions? options = null,
-        CancellationToken cancellationToken = default) => throw JsonNotYet();
+    public async Task<byte[]> RenderExcelFromJsonAsync(string reportPath, string json, ExcelRenderOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        await using var buffer = await RenderAsync(reportPath, null, json, options, cancellationToken);
+        return buffer.ToArray();
+    }
 
-    public Task RenderExcelFromJsonToStreamAsync(string reportPath, string json, Stream destination,
-        ExcelRenderOptions? options = null, CancellationToken cancellationToken = default) => throw JsonNotYet();
+    public async Task RenderExcelFromJsonToStreamAsync(string reportPath, string json, Stream destination,
+        ExcelRenderOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        ArgumentNullException.ThrowIfNull(destination);
+        if (!destination.CanWrite) throw new ArgumentException("The stream cannot be written to.", nameof(destination));
 
-    private static NotSupportedException JsonNotYet() =>
-        new("JSON models are not supported yet. Pass a .NET object or dictionary as the model.");
+        await using var buffer = await RenderAsync(reportPath, null, json, options, cancellationToken);
+        buffer.Position = 0;
+        await buffer.CopyToAsync(destination, cancellationToken);
+    }
 
     // ---- rendering ---------------------------------------------------------------------------------------------------
 
     private sealed record Rendered(LimitedMemoryStream Buffer, long Rows, long Cells);
 
     private async Task<LimitedMemoryStream> RenderAsync(
-        string reportPath, object? model, ExcelRenderOptions? options, CancellationToken cancellationToken)
+        string reportPath, object? model, string? json, ExcelRenderOptions? options, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reportPath);
         var timeout = options?.Timeout ?? _options.RenderTimeout;
@@ -101,7 +118,7 @@ internal sealed class ExcelReportEngine : IExcelReportEngine, IDisposable
             Task<Rendered> work;
             try
             {
-                work = Task.Run(() => RenderCore(reportPath, model, options, linked.Token), CancellationToken.None);
+                work = Task.Run(() => RenderCore(reportPath, model, json, options, linked.Token), CancellationToken.None);
             }
             catch
             {
@@ -172,30 +189,59 @@ internal sealed class ExcelReportEngine : IExcelReportEngine, IDisposable
         }
     }
 
-    private Rendered RenderCore(string reportPath, object? model, ExcelRenderOptions? options, CancellationToken ct)
+    private Rendered RenderCore(string reportPath, object? model, string? json, ExcelRenderOptions? options, CancellationToken ct)
     {
         var template = _store.Get(reportPath, options?.Tenant);
         ct.ThrowIfCancellationRequested();
 
-        // Counts and limits are settled here, before any workbook exists.
-        var resolved = _resolver.Resolve(template.Plan, model);
-        ct.ThrowIfCancellationRequested();
-
-        var buffer = new LimitedMemoryStream(_limits.MaxOutputBytes);
+        // The JSON tree must stay alive until the workbook is written.
+        JsonDocument? document = null;
         try
         {
-            _engine.Render(template.Bytes, template.Plan, resolved,
-                new RenderSettings(_options.EvaluateFormulasOnSave, options?.DocumentTitle), buffer, ct);
+            var lenient = false;
+            if (json is not null)
+            {
+                var binding = options?.JsonBinding ?? JsonModelBinding.Complete;
+                var bytes = _json.ToBytes(json);
+                if (_registry.TryGet(reportPath, out var modelType))
+                {
+                    _json.CheckShape(bytes);
+                    model = DynamicJsonModelBinder.FromJson(modelType, json, binding);
+                }
+                else
+                {
+                    document = _json.Parse(bytes);
+                    model = document.RootElement;
+                    _json.Check(template.Plan, template.Contract, document.RootElement, binding);
+                    lenient = binding == JsonModelBinding.Lenient;
+                }
+                ct.ThrowIfCancellationRequested();
+            }
+
+            // Counts and limits are settled here, before any workbook exists.
+            var resolved = _resolver.Resolve(template.Plan, model, lenient);
+            ct.ThrowIfCancellationRequested();
+
+            var buffer = new LimitedMemoryStream(_limits.MaxOutputBytes);
+            try
+            {
+                _engine.Render(template.Bytes, template.Plan, resolved,
+                    new RenderSettings(_options.EvaluateFormulasOnSave, options?.DocumentTitle), buffer, ct);
+            }
+            catch
+            {
+                var limitReached = buffer.LimitReached;
+                buffer.Dispose();
+                // The library underneath may wrap the error that the full buffer raised.
+                if (limitReached) throw new ReportLimitExceededException("MaxOutputBytes", _limits.MaxOutputBytes + 1, _limits.MaxOutputBytes);
+                throw;
+            }
+            return new Rendered(buffer, resolved.LargestSheetRows, resolved.Cells);
         }
-        catch
+        finally
         {
-            var limitReached = buffer.LimitReached;
-            buffer.Dispose();
-            // The library underneath may wrap the error that the full buffer raised.
-            if (limitReached) throw new ReportLimitExceededException("MaxOutputBytes", _limits.MaxOutputBytes + 1, _limits.MaxOutputBytes);
-            throw;
+            document?.Dispose();
         }
-        return new Rendered(buffer, resolved.LargestSheetRows, resolved.Cells);
     }
 
     private void RejectWhenLowOnMemory()

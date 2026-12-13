@@ -10,7 +10,7 @@ internal sealed class ExcelHost : IAsyncDisposable
     private readonly DirectoryInfo _temp = Directory.CreateTempSubdirectory("reportforge-excel-");
     private readonly WebApplication _app;
 
-    public ExcelHost(Action<ExcelReportOptions>? configure = null, Action<IServiceCollection>? services = null)
+    public ExcelHost(Action<ExcelReportOptions>? configure = null, Action<IServiceCollection>? services = null, Action<IReportForgeBuilder>? reports = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -19,7 +19,8 @@ internal sealed class ExcelHost : IAsyncDisposable
         });
         builder.Logging.ClearProviders();
         services?.Invoke(builder.Services);
-        builder.Services.AddReportForge().AddExcelReports(configure);
+        var forge = builder.Services.AddReportForge().AddExcelReports(configure);
+        reports?.Invoke(forge);
         Directory.CreateDirectory(Root);
         _app = builder.Build();
     }
