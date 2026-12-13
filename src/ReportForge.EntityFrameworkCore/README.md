@@ -105,6 +105,10 @@ protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuild
 Then `dotnet ef migrations add AddReportJobs` and apply it: the library creates no tables. `ApplyReportForgeJobs` takes an
 optional schema and table names (default `ReportJobs` and `ReportJobPayloads`).
 
+**Upgrading from a version without Excel jobs:** `ReportJobs` gained a `Format` column (`int`, not null, default `1`, which is PDF).
+Run `dotnet ef migrations add AddReportJobFormat` and apply it: existing rows get the default and stay PDF. Apply it before
+the new version starts, since the application writes the column. Excel jobs are `2`.
+
 **`durable: false` (the default)** keeps the records only: state, size, error, download link. A job that has not finished when
 the application stops is reported as failed after it starts again, and does not run again. Works with any relational provider.
 

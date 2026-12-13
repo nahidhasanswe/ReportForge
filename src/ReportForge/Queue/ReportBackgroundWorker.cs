@@ -10,7 +10,8 @@ namespace AspNet.Core.ReportForge.Queue;
 internal sealed class ReportBackgroundWorker(
     ReportQueue queue, IReportEngine engine, IReportJobStore jobs, IReportBlobStore blobs,
     IOptions<ReportQueueOptions> settings, IOptions<ReportForgeOptions> reportSettings,
-    IOptions<HostOptions> hostSettings, ILogger<ReportBackgroundWorker> logger) : BackgroundService
+    IOptions<HostOptions> hostSettings, ILogger<ReportBackgroundWorker> logger,
+    IExcelReportEngine? excel = null) : BackgroundService
 {
     private const string Interrupted = "The application stopped before the report finished.";
     private readonly ReportQueueOptions _options = settings.Value;
@@ -30,11 +31,12 @@ internal sealed class ReportBackgroundWorker(
         if (queue.Durable is not null)
         {
             // Jobs left running by an earlier run are not failed here: their leases pass and they are queued again.
-            if (hostSettings.Value.ShutdownTimeout < _options.PdfTimeout)
+            var longest = _options.PdfTimeout > _options.ExcelTimeout ? _options.PdfTimeout : _options.ExcelTimeout;
+            if (hostSettings.Value.ShutdownTimeout < longest)
                 logger.LogWarning(
-                    "The host waits {Wait} for work to stop, less than the PDF timeout of {Timeout}. A report still printing " +
+                    "The host waits {Wait} for work to stop, less than the longest report timeout of {Timeout}. A report still being made " +
                     "when the application stops is printed again after it starts. Raise HostOptions.ShutdownTimeout to avoid that.",
-                    hostSettings.Value.ShutdownTimeout, _options.PdfTimeout);
+                    hostSettings.Value.ShutdownTimeout, longest);
             await base.StartAsync(cancellationToken);
             return;
         }
@@ -122,9 +124,11 @@ internal sealed class ReportBackgroundWorker(
         options = options with { Timeout = options.Timeout ?? _options.PdfTimeout };
         try
         {
-            var size = await blobs.WriteAsync(job.Id, (file, ct) => submission.Json is { } json
-                ? engine.RenderPdfFromJsonToStreamAsync(submission.ReportPath, json, file, options, ct)
-                : engine.RenderPdfToStreamAsync(submission.ReportPath, file, submission.Model, options, ct), stoppingToken);
+            var size = await blobs.WriteAsync(job.Id, (file, ct) => job.Format == ReportFormat.Excel
+                ? RenderExcelAsync(job.ReportPath, submission.Json, submission.Model, options, file, ct)
+                : submission.Json is { } json
+                    ? engine.RenderPdfFromJsonToStreamAsync(submission.ReportPath, json, file, options, ct)
+                    : engine.RenderPdfToStreamAsync(submission.ReportPath, file, submission.Model, options, ct), stoppingToken);
 
             await queue.UpdateAsync(job with
             {
@@ -264,9 +268,11 @@ internal sealed class ReportBackgroundWorker(
                 : new PdfRenderOptions();
             options = options with { Timeout = options.Timeout ?? _options.PdfTimeout };
             var json = claimed.Payload.Json;
-            var size = await blobs.WriteAsync(job.Id, (file, ct) => json is not null
-                ? engine.RenderPdfFromJsonToStreamAsync(job.ReportPath, json, file, options, ct)
-                : engine.RenderPdfToStreamAsync(job.ReportPath, file, null, options, ct), render.Token);
+            var size = await blobs.WriteAsync(job.Id, (file, ct) => job.Format == ReportFormat.Excel
+                ? RenderExcelAsync(job.ReportPath, json, null, options, file, ct)
+                : json is not null
+                    ? engine.RenderPdfFromJsonToStreamAsync(job.ReportPath, json, file, options, ct)
+                    : engine.RenderPdfToStreamAsync(job.ReportPath, file, null, options, ct), render.Token);
 
             await StopHeartbeatAsync(heartbeatStop, heartbeat);
             try
@@ -354,6 +360,16 @@ internal sealed class ReportBackgroundWorker(
         catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
         }
+    }
+
+    // The tenant and JSON binding carry over from the job's options; page settings are for PDF only.
+    private Task RenderExcelAsync(string reportPath, string? json, object? model, PdfRenderOptions pdf, Stream file, CancellationToken ct)
+    {
+        if (excel is null) throw new InvalidOperationException("Rendering an Excel report needs the Excel package: call AddExcelReports().");
+        var options = new ExcelRenderOptions { Tenant = pdf.Tenant, JsonBinding = pdf.JsonBinding, Timeout = _options.ExcelTimeout };
+        return json is not null
+            ? excel.RenderExcelFromJsonToStreamAsync(reportPath, json, file, options, ct)
+            : excel.RenderExcelToStreamAsync(reportPath, file, model, options, ct);
     }
 
     private Task FailAsync(ReportJob job, string error) => queue.UpdateAsync(

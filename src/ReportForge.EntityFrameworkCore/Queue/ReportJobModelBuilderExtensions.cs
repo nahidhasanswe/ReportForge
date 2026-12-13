@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using AspNet.Core.ReportForge;
 using AspNet.Core.ReportForge.Data;
 
 namespace Microsoft.Extensions.DependencyInjection;
@@ -30,6 +31,8 @@ public static class ReportForgeJobModelBuilderExtensions
             job.Property(j => j.ReportPath).HasMaxLength(ReportJobRecord.MaxReportPathLength).IsRequired();
             job.Property(j => j.Owner).HasMaxLength(ReportJobRecord.MaxOwnerLength);
             job.Property(j => j.State).HasConversion<int>();
+            // Added after the first release: a migration gives existing rows PDF.
+            job.Property(j => j.Format).HasConversion<int>().HasDefaultValue(ReportFormat.Pdf);
             job.Property(j => j.Error).HasMaxLength(ReportJobRecord.MaxErrorLength);
             // The per-owner limits on admission, and the removal of expired jobs.
             job.HasIndex(j => new { j.Owner, j.State });

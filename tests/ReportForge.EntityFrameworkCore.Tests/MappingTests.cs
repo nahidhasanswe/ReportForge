@@ -28,6 +28,18 @@ public sealed class MappingTests
     private static List<ExpandoObject> List(object? value) => Assert.IsType<List<ExpandoObject>>(value);
 
     [Fact]
+    public void The_format_column_defaults_to_PDF_so_a_migration_gives_old_rows_a_value()
+    {
+        var builder = new Microsoft.EntityFrameworkCore.ModelBuilder();
+        builder.ApplyReportForgeJobs();
+
+        var format = builder.Model.GetEntityTypes().Single(t => t.ClrType.Name == "ReportJobRecord").FindProperty("Format")!;
+
+        Assert.Equal(ReportFormat.Pdf, Microsoft.EntityFrameworkCore.RelationalPropertyExtensions.GetDefaultValue(format));
+        Assert.False(format.IsNullable);
+    }
+
+    [Fact]
     public async Task One_unnamed_result_set_becomes_rows_and_a_count()
     {
         var model = await Map([Table(["a"], [1], [null])]);

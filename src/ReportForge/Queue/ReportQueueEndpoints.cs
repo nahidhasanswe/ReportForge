@@ -27,7 +27,11 @@ namespace AspNet.Core.ReportForge
     /// <param name="FinishedAt">When it ended.</param>
     /// <param name="Size">PDF size in bytes.</param>
     public sealed record ReportJobStatus(
-        string Id, string Report, string Status, DateTimeOffset CreatedAt, DateTimeOffset? FinishedAt, long? Size);
+        string Id, string Report, string Status, DateTimeOffset CreatedAt, DateTimeOffset? FinishedAt, long? Size)
+    {
+        /// <summary><c>pdf</c> or <c>excel</c>.</summary>
+        public string Format { get; init; } = "pdf";
+    }
 
     /// <summary>
     /// Decides whether the signed-in user may queue this report with this data. Return the settings to render it
@@ -96,10 +100,10 @@ namespace AspNet.Core.ReportForge.Queue
             {
                 if (await OwnAsync(id, http, queue, userAccessor) is not { } job) return Results.NotFound();
                 if (job.State != ReportJobState.Completed) return Results.Text("The report is not ready.", statusCode: 409);
-                if (await queue.OpenResultAsync(job.Id, http.RequestAborted) is not { } pdf) return Results.NotFound();
+                if (await queue.OpenResultAsync(job.Id, http.RequestAborted) is not { } result) return Results.NotFound();
                 NoStore(http);
-                return Results.File(pdf, "application/pdf",
-                    Path.GetFileNameWithoutExtension(job.ReportPath) + ".pdf");
+                return Results.File(result, ReportFormats.ContentTypeOf(job.Format),
+                    Path.GetFileNameWithoutExtension(job.ReportPath) + ReportFormats.ExtensionOf(job.Format));
             });
 
             group.MapDelete("/jobs/{id}", async (string id, HttpContext http, IReportQueue queue, IReportUserAccessor userAccessor) =>
@@ -135,7 +139,11 @@ namespace AspNet.Core.ReportForge.Queue
             try
             {
                 var job = await queue.EnqueueAsync(
-                    new ReportJobSubmission(request.Report) { Json = json, Options = renderOptions, Owner = owner },
+                    new ReportJobSubmission(request.Report)
+                    {
+                        Json = json, Options = renderOptions, Owner = owner,
+                        Format = request.Report.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) ? ReportFormat.Excel : ReportFormat.Pdf,
+                    },
                     http.RequestAborted);
                 var path = http.Request.Path.Value!.TrimEnd('/');
                 var location = $"{http.Request.PathBase}{path[..path.LastIndexOf('/')]}/jobs/{job.Id}";
@@ -156,7 +164,8 @@ namespace AspNet.Core.ReportForge.Queue
 
         // The failure reason stays in the log: it can name files, tables or servers.
         private static ReportJobStatus Status(ReportJob job) => new(
-            job.Id, job.ReportPath, job.State.ToString().ToLowerInvariant(), job.CreatedAt, job.FinishedAt, job.Size);
+            job.Id, job.ReportPath, job.State.ToString().ToLowerInvariant(), job.CreatedAt, job.FinishedAt, job.Size)
+            { Format = job.Format.ToString().ToLowerInvariant() };
 
         private static void NoStore(HttpContext http) => http.Response.Headers.CacheControl = "no-store";
 

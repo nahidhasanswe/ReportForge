@@ -58,6 +58,34 @@ public sealed class DurableStoreTests(SqlDatabase database) : IClassFixture<SqlD
     }
 
     [SqlServerFact]
+    public async Task A_job_keeps_its_format_through_the_queue()
+    {
+        var job = new ReportJob(Guid.NewGuid().ToString("N"), "Orders.xlsx", "alice", ReportJobState.Queued, DateTimeOffset.UtcNow)
+        { Format = ReportFormat.Excel };
+        await Store.EnqueueAsync(job, new ReportJobPayload("{}", null));
+
+        var claimed = await Store.ClaimNextAsync("w1", Long);
+        Assert.Equal(ReportFormat.Excel, claimed!.Job.Format);
+        Assert.Equal(ReportFormat.Excel, (await Store.FindAsync(job.Id))!.Format);
+        Assert.Equal(ReportFormat.Excel, (await Store.ListAsync()).Single(j => j.Id == job.Id).Format);
+    }
+
+    [SqlServerFact]
+    public async Task A_row_written_before_the_format_column_existed_reads_as_PDF()
+    {
+        // Such a row is what an older version left: no value for Format, so the column's default applies.
+        var id = Guid.NewGuid().ToString("N");
+        await using (var scope = _services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<JobDb>();
+            await db.Database.ExecuteSqlAsync(
+                $"INSERT INTO dbo.ReportJobs (Id, ReportPath, Owner, State, CreatedAt, Attempts) VALUES ({id}, 'Old.cshtml', 'alice', 2, SYSDATETIMEOFFSET(), 0)");
+        }
+
+        Assert.Equal(ReportFormat.Pdf, (await Store.FindAsync(id))!.Format);
+    }
+
+    [SqlServerFact]
     public async Task The_oldest_waiting_job_is_taken_with_its_data_and_only_once()
     {
         var newer = await QueueAsync(at: DateTimeOffset.UtcNow.AddMinutes(-1));

@@ -10,7 +10,8 @@ namespace AspNet.Core.ReportForge.Queue;
 internal sealed record QueuedReport(ReportJob Job, ReportJobSubmission Submission);
 
 internal sealed class ReportQueue(
-    IReportJobStore jobs, IReportBlobStore blobs, IOptions<ReportQueueOptions> settings) : IReportQueue, IDisposable
+    IReportJobStore jobs, IReportBlobStore blobs, IOptions<ReportQueueOptions> settings,
+    IExcelReportEngine? excel = null) : IReportQueue, IDisposable
 {
     private readonly ReportQueueOptions _options = settings.Value;
     private readonly Channel<QueuedReport> _channel =
@@ -43,6 +44,11 @@ internal sealed class ReportQueue(
         if (submission.Model is not null && submission.Json is not null)
             throw new ArgumentException("Set at most one of Model and Json.", nameof(submission));
 
+        if (submission.Format is not (ReportFormat.Pdf or ReportFormat.Excel))
+            throw new ArgumentException("Only PDF and Excel reports can be queued.", nameof(submission));
+        if (submission.Format == ReportFormat.Excel && excel is null)
+            throw new InvalidOperationException("Queuing an Excel report needs the Excel package: call AddExcelReports().");
+
         // One at a time, so that parallel requests cannot all pass the same limit check.
         await _admission.WaitAsync(cancellationToken);
         try
@@ -57,7 +63,7 @@ internal sealed class ReportQueue(
             }
 
             var job = new ReportJob(RandomNumberGenerator.GetHexString(32, lowercase: true),
-                submission.ReportPath, submission.Owner, ReportJobState.Queued, DateTimeOffset.UtcNow);
+                submission.ReportPath, submission.Owner, ReportJobState.Queued, DateTimeOffset.UtcNow) { Format = submission.Format };
             if (Durable is { } durable)
             {
                 // Checked before the insert, so a model that cannot be stored is refused here, not when a worker finds it.

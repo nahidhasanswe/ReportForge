@@ -25,7 +25,8 @@ public static class ReportForgeQueueExtensions
                 "Capacity and the per-owner limits must be at least 1.")
             .Validate(o => o.Workers is null or > 0, "Workers must be at least 1.")
             .Validate(o => o.MaxRequestModelLength > 0, "MaxRequestModelLength must be at least 1.")
-            .Validate(o => o.Retention > TimeSpan.Zero && o.PdfTimeout > TimeSpan.Zero, "Retention and PdfTimeout must be positive.")
+            .Validate(o => o.Retention > TimeSpan.Zero && o.PdfTimeout > TimeSpan.Zero && o.ExcelTimeout > TimeSpan.Zero,
+                "Retention, PdfTimeout and ExcelTimeout must be positive.")
             .Validate(o => !string.IsNullOrWhiteSpace(o.ResultsDirectory), "ResultsDirectory must be set.")
             .Validate(o => o.PollInterval > TimeSpan.Zero && o.LeaseDuration > o.PollInterval,
                 "PollInterval must be positive and shorter than LeaseDuration.")

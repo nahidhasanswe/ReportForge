@@ -16,6 +16,9 @@ internal sealed class ReportJobRecord
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? FinishedAt { get; set; }
     public long? Size { get; set; }
+
+    /// <summary>The kind of document. Rows from before the column existed read as PDF.</summary>
+    public ReportFormat Format { get; set; } = ReportFormat.Pdf;
     public string? Error { get; set; }
 
     /// <summary>Durable jobs: how many times a worker has taken the job.</summary>
@@ -36,6 +39,7 @@ internal sealed class ReportJobRecord
         CreatedAt = job.CreatedAt,
         FinishedAt = job.FinishedAt,
         Size = job.Size,
+        Format = job.Format,
         Error = Truncate(job.Error),
     };
 
@@ -43,6 +47,7 @@ internal sealed class ReportJobRecord
     {
         FinishedAt = FinishedAt,
         Size = Size,
+        Format = Format,
         Error = Error,
     };
 

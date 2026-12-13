@@ -9,7 +9,7 @@ public enum ReportJobState
     /// <summary>Being rendered.</summary>
     Running,
 
-    /// <summary>The PDF is ready.</summary>
+    /// <summary>The document (PDF or workbook) is ready.</summary>
     Completed,
 
     /// <summary>It could not be produced; see <see cref="ReportJob.Error"/>.</summary>
@@ -37,6 +37,13 @@ public sealed record ReportJobSubmission(string ReportPath)
     /// Jobs without an owner are not visible over HTTP.
     /// </summary>
     public string? Owner { get; init; }
+
+    /// <summary>
+    /// <see cref="ReportFormat.Pdf"/> for a Razor report, <see cref="ReportFormat.Excel"/> for an <c>.xlsx</c> template (which needs
+    /// the Excel package). <see cref="ReportFormat.Html"/> is not a job. Page settings in <see cref="Options"/> apply to PDF only;
+    /// the tenant and JSON binding apply to both.
+    /// </summary>
+    public ReportFormat Format { get; init; } = ReportFormat.Pdf;
 }
 
 /// <summary>The state of a background report.</summary>
@@ -55,6 +62,9 @@ public sealed record ReportJob(string Id, string ReportPath, string? Owner, Repo
 
     /// <summary>Why it failed. May name internal details: do not show it to untrusted users.</summary>
     public string? Error { get; init; }
+
+    /// <summary>The kind of document: <see cref="ReportFormat.Pdf"/> (the default) or <see cref="ReportFormat.Excel"/>.</summary>
+    public ReportFormat Format { get; init; } = ReportFormat.Pdf;
 
     /// <summary>Completed or failed.</summary>
     public bool IsFinished => State is ReportJobState.Completed or ReportJobState.Failed;
@@ -225,6 +235,9 @@ public sealed class ReportQueueOptions
 
     /// <summary>Print time allowed for a job that does not set <see cref="PdfRenderOptions.Timeout"/>.</summary>
     public TimeSpan PdfTimeout { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>Time allowed for an Excel job. It is not taken from <see cref="PdfTimeout"/>: building a workbook is not printing a page.</summary>
+    public TimeSpan ExcelTimeout { get; set; } = TimeSpan.FromMinutes(2);
 
     /// <summary>
     /// Folder for the built-in PDF store, relative to the content root. It holds report data: keep it out of
