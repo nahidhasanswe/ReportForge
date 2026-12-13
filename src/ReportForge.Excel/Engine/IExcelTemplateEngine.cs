@@ -1,3 +1,5 @@
+using ClosedXML.Excel;
+
 namespace AspNet.Core.ReportForge.Excel;
 
 /// <summary>Settings of one render that concern the workbook itself.</summary>
@@ -19,4 +21,10 @@ internal interface IExcelTemplateEngine
     /// <exception cref="ReportModelException">The model has no value for a placeholder, or a value cannot be written to a cell.</exception>
     /// <exception cref="OperationCanceledException">Cancelled, checked between steps and every few hundred rows.</exception>
     void Render(byte[] template, TemplatePlan plan, ResolvedModel model, RenderSettings settings, Stream output, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Builds the workbook and hands it over without saving it, for tools that read it (the studio preview). The caller
+    /// disposes it.
+    /// </summary>
+    XLWorkbook Build(byte[] template, TemplatePlan plan, ResolvedModel model, RenderSettings settings, CancellationToken cancellationToken);
 }

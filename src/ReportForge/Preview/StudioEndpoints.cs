@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -40,7 +41,7 @@ internal static class StudioEndpoints
         return reader.ReadToEnd();
     });
 
-    public static void Map(RouteGroupBuilder group, string path)
+    public static void Map(RouteGroupBuilder group, string path, IEnumerable<IStudioFormat>? formats = null)
     {
         string BasePath(HttpContext http) => $"{http.Request.PathBase}{path.TrimEnd('/')}/";
 
@@ -52,12 +53,20 @@ internal static class StudioEndpoints
             .AllowAnonymous();
         EditorEndpoints.Map(group);
         ProcedureEndpoints.Map(group);
-        group.MapGet("/api/reports", (IReportCatalog catalog) => Results.Json(catalog.GetReports()));
+        foreach (var format in formats ?? []) format.Map(group);
+        group.MapGet("/api/reports", (IReportCatalog catalog) => Results.Json(catalog.GetReports().Select(r => new
+        {
+            r.RelativePath, r.DisplayName, r.Layout, r.SampleJsonPath,
+            // As a word, so that the page does not depend on the enum's numbers.
+            format = r.Format.ToString().ToLowerInvariant(),
+        })));
         group.MapGet("/api/sample", SampleAsync);
         group.MapGet("/api/tenants", (ReportPathResolver paths) => Results.Json(TenantsOf(paths.Root)));
         group.MapPost("/api/render", (RenderRequest request, HttpContext http, IReportCatalog catalog, IReportEngine engine,
             IOptions<ReportForgeOptions> options, ReportPathResolver paths, ILoggerFactory logs, IHostEnvironment environment) =>
-            RenderAsync(request, AssetsBase(BasePath(http), request.Tenant), catalog, engine, options.Value, paths,
+            Find(catalog, request.Report) is { Format: not ReportFormat.Html } other
+                ? PreviewOther(request, other, http)
+                : RenderAsync(request, AssetsBase(BasePath(http), request.Tenant), catalog, engine, options.Value, paths,
                 logs.CreateLogger("AspNet.Core.ReportForge.Studio"), environment.IsDevelopment(), http.RequestAborted));
         group.MapPost("/api/save-sample", SaveSampleAsync);
         group.MapGet("/api/watch", (IReportCatalog catalog, IHostApplicationLifetime lifetime) =>
@@ -69,6 +78,14 @@ internal static class StudioEndpoints
                 ? Asset(file, http, assets, AssetsBase(BasePath(http), tenant), tenant)
                 : Results.NotFound());
     }
+
+    // A report that is not HTML is previewed by the package that renders it.
+    private static Task<IResult> PreviewOther(RenderRequest request, ReportDescriptor report, HttpContext http) =>
+        http.RequestServices.GetServices<IStudioFormat>().FirstOrDefault(f => f.Format == report.Format) is { } format
+            ? format.PreviewAsync(request, report, http)
+            : Task.FromResult(Results.Json(
+                new StudioError("not-supported", $"The studio cannot preview {report.Format} reports here."),
+                statusCode: StatusCodes.Status422UnprocessableEntity));
 
     // The tenant is part of the address, so that relative references from a stylesheet keep it.
     private static string AssetsBase(string basePath, string? tenant) =>

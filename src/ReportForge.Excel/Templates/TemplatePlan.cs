@@ -16,10 +16,15 @@ internal sealed record HolePart(string[] Path, bool FromItem, string Source) : P
 /// <param name="Row">Row in the template.</param>
 /// <param name="Column">Column in the template.</param>
 /// <param name="Address">For messages, for example <c>Summary!C7</c>.</param>
+/// <param name="Hint">What the cell's number format suggests the value is, for sample data.</param>
 /// <param name="Parts">The cell's text, cut into pieces.</param>
 /// <param name="Format">A number or date format for the cell, from <c>{{Name:format}}</c>.</param>
 /// <param name="WholeCell">The cell holds nothing but one placeholder, so the value keeps its type.</param>
-internal sealed record CellPlan(int Row, int Column, string Address, IReadOnlyList<Part> Parts, string? Format, bool WholeCell);
+internal sealed record CellPlan(
+    int Row, int Column, string Address, IReadOnlyList<Part> Parts, string? Format, bool WholeCell, SampleHint Hint = SampleHint.Text);
+
+/// <summary>What kind of value a cell's number format suggests, for sample data.</summary>
+internal enum SampleHint { Text, Number, Date }
 
 /// <summary>
 /// Rows that repeat for every item of a list. <see cref="StartRow"/> and <see cref="EndRow"/> are the marker rows; the

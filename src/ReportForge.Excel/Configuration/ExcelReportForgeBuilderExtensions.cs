@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using AspNet.Core.ReportForge;
 using AspNet.Core.ReportForge.Discovery;
+using AspNet.Core.ReportForge.Preview;
 using AspNet.Core.ReportForge.Excel;
 
 namespace Microsoft.Extensions.DependencyInjection;
@@ -34,7 +35,9 @@ public static class ExcelReportForgeBuilderExtensions
         services.TryAddSingleton<ExcelModelRegistry>();
         services.TryAddSingleton<IMemoryLoad, GcMemoryLoad>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IReportFileKind, ExcelReportFileKind>());
-        services.TryAddSingleton<IExcelReportEngine, ExcelReportEngine>();
+        services.TryAddSingleton<ExcelReportEngine>();
+        services.TryAddSingleton<IExcelReportEngine>(sp => sp.GetRequiredService<ExcelReportEngine>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IStudioFormat, ExcelStudioFormat>());
 
         return builder;
     }

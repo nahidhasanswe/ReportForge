@@ -66,7 +66,12 @@ internal sealed class JsonModelBinder(ExcelLimits limits)
         else
         {
             CheckRequired(plan, root, problems);
-            if (mode == JsonModelBinding.Exact && problems.Count < MaxProblems) FindUnused(root, contract.Root, "", problems);
+            if (mode == JsonModelBinding.Exact && problems.Count < MaxProblems)
+            {
+                var unused = new List<string>();
+                FindUnused(root, contract.Root, "", unused, MaxProblems);
+                problems.AddRange(unused.Select(name => $"The member '{name}' is not used by the template."));
+            }
         }
 
         if (problems.Count > 0)
@@ -115,18 +120,18 @@ internal sealed class JsonModelBinder(ExcelLimits limits)
         }
     }
 
-    // Members that nothing in the template reads: most often a misspelt column.
-    private static void FindUnused(JsonElement element, ModelContract.Node node, string path, List<string> problems)
+    /// <summary>Members that nothing in the template reads: most often a misspelt column. Lists up to <paramref name="most"/>.</summary>
+    internal static void FindUnused(JsonElement element, ModelContract.Node node, string path, List<string> names, int most)
     {
-        if (node.Whole || problems.Count >= MaxProblems) return;
+        if (node.Whole || names.Count >= most) return;
 
         if (node.Item is { } item)
         {
             if (element.ValueKind != JsonValueKind.Array) return;
             foreach (var entry in element.EnumerateArray())
             {
-                FindUnused(entry, item, path + "[]", problems);
-                if (problems.Count >= MaxProblems) return;
+                FindUnused(entry, item, path + "[]", names, most);
+                if (names.Count >= most) return;
             }
             return;
         }
@@ -135,9 +140,12 @@ internal sealed class JsonModelBinder(ExcelLimits limits)
         foreach (var member in element.EnumerateObject())
         {
             var name = path.Length == 0 ? member.Name : path + "." + member.Name;
-            if (!node.Children.TryGetValue(member.Name, out var child)) Add(problems, $"The member '{name}' is not used by the template.");
-            else FindUnused(member.Value, child, name, problems);
-            if (problems.Count >= MaxProblems) return;
+            if (!node.Children.TryGetValue(member.Name, out var child))
+            {
+                if (!names.Contains(name)) names.Add(name);
+            }
+            else FindUnused(member.Value, child, name, names, most);
+            if (names.Count >= most) return;
         }
     }
 

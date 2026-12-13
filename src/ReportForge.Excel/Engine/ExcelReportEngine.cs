@@ -95,11 +95,30 @@ internal sealed class ExcelReportEngine : IExcelReportEngine, IDisposable
         string reportPath, object? model, string? json, ExcelRenderOptions? options, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reportPath);
-        var timeout = options?.Timeout ?? _options.RenderTimeout;
-        if (timeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(options), "The time limit must be positive.");
+        var total = Stopwatch.StartNew();
+        var rendered = await RunAsync("render", options?.Timeout,
+            ct => WithModel(reportPath, model, json, options, null, ct, (template, resolved) => Build(template, resolved, options, ct)),
+            cancellationToken);
+
+        ExcelTelemetry.Rows.Record(rendered.Rows);
+        ExcelTelemetry.Cells.Record(rendered.Cells);
+        ExcelTelemetry.OutputBytes.Record(rendered.Buffer.Length);
+        _logger.LogDebug("Rendered an Excel report: {Rows} rows, {Cells} cells, {Bytes} bytes, {Milliseconds} ms.",
+            rendered.Rows, rendered.Cells, rendered.Buffer.Length, total.ElapsedMilliseconds);
+        return rendered.Buffer;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="work"/> in a render slot, for a limited time, and records how it ended. The work is
+    /// synchronous and cannot be interrupted from outside: the slot goes back only when it has really ended.
+    /// </summary>
+    internal async Task<T> RunAsync<T>(string operation, TimeSpan? timeoutOverride, Func<CancellationToken, T> work, CancellationToken cancellationToken)
+    {
+        var timeout = timeoutOverride ?? _options.RenderTimeout;
+        if (timeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(timeoutOverride), "The time limit must be positive.");
         cancellationToken.ThrowIfCancellationRequested();
 
-        using var activity = ExcelTelemetry.Source.StartActivity("ReportForge.Excel.Render");
+        using var activity = ExcelTelemetry.Source.StartActivity("ReportForge.Excel." + operation);
         var total = Stopwatch.StartNew();
         var outcome = "error";
         try
@@ -115,26 +134,26 @@ internal sealed class ExcelReportEngine : IExcelReportEngine, IDisposable
             // From here the slot belongs to the work, and goes back when the work ends.
             using var timer = new CancellationTokenSource(timeout);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timer.Token);
-            Task<Rendered> work;
+            Task<T> task;
             try
             {
-                work = Task.Run(() => RenderCore(reportPath, model, json, options, linked.Token), CancellationToken.None);
+                task = Task.Run(() => work(linked.Token), CancellationToken.None);
             }
             catch
             {
                 _slots.Release();
                 throw;
             }
-            _ = work.ContinueWith(static (finished, slots) =>
+            _ = task.ContinueWith(static (finished, slots) =>
             {
                 ((SemaphoreSlim)slots!).Release();
                 _ = finished.Exception;        // seen, so that a render nobody waits for any more cannot fault the finalizer thread
             }, _slots, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 
-            Rendered rendered;
+            T result;
             try
             {
-                rendered = await work.WaitAsync(linked.Token);
+                result = await task.WaitAsync(linked.Token);
             }
             catch (OperationCanceledException) when (timer.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
             {
@@ -142,14 +161,8 @@ internal sealed class ExcelReportEngine : IExcelReportEngine, IDisposable
                 throw new ReportExcelException(
                     $"Rendering took longer than the {timeout.TotalSeconds:0.#} seconds allowed, and was stopped.");
             }
-
-            ExcelTelemetry.Rows.Record(rendered.Rows);
-            ExcelTelemetry.Cells.Record(rendered.Cells);
-            ExcelTelemetry.OutputBytes.Record(rendered.Buffer.Length);
-            _logger.LogDebug("Rendered an Excel report: {Rows} rows, {Cells} cells, {Bytes} bytes, {Milliseconds} ms.",
-                rendered.Rows, rendered.Cells, rendered.Buffer.Length, total.ElapsedMilliseconds);
             outcome = "ok";
-            return rendered.Buffer;
+            return result;
         }
         catch (OperationCanceledException)
         {
@@ -189,19 +202,25 @@ internal sealed class ExcelReportEngine : IExcelReportEngine, IDisposable
         }
     }
 
-    private Rendered RenderCore(string reportPath, object? model, string? json, ExcelRenderOptions? options, CancellationToken ct)
+    /// <summary>
+    /// Finds the template, binds the model (reading JSON when given), and settles counts and limits before anything is
+    /// built. The JSON tree stays alive while <paramref name="use"/> runs. With a <paramref name="findingsMode"/>, JSON
+    /// that does not fit the template is not refused here: a tool reads the problems itself and shows all of them.
+    /// </summary>
+    internal T WithModel<T>(
+        string reportPath, object? model, string? json, ExcelRenderOptions? options, JsonModelBinding? findingsMode,
+        CancellationToken ct, Func<PreparedTemplate, ResolvedModel, T> use)
     {
         var template = _store.Get(reportPath, options?.Tenant);
         ct.ThrowIfCancellationRequested();
 
-        // The JSON tree must stay alive until the workbook is written.
         JsonDocument? document = null;
         try
         {
             var lenient = false;
             if (json is not null)
             {
-                var binding = options?.JsonBinding ?? JsonModelBinding.Complete;
+                var binding = findingsMode ?? options?.JsonBinding ?? JsonModelBinding.Complete;
                 var bytes = _json.ToBytes(json);
                 if (_registry.TryGet(reportPath, out var modelType))
                 {
@@ -212,8 +231,9 @@ internal sealed class ExcelReportEngine : IExcelReportEngine, IDisposable
                 {
                     document = _json.Parse(bytes);
                     model = document.RootElement;
-                    _json.Check(template.Plan, template.Contract, document.RootElement, binding);
-                    lenient = binding == JsonModelBinding.Lenient;
+                    // A tool that asks for findings reads the problems itself, and the model is bound as leniently as possible.
+                    if (findingsMode is null) _json.Check(template.Plan, template.Contract, document.RootElement, binding);
+                    lenient = findingsMode is not null || binding == JsonModelBinding.Lenient;
                 }
                 ct.ThrowIfCancellationRequested();
             }
@@ -221,28 +241,37 @@ internal sealed class ExcelReportEngine : IExcelReportEngine, IDisposable
             // Counts and limits are settled here, before any workbook exists.
             var resolved = _resolver.Resolve(template.Plan, model, lenient);
             ct.ThrowIfCancellationRequested();
-
-            var buffer = new LimitedMemoryStream(_limits.MaxOutputBytes);
-            try
-            {
-                _engine.Render(template.Bytes, template.Plan, resolved,
-                    new RenderSettings(_options.EvaluateFormulasOnSave, options?.DocumentTitle), buffer, ct);
-            }
-            catch
-            {
-                var limitReached = buffer.LimitReached;
-                buffer.Dispose();
-                // The library underneath may wrap the error that the full buffer raised.
-                if (limitReached) throw new ReportLimitExceededException("MaxOutputBytes", _limits.MaxOutputBytes + 1, _limits.MaxOutputBytes);
-                throw;
-            }
-            return new Rendered(buffer, resolved.LargestSheetRows, resolved.Cells);
+            return use(template, resolved);
         }
         finally
         {
             document?.Dispose();
         }
     }
+
+    private Rendered Build(PreparedTemplate template, ResolvedModel resolved, ExcelRenderOptions? options, CancellationToken ct)
+    {
+        var buffer = new LimitedMemoryStream(_limits.MaxOutputBytes);
+        try
+        {
+            _engine.Render(template.Bytes, template.Plan, resolved,
+                new RenderSettings(_options.EvaluateFormulasOnSave, options?.DocumentTitle), buffer, ct);
+        }
+        catch
+        {
+            var limitReached = buffer.LimitReached;
+            buffer.Dispose();
+            // The library underneath may wrap the error that the full buffer raised.
+            if (limitReached) throw new ReportLimitExceededException("MaxOutputBytes", _limits.MaxOutputBytes + 1, _limits.MaxOutputBytes);
+            throw;
+        }
+        return new Rendered(buffer, resolved.LargestSheetRows, resolved.Cells);
+    }
+
+    internal IExcelTemplateEngine TemplateEngine => _engine;
+    internal TemplateStore Templates => _store;
+    internal ExcelReportOptions Options => _options;
+    internal ExcelLimits Limits => _limits;
 
     private void RejectWhenLowOnMemory()
     {

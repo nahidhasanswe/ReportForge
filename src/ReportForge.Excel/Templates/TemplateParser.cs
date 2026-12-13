@@ -32,6 +32,28 @@ internal sealed partial class TemplateParser
         return new TemplatePlan(sheets, inventory);
     }
 
+    /// <summary>Whether a number format shows dates or numbers, judged outside quoted text and [brackets].</summary>
+    internal static SampleHint HintOf(string? format)
+    {
+        if (string.IsNullOrWhiteSpace(format) || format.Equals("General", StringComparison.OrdinalIgnoreCase) || format == "@")
+            return SampleHint.Text;
+
+        var inQuotes = false;
+        var inBrackets = false;
+        var plain = new System.Text.StringBuilder();
+        foreach (var c in format)
+        {
+            if (c == '"') inQuotes = !inQuotes;
+            else if (inQuotes) continue;
+            else if (c == '[') inBrackets = true;
+            else if (c == ']') inBrackets = false;
+            else if (!inBrackets) plain.Append(char.ToLowerInvariant(c));
+        }
+        var text = plain.ToString();
+        if (text.AsSpan().IndexOfAny("ymdhs") >= 0 && !text.Contains("e+") && !text.Contains("e-")) return SampleHint.Date;
+        return text.AsSpan().IndexOfAny("0#?") >= 0 ? SampleHint.Number : SampleHint.Text;
+    }
+
     private static string Address(IXLCell cell) => cell.Address.ToString(XLReferenceStyle.A1, includeSheet: true);
 
     private static SheetPlan AnalyseSheet(
@@ -215,7 +237,7 @@ internal sealed partial class TemplateParser
             }
         }
 
-        return ok ? new CellPlan(item.Cell.Address.RowNumber, item.Cell.Address.ColumnNumber, address, parts, format, whole) : null;
+        return ok ? new CellPlan(item.Cell.Address.RowNumber, item.Cell.Address.ColumnNumber, address, parts, format, whole, whole ? HintOf(format ?? item.Cell.Style.NumberFormat.Format) : SampleHint.Text) : null;
     }
 
     // Inside {{#Items}}, a name that starts with Items. is a field of the current item; anything else is read from the model.

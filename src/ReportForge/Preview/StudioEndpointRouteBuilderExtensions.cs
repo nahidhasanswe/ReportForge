@@ -24,7 +24,7 @@ public static class ReportForgeStudioEndpointRouteBuilderExtensions
 
         var group = endpoints.MapGroup(path).ExcludeFromDescription();
         group.AddEndpointFilter<StudioAccessFilter>();
-        StudioEndpoints.Map(group, "/" + path.Trim('/'));
+        StudioEndpoints.Map(group, "/" + path.Trim('/'), endpoints.ServiceProvider.GetServices<IStudioFormat>());
         return group;
     }
 }

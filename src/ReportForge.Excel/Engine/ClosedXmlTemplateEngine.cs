@@ -42,18 +42,31 @@ internal sealed class ClosedXmlTemplateEngine : IExcelTemplateEngine
     public void Render(byte[] template, TemplatePlan plan, ResolvedModel model, RenderSettings settings, Stream output,
         CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        using var workbook = Open(template);
-
-        foreach (var sheetPlan in plan.Sheets)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            RenderSheet(workbook.Worksheet(sheetPlan.Name), sheetPlan, model, cancellationToken);
-        }
-
-        Scrub(workbook, settings);
+        using var workbook = Build(template, plan, model, settings, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         workbook.SaveAs(output);
+    }
+
+    public XLWorkbook Build(byte[] template, TemplatePlan plan, ResolvedModel model, RenderSettings settings,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var workbook = Open(template);
+        try
+        {
+            foreach (var sheetPlan in plan.Sheets)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                RenderSheet(workbook.Worksheet(sheetPlan.Name), sheetPlan, model, cancellationToken);
+            }
+            Scrub(workbook, settings);
+            return workbook;
+        }
+        catch
+        {
+            workbook.Dispose();
+            throw;
+        }
     }
 
     // The workbook is sent to someone else: nothing about the person or the machine that made the template goes with it.

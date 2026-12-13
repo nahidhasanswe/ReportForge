@@ -29,6 +29,10 @@ internal sealed class ResolvedModel
     public long Cells { get; }
 
     public IReadOnlyList<object?> ItemsOf(RegionPlan region) => _items[region.Id];
+
+    /// <summary>The same model with each list cut to at most <paramref name="most"/> items, for previews. Counts and limits stay those of the whole.</summary>
+    public ResolvedModel Truncated(int most) => new(
+        Root, _items.Select(list => list.Count <= most ? list : list.Take(most).ToList()).ToArray(), LargestSheetRows, Cells, Lenient);
 }
 
 /// <summary>Matches a model to a template's plan and enforces the size limits.</summary>
