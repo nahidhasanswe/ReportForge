@@ -27,6 +27,8 @@
     <!-- Converters share paper sizes, temporary files and asset handling. -->
     <InternalsVisibleTo Include="AspNet.Core.ReportForge.Playwright" />
     <InternalsVisibleTo Include="AspNet.Core.ReportForge.Gotenberg" />
+    <!-- Excel reports share the path, tenant and studio checks. -->
+    <InternalsVisibleTo Include="AspNet.Core.ReportForge.Excel" />
     <InternalsVisibleTo Include="ReportForge.Gotenberg.Tests" />
     <None Include="build/AspNet.Core.ReportForge.targets" Pack="true" PackagePath="build/;buildTransitive/" />
     <!-- Beside build/, where the ReportForgeAddSkill target looks for it. -->

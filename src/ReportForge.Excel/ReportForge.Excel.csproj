@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>AspNet.Core.ReportForge.Excel</RootNamespace>
+    <AssemblyName>AspNet.Core.ReportForge.Excel</AssemblyName>
+    <PackageId>AspNet.Core.ReportForge.Excel</PackageId>
+    <Description>Excel (.xlsx) output for ReportForge, from .xlsx templates in the reports directory.</Description>
+    <PackageTags>$(PackageTags);excel;xlsx</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- MIT. Its dependencies were checked in the Phase 0 spike: all MIT or Apache-2.0, SixLabors.Fonts at 1.x (Apache-2.0).
+         Do not let SixLabors.Fonts reach 2.x, which has a split license. -->
+    <PackageReference Include="ClosedXML" Version="0.105.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ReportForge/ReportForge.csproj" />
+    <InternalsVisibleTo Include="ReportForge.Excel.Tests" />
+  </ItemGroup>
+</Project>
