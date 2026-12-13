@@ -7,7 +7,8 @@ namespace AspNet.Core.ReportForge.Data;
 internal static class DbDataReaderMapper
 {
     public static async Task<ExpandoObject> ReadAsync(
-        DbDataReader reader, string procedure, IReadOnlyList<ResultSet> resultSets, CancellationToken cancellationToken)
+        DbDataReader reader, string procedure, IReadOnlyList<ResultSet> resultSets, CancellationToken cancellationToken,
+        int? maxRowsPerSet = null)
     {
         var model = new ExpandoObject();
         IDictionary<string, object?> properties = model;
@@ -17,7 +18,7 @@ internal static class DbDataReaderMapper
         do
         {
             if (reader.FieldCount == 0) continue;
-            sets.Add(await RowsAsync(reader, procedure, cancellationToken));
+            sets.Add(await RowsAsync(reader, procedure, cancellationToken, maxRowsPerSet));
         }
         while (await reader.NextResultAsync(cancellationToken));
 
@@ -47,12 +48,15 @@ internal static class DbDataReaderMapper
         return model;
     }
 
-    private static async Task<List<ExpandoObject>> RowsAsync(DbDataReader reader, string procedure, CancellationToken cancellationToken)
+    private static async Task<List<ExpandoObject>> RowsAsync(
+        DbDataReader reader, string procedure, CancellationToken cancellationToken, int? maxRows)
     {
         var names = Names(reader);
         var rows = new List<ExpandoObject>();
         while (await reader.ReadAsync(cancellationToken))
         {
+            // One past the limit proves it is exceeded; the rest is never read into memory.
+            if (rows.Count >= maxRows) throw new ReportLimitExceededException("MaxRows", (long)maxRows.Value + 1, maxRows.Value);
             var row = new ExpandoObject();
             IDictionary<string, object?> values = row;
             for (var i = 0; i < names.Length; i++)

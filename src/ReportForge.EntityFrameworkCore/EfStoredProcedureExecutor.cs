@@ -8,11 +8,26 @@ using AspNet.Core.ReportForge.Security;
 
 namespace AspNet.Core.ReportForge.Data;
 
-internal sealed class EfStoredProcedureExecutor<TContext>(TContext db, ReportPathResolver paths) : IStoredProcedureExecutor
+/// <summary>An executor that can stop reading a result set at a limit, so that a report cannot load more than it may render.</summary>
+internal interface IRowLimitedProcedureExecutor
+{
+    Task<ExpandoObject> ExecuteAsync(string procedure, object? parameters, IReadOnlyList<ResultSet>? resultSets, int maxRowsPerSet,
+        CancellationToken cancellationToken);
+}
+
+internal sealed class EfStoredProcedureExecutor<TContext>(TContext db, ReportPathResolver paths) : IStoredProcedureExecutor, IRowLimitedProcedureExecutor
     where TContext : DbContext
 {
-    public async Task<ExpandoObject> ExecuteAsync(string procedure, object? parameters = null,
-        IReadOnlyList<ResultSet>? resultSets = null, CancellationToken cancellationToken = default)
+    public Task<ExpandoObject> ExecuteAsync(string procedure, object? parameters = null,
+        IReadOnlyList<ResultSet>? resultSets = null, CancellationToken cancellationToken = default) =>
+        ExecuteCoreAsync(procedure, parameters, resultSets, null, cancellationToken);
+
+    public Task<ExpandoObject> ExecuteAsync(string procedure, object? parameters, IReadOnlyList<ResultSet>? resultSets,
+        int maxRowsPerSet, CancellationToken cancellationToken) =>
+        ExecuteCoreAsync(procedure, parameters, resultSets, maxRowsPerSet, cancellationToken);
+
+    private async Task<ExpandoObject> ExecuteCoreAsync(string procedure, object? parameters,
+        IReadOnlyList<ResultSet>? resultSets, int? maxRowsPerSet, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(procedure);
 
@@ -30,7 +45,7 @@ internal sealed class EfStoredProcedureExecutor<TContext>(TContext db, ReportPat
             {
                 ProcedureParameters.Add(command, parameters);
                 await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-                return await DbDataReaderMapper.ReadAsync(reader, procedure, resultSets ?? [], cancellationToken);
+                return await DbDataReaderMapper.ReadAsync(reader, procedure, resultSets ?? [], cancellationToken, maxRowsPerSet);
             }
             catch (Exception ex) when (cancellationToken.IsCancellationRequested && ex is DbException or InvalidOperationException)
             {

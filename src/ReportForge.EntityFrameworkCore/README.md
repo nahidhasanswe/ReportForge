@@ -92,6 +92,23 @@ servers, files, messages) still makes its changes permanent; prefer a read-only 
 ## Licence
 MIT. Copyright (c) 2026 Nahid Hasan.
 
+## Excel reports from the database
+With the Excel package (`AddExcelReports()`), the same stored procedures and queries feed `.xlsx` templates:
+```csharp
+// A procedure named in Sales/Summary.sp.json; its result sets (Header, Lines, ...) are what the template reads.
+var xlsx = await excel.RenderExcelFromSpAsync(executor, "Sales/Summary.xlsx", new { Year = 2026 });
+
+// A procedure by name, with the result sets declared in code.
+var xlsx2 = await excel.RenderExcelFromProcedureAsync(executor, "dbo.usp_Summary", "Sales/Summary.xlsx",
+    new { Year = 2026 }, [ResultSet.Single("Header"), ResultSet.List("Lines")]);
+
+// A query: the rows are the list `Rows` in the template (`{{#Rows}}`), the header's members sit beside it.
+var xlsx3 = await db.Products.OrderBy(p => p.Name).ToExcelReportAsync(excel, "Products.xlsx", new { Title = "Stock" });
+```
+Reading stops one row past the engine's `MaxRows`, and the report is refused with `ReportLimitExceededException` instead of loading
+everything first. Queries run without change tracking and keep the context's global query filters. The render timeout also cancels the
+database call. Procedure names given in code must be identifiers (`name`, `schema.name`, or in square brackets).
+
 ## Keep background jobs in the database
 By default the background report queue forgets its jobs when the application stops. To keep them in your database:
 ```csharp

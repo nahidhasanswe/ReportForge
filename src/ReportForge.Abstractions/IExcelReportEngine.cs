@@ -35,6 +35,12 @@ public interface IExcelReportEngine
     Task<byte[]> RenderExcelAsync(string reportPath, object? model = null, ExcelRenderOptions? options = null,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The most rows the engine will render (<c>MaxRows</c>). Code that loads data for a report can stop there instead of
+    /// reading more than could be used. Engines that do not say report no limit.
+    /// </summary>
+    int MaxRows => int.MaxValue;
+
     /// <summary>Renders a report to a workbook using a JSON document as its model.</summary>
     /// <inheritdoc cref="RenderExcelAsync" path="/exception"/>
     Task<byte[]> RenderExcelFromJsonAsync(string reportPath, string json, ExcelRenderOptions? options = null,

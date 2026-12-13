@@ -6,6 +6,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.*" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.*" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="PdfPig" Version="0.1.16" />
     <PackageReference Include="xunit" Version="2.9.3" />
@@ -14,6 +15,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/ReportForge.EntityFrameworkCore/ReportForge.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../src/ReportForge.Playwright/ReportForge.Playwright.csproj" />
+    <ProjectReference Include="../../src/ReportForge.Excel/ReportForge.Excel.csproj" />
     <!-- Built first, started as a process by the crash test; nothing is referenced from it. -->
     <ProjectReference Include="../ReportForge.DurableCrashHost/ReportForge.DurableCrashHost.csproj" ReferenceOutputAssembly="false" />
     <Using Include="Xunit" />

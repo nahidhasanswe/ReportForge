@@ -269,6 +269,8 @@ internal sealed class ExcelReportEngine : IExcelReportEngine, IDisposable
     }
 
     internal IExcelTemplateEngine TemplateEngine => _engine;
+
+    int IExcelReportEngine.MaxRows => _limits.MaxRows;
     internal TemplateStore Templates => _store;
     internal ExcelReportOptions Options => _options;
     internal ExcelLimits Limits => _limits;
