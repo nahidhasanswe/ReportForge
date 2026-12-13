@@ -18,7 +18,9 @@ internal sealed class McpHost : IAsyncDisposable
 
     public string Url { get; private set; } = "";
 
-    public static async Task<McpHost> StartAsync(string environment = "Development")
+    public string Reports => Path.Combine(_temp.FullName, "Reports");
+
+    public static async Task<McpHost> StartAsync(string environment = "Development", bool writes = false, bool allowWritesOption = true)
     {
         var host = new McpHost();
         var reports = Directory.CreateDirectory(Path.Combine(host._temp.FullName, "Reports", "_Layouts")).Parent!.FullName;
@@ -47,7 +49,7 @@ internal sealed class McpHost : IAsyncDisposable
         });
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.Services.AddReportForge().AddPlaywrightPdfConverter().AddExcelReports().AddReportForgeMcp();
+        builder.Services.AddReportForge(o => o.StudioAllowEditing = writes).AddPlaywrightPdfConverter().AddExcelReports().AddReportForgeMcp(o => o.AllowWrites = writes && allowWritesOption);
         var app = host._app = builder.Build();
         app.MapReportForgeMcp();
         app.MapMcp("/applications-own-mcp"); // as an application with its own MCP server might
@@ -101,7 +103,7 @@ public sealed class McpTests
         var pdf = await Call(client, "render_pdf", new() { ["report"] = "Two.cshtml" });
         var verify = await Call(client, "verify_reports");
 
-        Assert.Equal(["list_reports", "render_excel", "render_html", "render_pdf", "verify_reports"], tools);
+        Assert.Equal(["edit_excel_cells", "list_reports", "read_excel_template", "render_excel", "render_html", "render_pdf", "upload_excel_template", "verify_reports"], tools);
         Assert.Contains("Two.cshtml", list.Text);
         Assert.Contains("first GIVEN", html.Text);
         Assert.Contains("\"pageCount\":2", pdf.Text);

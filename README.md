@@ -159,7 +159,7 @@ await excel.RenderExcelToStreamAsync("Sales/MonthlySummary.xlsx", response.Body,
   before they are opened: zip bombs, macros, external links and embedded objects are refused.
 - **Studio:** list, sheet preview, contract panel, sample generator, strict check and download, in `/report-studio`. With editing on (`StudioAllowEditing`, Development only) you can also **upload** a workbook: replace the open template, or add a new one.
 - **Background queue:** `.xlsx` reports queue like PDFs, with their own `ExcelTimeout`.
-- **CI and assistants:** `ReportVerifier` checks Excel reports strictly (and can compare with `Name.expected.xlsx`); the MCP server has `render_excel`.
+- **CI and assistants:** `ReportVerifier` checks Excel reports strictly (and can compare with `Name.expected.xlsx`); the MCP server has `render_excel`, and in Development (when switched on) tools to read, edit and upload Excel templates.
 - **Databases:** stored procedures and queries feed templates through the [EF Core package](src/ReportForge.EntityFrameworkCore/README.md).
 - **Large exports:** mark a template with `Name.xlsx.meta.json` containing `{ "mode": "stream" }` and export rows one at a time with flat memory.
 
@@ -415,6 +415,8 @@ builder.Services.AddReportForge(o => o.StudioAllowEditing = builder.Environment.
 > also drive the editor from a signed-in developer's browser.
 
 - Off by default, and ignored outside the Development environment, even with a policy.
+- The same switch lets the studio upload `.xlsx` files (replace an Excel template or add one; see [Excel](#excel)), and, with `AllowWrites`, lets
+  the MCP server's Excel tools change templates.
 - Edits and creates `.cshtml` and `.css` files; the preview updates when you save (Ctrl/Cmd+S).
 - `.razor` component source can be edited too: see [Editing components in the studio](#editing-components-in-the-studio).
 - A file changed elsewhere is never overwritten without asking. Every write is logged (user and path), including
@@ -452,7 +454,7 @@ right, and does not see files named by `srcset` or built by scripts. The demo ha
 ## AI coding assistants
 - `dotnet msbuild -t:ReportForgeAddSkill` copies a guide to writing reports into `.claude/skills/reportforge/`
   (`-p:ReportForgeSkillDirectory=...` for another place). Nothing is copied unless you run it.
-- `AspNet.Core.ReportForge.Mcp` lets an assistant render and check reports; see [its README](src/ReportForge.Mcp/README.md).
+- `AspNet.Core.ReportForge.Mcp` lets an assistant render and check reports, and (with `AllowWrites`, Development only) read, edit and upload Excel templates; see [its README](src/ReportForge.Mcp/README.md).
   The demo serves it at `/report-mcp`.
 
 ## Run

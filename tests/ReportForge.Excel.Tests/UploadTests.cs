@@ -42,6 +42,18 @@ public sealed class UploadTests : IAsyncLifetime
         return request;
     }
 
+    [Theory]
+    [InlineData("_Layouts/Hidden.xlsx")]
+    [InlineData("Sales/_Draft.xlsx")]
+    [InlineData("Sales/~$Lock.xlsx")]
+    public async Task A_place_that_is_never_a_report_is_refused(string path)
+    {
+        var response = await Upload(path, Template("x"));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.False(File.Exists(Path.Combine(_host.Root, path)));
+    }
+
     private Task<HttpResponseMessage> Upload(string path, byte[] body, string? version = null, bool header = true, StudioHost? host = null) =>
         (host ?? _host).Client.SendAsync(UploadRequest(path, body, version, header));
 

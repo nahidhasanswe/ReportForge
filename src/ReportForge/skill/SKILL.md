@@ -91,6 +91,7 @@ A report ending in `.xlsx` is an Excel template, not Razor. Build it in Excel (o
 - Text from data is always text: a value beginning with `=` is not a formula. Formulas belong in the template. Dates arrive in JSON as ISO-8601 text (`2026-12-13`) and become real dates in a cell formatted as a date.
 - The template is refused if it has macros, external links, embedded objects, form controls, data connections, pivot tables, slicers, or SVG/EMF/WMF images (use PNG or JPEG).
 - The sample JSON must have a value for every placeholder and no member that nothing reads: verification binds strictly.
+- To change a template through MCP (when the app has `AllowWrites`, `StudioAllowEditing` and Development): `read_excel_template` for the cells and `version`, `edit_excel_cells` to change them (placeholders are text such as `{{Customer}}`), then `render_excel` and `verify_reports`. `upload_excel_template` saves a whole workbook. If a write is refused, the message says why and nothing was changed.
 - Use `render_excel` (a description of the workbook: sheets, sizes, first rows as text) instead of `render_html` and `render_pdf`. The workbook is not returned: download it from the studio to open it in Excel.
 
 ## Check your work

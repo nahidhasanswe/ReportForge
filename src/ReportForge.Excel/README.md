@@ -73,22 +73,34 @@ when opened). Text with a lone surrogate is refused with `ReportModelException` 
 - **Studio:** `/report-studio` lists Excel reports, previews each sheet, shows which placeholders have values, generates a sample, runs a strict check and downloads the file. With template editing on (see below) it also uploads templates.
 - **Background queue:** `ReportJobSubmission.Format = ReportFormat.Excel` (the HTTP endpoints choose it from the `.xlsx` extension); `ReportQueueOptions.ExcelTimeout`.
 - **CI:** `ReportVerifier.VerifyAsync` binds under `Exact`, renders, validates the file, and looks for error cells and external content. `CompareGoldenFiles` compares with `{name}.expected.xlsx`.
-- **AI assistants:** the MCP server's `render_excel` describes the workbook as text.
+- **AI assistants:** the MCP server's `render_excel` describes the workbook as text. With `AllowWrites` (Development only) it can also read, edit and upload templates; see the MCP package's README.
 - **Databases:** `RenderExcelFromSpAsync`, `ToExcelReportAsync` and `ExportToExcelAsync` in the EF Core package.
 - **Telemetry:** an `ActivitySource` and a `Meter` named `ReportForge.Excel` (renders, outcomes, rows, cells, output size, queue time).
 
 ## Changing a template from the studio
-Excel has no editor in the studio: design the workbook in Excel and upload it. With `StudioAllowEditing = true` (Development only, the same switch as the
+Excel has no cell editor in the studio: design the workbook in Excel and upload it. With `StudioAllowEditing = true` (Development only, the same switch as the
 text editor, behind the same access checks) the studio shows **Replace .xlsx** for the open report and **Upload .xlsx** for a new one (or drop a file on the
 preview or the file list). A replace names the version you were looking at, so a template changed on disk meanwhile is not overwritten.
 
 A file is saved only if it passes the checks every template passes before it is opened (size, zip limits, macros, links to other files, embedded objects)
 and its placeholders parse; otherwise nothing is written and the problems are listed. Uploads are limited to `MaxTemplateBytes`, go through the render
 limits, and are logged with the user. There is no backup of the replaced file: keep templates in source control, or use **Download** first.
-Sidecars (`.sample.json`, `.xlsx.meta.json`) are not part of an upload.
+Sidecars (`.sample.json`, `.xlsx.meta.json`) are not part of an upload. **Download current** gives the template file itself, not a render of it.
+
+The refusal says what is wrong. A file that is an Apple Numbers document, an OpenDocument `.ods` or an old `.xls` under an `.xlsx` name is named as
+such (in Numbers use File > Export To > Excel). A path may not have a folder or file name starting with `_` or `.`, or a lock-file name (`~$...`):
+those are never reports.
+
+The preview is an approximation of how Excel shows the sheet: fills, fonts, borders, column widths, merged cells and frozen rows are drawn, and a
+workbook's own colour list (Numbers writes one) is honoured. Conditional formats, charts and images are not drawn.
+
+### Changing a template from an AI assistant
+The MCP package has `read_excel_template`, `edit_excel_cells` and `upload_excel_template`. They write only when `AddReportForgeMcp(o => o.AllowWrites = true)`,
+`StudioAllowEditing` and the Development environment are all set, they use the same checks and version rule as the studio, and a signed-in user with a
+tenant cannot use them. See the [MCP package's README](../ReportForge.Mcp/README.md#changing-excel-templates).
 
 ## Security
-- **Who can write templates:** a template is a file in your reports directory, as trusted as the application's own code. It is still
+- **Who can write templates:** only the studio upload and the MCP write tools do, both off unless editing is switched on and the application runs in Development. A template is a file in your reports directory, as trusted as the application's own code. It is still
   checked before it is opened: zip bombs (size, entry count, compression ratio), macros, external links, embedded objects, form
   controls, data connections, pivot tables, slicers and SVG, EMF and WMF images are refused, as is any DTD or external entity in its XML.
 - **Data cannot reach beyond the model:** a placeholder reads public properties, dictionary keys and JSON members, never methods,

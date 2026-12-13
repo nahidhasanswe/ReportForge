@@ -11,4 +11,11 @@ public sealed class ReportForgeMcpOptions
     /// Default: <c>false</c>, which keeps the endpoint to Development and this machine.
     /// </summary>
     public bool AllowOutsideDevelopment { get; set; }
+
+    /// <summary>
+    /// Lets the tools that change Excel templates (<c>edit_excel_cells</c>, <c>upload_excel_template</c>) write files.
+    /// They also need <c>StudioAllowEditing</c> and the Development environment, and <see cref="AllowOutsideDevelopment"/>
+    /// never turns them on. Default: <c>false</c>, which keeps every tool read-only.
+    /// </summary>
+    public bool AllowWrites { get; set; }
 }

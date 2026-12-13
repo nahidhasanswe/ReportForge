@@ -28,6 +28,7 @@ internal sealed partial class ExcelStudioFormat
         var ct = http.RequestAborted;
         try
         {
+            ExcelTemplateEditor.CheckPlace(path);
             var bytes = await ReadBodyAsync(http, engine.Limits.MaxTemplateBytes, ct);
             PreparedTemplate? prepared = null;
             var saved = await files.SaveTemplateAsync(path, bytes, replacing ? version : null,

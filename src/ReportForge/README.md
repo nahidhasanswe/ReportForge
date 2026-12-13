@@ -137,7 +137,7 @@ if (app.Environment.IsDevelopment()) app.MapReportForgeStudio();
 // app.MapReportForgeStudio().RequireAuthorization("Admins");
 ```
 Without a policy it answers only in Development and only to this machine (`StudioAllowRemoteAccess`, with `StudioHostNames` for any host name, opens it to
-others, for containers). `StudioAllowEditing` adds a template editor, in Development only. **Anyone who can edit
+others, for containers). `StudioAllowEditing` adds a template editor (and `.xlsx` upload, with the Excel package), in Development only. **Anyone who can edit
 templates can run code on the server.**
 
 **There is no sign-in:** any program or user on the machine can use the studio. Saving sample data does not overwrite

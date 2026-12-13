@@ -80,6 +80,7 @@ solution keep the shorter `ReportForge` names.
 | `Preview/Studio/` | The studio page (`index.html`) and the bundled Monaco editor |
 | `Queue/` | Background worker, job endpoints, in-memory job store, file blob store |
 | `Testing/ReportVerifier.cs` | Renders every report as a check, for CI |
+| `Testing/IReportFormatEditor.cs` | What the MCP write tools need from a format package (read, edit cells, upload); the Excel package implements it |
 | `ReportRazorHelper.cs` | The `@Report` helper: images, QR codes |
 | `build/AspNet.Core.ReportForge.targets` | Keeps `Reports/` out of the host build and copies it to the output |
 | `skill/SKILL.md` | Report writing guide for AI assistants |
@@ -101,13 +102,13 @@ solution keep the shorter `ReportForge` names.
 | `Templates/` | `TemplatePackageInspector` (zip bombs, macros, external links), `TemplateGrammar` and `TemplateParser` (placeholders, regions), `TemplateStore` (cache, paths, `.meta.json`), the catalog file kind |
 | `Binding/` | `ModelAccessor` (what a template may read), `JsonModelBinder` (`Complete`, `Exact`, `Lenient`), `ModelResolver` (row and cell limits), `CellValueWriter` (typed cells, no formula injection) |
 | `Engine/` | `ExcelReportEngine` (slots, timeout, limits, telemetry), `ClosedXmlTemplateEngine` (fills a template, repeats rows), `StreamingExcelWriter` (large exports, written part by part) |
-| `Studio/` | Preview, contract panel, sample builder and strict check behind the studio's Excel endpoints |
+| `Studio/` | Preview, contract panel, sample builder, strict check, template upload and download behind the studio's Excel endpoints; `ExcelTemplateEditor`, which the MCP write tools use |
 | `Testing/` | The checks `ReportVerifier` runs on Excel reports, the golden-file comparison, the MCP description |
 | `Configuration/` | `AddExcelReports`, `AddExcelReport<TModel>`, options and their validation |
 | `Diagnostics/` | Traces and metrics (`ReportForge.Excel`) |
 
 The Excel parts of other packages: `Excel` queue jobs in `src/ReportForge/Queue`, `RenderExcelFromSpAsync`, `ToExcelReportAsync` and
-`ExportToExcelAsync` in `src/ReportForge.EntityFrameworkCore/ExcelReportExtensions.cs`, `render_excel` in `src/ReportForge.Mcp`.
+`ExportToExcelAsync` in `src/ReportForge.EntityFrameworkCore/ExcelReportExtensions.cs`, `render_excel`, `read_excel_template`, `edit_excel_cells` and `upload_excel_template` in `src/ReportForge.Mcp`.
 
 ## `samples/ReportForge.DemoApp`
 

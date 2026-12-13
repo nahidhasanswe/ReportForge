@@ -3,7 +3,9 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
 using AspNet.Core.ReportForge.Security;
@@ -13,7 +15,7 @@ using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
 namespace AspNet.Core.ReportForge.Mcp;
 
-/// <summary>The tools. None of them writes anything; an assistant edits the files itself.</summary>
+/// <summary>The tools. Only edit_excel_cells and upload_excel_template write, and only when writes are switched on; an assistant edits other files itself.</summary>
 [McpServerToolType]
 internal sealed class ReportTools(
     IHttpContextAccessor http, IReportCatalog catalog, IReportEngine engine, ReportPathResolver paths,
@@ -134,12 +136,84 @@ internal sealed class ReportTools(
         catch (Exception ex) when (ex is not (OperationCanceledException or McpException))
         {
             // Template and data problems are what the assistant needs; anything else (paths, hosts, connection details) stays in the log.
-            if (ex is ReportCompilationException or ReportModelException) throw new McpException($"{ex.GetType().Name}: {ex.Message}");
+            if (ex is ReportCompilationException or ReportModelException or ReportExcelException or Preview.StudioFileException) throw new McpException($"{ex.GetType().Name}: {ex.Message}");
             logger.LogWarning(ex, "MCP tool {Tool} failed.", name);
             throw new McpException(http.HttpContext?.RequestServices.GetService(typeof(Microsoft.Extensions.Hosting.IHostEnvironment)) is Microsoft.Extensions.Hosting.IHostEnvironment { EnvironmentName: "Development" }
                 ? $"{ex.GetType().Name}: {ex.Message}"
                 : "The tool failed. See the server log.");
         }
+    }
+
+    [McpServerTool(Name = "read_excel_template", ReadOnly = true)]
+    [Description("Reads an Excel (.xlsx) template as it is on disk: its sheets, the cells that have content (text, or the formula), the placeholder count, " +
+        "and the version to give edit_excel_cells. Shows up to 500 cells. Works without the write switches.")]
+    public Task<object> ReadExcelTemplate(
+        [Description("Report path from list_reports, ending in .xlsx.")] string report,
+        CancellationToken cancellationToken = default) => Run(async () =>
+    {
+        var found = Find(report);
+        if (found.Format != ReportFormat.Excel) throw new McpException($"'{report}' is not an Excel report.");
+        return await Editor().ReadAsync(found, cancellationToken);
+    });
+
+    [McpServerTool(Name = "edit_excel_cells", ReadOnly = false, Destructive = true, Idempotent = false)]
+    [Description("Changes cells of an Excel template and saves it, only if the result passes the usual template checks; otherwise nothing is written and the problems are returned. " +
+        "Needs the version from read_excel_template: if the file changed since, the edit is refused. Each edit gives a sheet, a cell and exactly one of value (text, kept as text even if it starts with =), " +
+        "formula, or clear. A placeholder is text such as {{Customer}}. At most 200 edits. Saving rewrites the workbook, so parts the engine cannot keep (as in every render) are dropped. " +
+        "Needs writes switched on (AllowWrites, StudioAllowEditing, Development).")]
+    public Task<object> EditExcelCells(
+        [Description("Report path from list_reports, ending in .xlsx.")] string report,
+        [Description("The version from read_excel_template.")] string version,
+        [Description("The changes: [{\"sheet\":\"Summary\",\"cell\":\"B2\",\"value\":\"{{Customer}}\"}], or formula, or clear:true.")] CellEdit[] edits,
+        CancellationToken cancellationToken = default) => Run(async () =>
+    {
+        GuardWrite();
+        var found = Find(report);
+        if (found.Format != ReportFormat.Excel) throw new McpException($"'{report}' is not an Excel report.");
+        var result = await Editor().EditAsync(found, version, edits ?? [], cancellationToken);
+        logger.LogInformation("MCP edit_excel_cells: {UserId} edited {Path} ({Count} edits)", user.UserId ?? "anonymous", found.RelativePath, edits?.Length ?? 0);
+        return result;
+    });
+
+    [McpServerTool(Name = "upload_excel_template", ReadOnly = false, Destructive = true, Idempotent = false)]
+    [Description("Saves an .xlsx workbook, given as base64, as a new Excel template, or over an existing one when a version from read_excel_template is given. " +
+        "A new path that already exists is refused. The workbook must pass the usual template checks (no macros, links to other files, embedded objects) or nothing is written. " +
+        "Needs writes switched on (AllowWrites, StudioAllowEditing, Development).")]
+    public Task<object> UploadExcelTemplate(
+        [Description("Where it goes, relative to the reports folder, ending in .xlsx.")] string path,
+        [Description("The workbook's bytes, base64.")] string contentBase64,
+        [Description("The version from read_excel_template to replace that template; leave out for a new one.")] string? version = null,
+        CancellationToken cancellationToken = default) => Run(async () =>
+    {
+        GuardWrite();
+        var editor = Editor();
+        // Refused on length before it is decoded.
+        if (contentBase64 is null || contentBase64.Length > editor.MaxTemplateBytes / 3 * 4 + 8)
+            throw new McpException($"The workbook is larger than the {editor.MaxTemplateBytes:N0} bytes allowed for a template.");
+        byte[] bytes;
+        try { bytes = Convert.FromBase64String(contentBase64); }
+        catch (FormatException) { throw new McpException("contentBase64 is not valid base64."); }
+        // Replacing is for a listed Excel report; adding must not be a way to overwrite anything else.
+        if (!string.IsNullOrEmpty(version)) Find(path);
+        var result = await editor.UploadAsync(path, bytes, version, cancellationToken);
+        logger.LogInformation("MCP upload_excel_template: {UserId} saved {Path}", user.UserId ?? "anonymous", path);
+        return result;
+    });
+
+    private IReportFormatEditor Editor() => services.GetServices<IReportFormatEditor>().FirstOrDefault(e => e.Format == ReportFormat.Excel)
+        ?? throw new McpException("Excel reports need the Excel package: call AddExcelReports().");
+
+    // Writing files needs three switches and a caller without a tenant; AllowOutsideDevelopment never opens it.
+    private void GuardWrite()
+    {
+        if (!services.GetRequiredService<IOptions<ReportForgeMcpOptions>>().Value.AllowWrites)
+            throw new McpException("Writing is off. Set ReportForgeMcpOptions.AllowWrites to true (Development only).");
+        if (!services.GetRequiredService<IOptions<ReportForgeOptions>>().Value.StudioAllowEditing)
+            throw new McpException("Writing is off. Set ReportForgeOptions.StudioAllowEditing to true (Development only).");
+        if (!services.GetRequiredService<IHostEnvironment>().IsDevelopment())
+            throw new McpException("Templates can be changed through MCP only in the Development environment.");
+        if (user.Tenant is not null)
+            throw new McpException("Templates are shared by all tenants: a user with a tenant cannot change them.");
     }
 
     // Only what the catalog lists.
