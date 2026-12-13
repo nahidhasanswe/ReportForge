@@ -116,6 +116,21 @@ public sealed class ExportTests
     }
 
     [Fact]
+    public async Task A_line_break_in_text_is_written_the_same_on_every_platform()
+    {
+        await using var host = Host();
+
+        var bytes = await Export(host, [new { Name = "two\nlines", Price = 1m, When = new DateTime(2026, 1, 1) }]);
+
+        // The XML writer must not turn \n into the platform's line ending (\r\n on Windows): the file is the same everywhere.
+        using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(bytes));
+        using var sheet = new StreamReader(zip.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+        var xml = await sheet.ReadToEndAsync();
+        Assert.DoesNotContain('\r', xml);
+        Assert.Contains("two\nlines", xml);
+    }
+
+    [Fact]
     public async Task Characters_xml_cannot_hold_are_kept_apart_from_the_document()
     {
         await using var host = Host();

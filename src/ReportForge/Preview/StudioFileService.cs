@@ -296,6 +296,10 @@ internal sealed class StudioFileService(
             (path, prefix, extensions) = (path[ComponentPrefix.Length..], ComponentPrefix, ComponentExtensions);
         }
 
+        // Checked on what was asked for: Windows drops a trailing dot or space when it resolves a path ("Sales./R.xlsx" is "Sales/R.xlsx").
+        if (path.Replace('\\', '/').Split('/').Any(part => part is not ("." or "..") && (part.EndsWith('.') || part.EndsWith(' '))))
+            throw new StudioFileException(422, $"'{path}' is hidden, linked or has a name that is not allowed.");
+
         string relative;
         try
         {
