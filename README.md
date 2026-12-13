@@ -464,6 +464,10 @@ Requires the .NET 10 SDK (see `global.json`). From the repository root:
     dotnet test
     dotnet run --project samples/ReportForge.DemoApp   # then open http://localhost:5199/report-studio
 
+CI (GitHub Actions) runs the tests on Windows for every push and pull request. To run Ubuntu, macOS or all three, use
+Actions > CI > Run workflow and choose the systems. Only the Ubuntu job runs the SQL Server and Gotenberg tests, the LibreOffice check
+and packing.
+
 The demo also has /reports, /invoice.pdf and /ticket.pdf. Its plain HTML routes (`/invoice`) show no styles
 or images, because only the studio and the PDF converter serve report assets.
 

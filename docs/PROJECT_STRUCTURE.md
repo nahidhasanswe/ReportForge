@@ -13,7 +13,7 @@ ReportForge/
 ├── docs/                     this document
 ├── tools/pack.sh             builds all packages into artifacts/
 ├── tools/update-monaco.sh    rebuilds the bundled code editor
-├── .github/workflows/ci.yml  build, test and pack on Linux, Windows and macOS
+├── .github/workflows/ci.yml  build and test: Windows on every push and pull request; Linux, macOS or all three from Actions > CI > Run workflow
 ├── Dockerfile.tests          runs the tests on Linux
 ├── docker-compose.sqlserver.yml   SQL Server for stored procedure tests
 ├── docker-compose.gotenberg.yml   Gotenberg for its tests
@@ -153,8 +153,7 @@ Reports/
 
 ## Open items
 
-- Nothing is published to NuGet. CI is written but has never run: there is no remote.
-- Linux was last tested before the package split; later features are untested there.
+- CI runs Windows only by default. The vulnerable-package check runs on every system, but the SQL Server and Gotenberg tests, the LibreOffice check of the Excel demo workbook and packing run on Ubuntu only: choose `ubuntu` or `all` in Run workflow to include them.
 - PDF output can be streamed, but memory still grows with the size of the HTML and assets going into Chromium.
 - No source-generated JSON context. Native AOT is not claimed: MVC Razor does not support it.
 - Background jobs are held in memory by default. `AddReportForgeEfCoreJobStore` keeps their records in a database; with `durable: true` (SQL Server) the database is the queue and unfinished jobs run again after a restart or crash, but a job is printed twice if the application dies while it is being printed (not if it dies after the PDF is stored). There is no S3 or Azure blob store, so with several instances the PDFs need a shared `IReportBlobStore`.

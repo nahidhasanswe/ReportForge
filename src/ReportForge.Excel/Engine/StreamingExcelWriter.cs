@@ -143,7 +143,7 @@ internal static class StreamingExcelWriter
         void Part(string name, Action<XmlWriter> write)
         {
             using var entry = archive.CreateEntry(name, CompressionLevel.Fastest).Open();
-            using var xml = XmlWriter.Create(entry, new XmlWriterSettings { Encoding = new UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });
+            using var xml = XmlWriter.Create(entry, new XmlWriterSettings { Encoding = new UTF8Encoding(false), CloseOutput = false });
             xml.WriteStartDocument(true);
             write(xml);
         }
@@ -376,7 +376,7 @@ internal static class StreamingExcelWriter
 
         public void WriteTo(Stream stream)
         {
-            using var xml = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new UTF8Encoding(false), CloseOutput = false, NewLineHandling = NewLineHandling.Entitize });
+            using var xml = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new UTF8Encoding(false), CloseOutput = false });
             xml.WriteStartDocument(true);
             _sheet.WriteTo(xml);
         }

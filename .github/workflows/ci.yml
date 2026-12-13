@@ -4,6 +4,14 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Actions > CI > Run workflow. A push or a pull request runs Windows only; here you pick the systems.
+  workflow_dispatch:
+    inputs:
+      systems:
+        description: Which systems to run
+        type: choice
+        options: [windows, ubuntu, macos, all]
+        default: windows
 
 permissions:
   contents: read
@@ -13,7 +21,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # inputs.systems is empty for a push or a pull request, which gives Windows only.
+        os: ${{ fromJSON(inputs.systems == 'all' && '["ubuntu-latest","windows-latest","macos-latest"]' || format('["{0}-latest"]', inputs.systems || 'windows')) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -37,7 +46,6 @@ jobs:
 
       # A dependency with a known vulnerability fails the build. The list command itself always exits 0, so its text is read.
       - name: Check for vulnerable packages
-        if: runner.os == 'Linux'
         run: |
           dotnet list ReportForge.sln package --vulnerable --include-transitive 2>&1 | tee vulnerable.txt
           if grep -q "has the following vulnerable packages" vulnerable.txt; then echo "A package has a known vulnerability."; exit 1; fi
@@ -58,7 +66,8 @@ jobs:
           echo "REPORTFORGE_TEST_GOTENBERG=http://127.0.0.1:13000" >> "$GITHUB_ENV"
 
       - name: Test
-        run: dotnet test ReportForge.sln -c Release --no-build --logger trx
+        # One test project at a time: several of them start Chromium or measure time, and starve each other on a shared runner.
+        run: dotnet test ReportForge.sln -c Release --no-build --logger trx -maxcpucount:1
 
       # The checks in the tests read the file with the Open XML SDK and ClosedXML. A real spreadsheet program is the stricter reader.
       - name: Open the Excel demo workbook in LibreOffice
