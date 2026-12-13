@@ -290,4 +290,59 @@ public sealed class JsonBindingTests
         var items = contract.Root.Children["Items"].Item!;
         Assert.Equal(new[] { "Name", "Price", "Qty" }, items.Children.Keys.Order().ToArray());
     }
+
+    // ---- dates ---------------------------------------------------------------------------------------------------------
+
+    private static byte[] DateTemplate() => Templates.Sheet(ws =>
+    {
+        ws.Cell("A1").Value = "{{When}}"; ws.Cell("A1").Style.DateFormat.Format = "d mmm yyyy";
+        ws.Cell("A2").Value = "{{Plain}}";                                                     // General: stays text
+        ws.Cell("A3").Value = "{{Stamp:yyyy-mm-dd hh:mm}}";                                    // a format given in the placeholder
+        ws.Cell("A4").Value = "Due {{When}}";                                                  // inside text: stays text
+    });
+
+    [Fact]
+    public async Task An_ISO_date_in_JSON_becomes_a_real_date_in_a_cell_formatted_as_a_date_and_nowhere_else()
+    {
+        var json = """{"when":"2026-12-13","plain":"2026-12-13","stamp":"2026-12-13T14:30:00"}""";
+
+        using var wb = Templates.Open(await Render(json, JsonModelBinding.Complete, DateTemplate()));
+        var ws = wb.Worksheet("S");
+
+        Assert.Equal(ClosedXML.Excel.XLDataType.DateTime, ws.Cell("A1").DataType);
+        Assert.Equal(new DateTime(2026, 12, 13), ws.Cell("A1").GetDateTime());
+        Assert.Equal("d mmm yyyy", ws.Cell("A1").Style.DateFormat.Format);
+        Assert.Equal("13 Dec 2026", ws.Cell("A1").GetFormattedString());
+        Assert.Equal(ClosedXML.Excel.XLDataType.Text, ws.Cell("A2").DataType);
+        Assert.Equal(new DateTime(2026, 12, 13, 14, 30, 0), ws.Cell("A3").GetDateTime());
+        Assert.Equal("Due 2026-12-13", ws.Cell("A4").GetString());
+    }
+
+    [Theory]
+    [InlineData("13/12/2026")]
+    [InlineData("12/13/2026")]
+    [InlineData("December 13, 2026")]
+    [InlineData("2026-13-45")]
+    [InlineData("2026-12-13 and more")]
+    [InlineData("20261213")]
+    [InlineData("")]
+    public async Task Text_that_is_not_an_ISO_date_stays_text_even_in_a_date_cell(string value)
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize(new { when = value, plain = "x", stamp = "x" });
+
+        using var wb = Templates.Open(await Render(json, JsonModelBinding.Lenient, DateTemplate()));
+
+        Assert.NotEqual(ClosedXML.Excel.XLDataType.DateTime, wb.Worksheet("S").Cell("A1").DataType);
+    }
+
+    [Fact]
+    public async Task A_date_with_an_offset_follows_the_DateTimeOffset_policy()
+    {
+        var json = """{"when":"2026-12-13T23:30:00-05:00","plain":"x","stamp":"2026-12-13T23:30:00Z"}""";
+
+        using var wb = Templates.Open(await Render(json, JsonModelBinding.Complete, DateTemplate()));
+
+        Assert.Equal(new DateTime(2026, 12, 13, 23, 30, 0), wb.Worksheet("S").Cell("A1").GetDateTime());   // wall clock kept by default
+        Assert.Equal(new DateTime(2026, 12, 13, 23, 30, 0), wb.Worksheet("S").Cell("A3").GetDateTime());
+    }
 }

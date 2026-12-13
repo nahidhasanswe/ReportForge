@@ -113,6 +113,30 @@
   #status { margin-left: auto; color: var(--muted); font-size: 12px; }
   #previewBar { row-gap: 6px; }
 
+  /* Excel reports */
+  .xlOnly { display: none; }
+  body.excel .xlOnly { display: inline-flex; gap: 8px; align-items: center; }
+  body.excel .htmlOnly { display: none !important; }
+  #xlView { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--canvas); }
+  #xlTabs { display: flex; gap: 2px; padding: 6px 12px 0; overflow-x: auto; flex: none; }
+  #xlTabs button { border-radius: var(--r-sm) var(--r-sm) 0 0; border-bottom: 0; height: 28px; padding: 0 12px; background: var(--panel-2); color: var(--muted); white-space: nowrap; }
+  #xlTabs button[aria-selected="true"] { background: var(--panel); color: var(--text); font-weight: 600; }
+  #xlTabs button.hiddenSheet { font-style: italic; opacity: .65; }
+  #xl { flex: 1; min-height: 0; width: 100%; border: 0; background: #fff; border-top: 1px solid var(--line-strong); }
+  #xlNote { flex: none; }
+  #contract { flex: none; max-height: 38%; overflow: auto; border-top: 1px solid var(--line-strong); background: var(--panel); }
+  #contract summary { cursor: pointer; padding: 6px 14px; font-weight: 600; position: sticky; top: 0; background: var(--panel); }
+  #contract .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; padding: 0 14px 12px; }
+  #contract h3 { margin: 8px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  #contract ul { list-style: none; margin: 0; padding: 0; font: 12px/1.6 var(--mono); }
+  #contract li { padding: 1px 6px; border-radius: var(--r-sm); overflow-wrap: anywhere; }
+  #contract li[data-target], #contract li[data-cell] { cursor: pointer; }
+  #contract li[data-target]:hover, #contract li[data-cell]:hover, #contract li.on { background: var(--accent-soft); }
+  #contract li.bad, #contract li.error { color: var(--bad); }
+  #contract li.warn, #contract li.warning { color: var(--warn); }
+  #contract li.ok { color: var(--ok); }
+  #contract li small { color: var(--muted); font-family: var(--font); }
+
   /* Splitters */
   .split { background: var(--line); position: relative; }
   .split:hover, .split.dragging { background: var(--accent); }
@@ -294,11 +318,11 @@
 
 <section>
   <div class="bar" id="previewBar">
-    <div class="seg" role="group" aria-label="Preview type"><button id="modeHtml" class="on">HTML</button><button id="modePdf">PDF</button></div>
+    <div class="seg htmlOnly" role="group" aria-label="Preview type"><button id="modeHtml" class="on">HTML</button><button id="modePdf">PDF</button></div>
     <label id="tenantLabel" hidden title="Use the files in _Tenants/ where they exist">Tenant
       <select id="tenant"></select>
     </label>
-    <label>Paper
+    <label class="htmlOnly">Paper
       <select id="paper">
         <option value="auto" selected>Auto (from CSS)</option>
         <option value="210mm,15mm">A4</option>
@@ -308,10 +332,19 @@
         <option value="100%,0">Full width</option>
       </select>
     </label>
-    <label>Zoom
+    <label class="htmlOnly">Zoom
       <select id="zoom"><option value="fit" selected>Fit width</option><option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option><option value="1.25">125%</option><option value="1.5">150%</option></select>
     </label>
-    <label title="Applies to PDF output; the HTML preview never runs scripts"><input id="scripts" type="checkbox"> PDF scripts</label>
+    <label class="htmlOnly" title="Applies to PDF output; the HTML preview never runs scripts"><input id="scripts" type="checkbox"> PDF scripts</label>
+    <span class="xlOnly" id="xlTools">
+      <button id="xlSample" title="Fill the sample box with the names this template uses. Nothing is saved until you save it.">Generate sample</button>
+      <button id="xlCheck" title="Run the checks CI runs: exact names, a valid file, no formulas that give errors">Check strict</button>
+    </span>
+    <span class="xlOnly" id="xlChoice" hidden>Sample has text:
+      <button id="xlMerge" title="Add only the members the sample lacks">Merge</button>
+      <button id="xlReplace" title="Replace the sample with a new skeleton">Replace</button>
+      <button id="xlCancel">Cancel</button>
+    </span>
     <button id="refresh" aria-label="Refresh preview" title="Refresh preview"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg><span class="lbl">Refresh</span></button>
     <button id="download" aria-label="Download PDF" title="Download PDF"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg><span class="lbl">Download PDF</span></button>
     <span id="status" role="status"></span>
@@ -321,9 +354,23 @@
     <div id="empty" class="empty"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg><h2>Pick a report</h2><p>Choose a report on the left to preview it here.</p></div>
     <!-- No allow-scripts: report content can never run code in the studio. -->
     <iframe id="sheet" sandbox="allow-same-origin" title="HTML preview"></iframe>
+    <div id="xlView" hidden>
+      <div id="xlTabs" role="tablist" aria-label="Sheets"></div>
+      <!-- No allow-scripts, so nothing in the preview can run. Same-origin only lets this page outline and scroll to a cell. -->
+      <iframe id="xl" sandbox="allow-same-origin" title="Excel preview"></iframe>
+      <div id="xlNote" class="note" role="status"></div>
+    </div>
     <iframe id="pdf" title="PDF preview" hidden></iframe>
     <div id="error" hidden></div>
   </div>
+  <details id="contract" open hidden>
+    <summary>Contract <span id="contractSummary" class="note" style="border:0;padding:0;background:none"></span></summary>
+    <div class="cols">
+      <div><h3>Placeholders</h3><ul id="cPlaceholders"></ul></div>
+      <div><h3>Unused sample members</h3><ul id="cUnused"></ul><h3>Repeating regions</h3><ul id="cRegions"></ul></div>
+      <div><h3>Problems</h3><ul id="cProblems"></ul><h3 id="strictHeading" hidden>Strict</h3><ul id="cStrict"></ul></div>
+    </div>
+  </details>
 </section>
 </main>
 
@@ -532,13 +579,17 @@
   // A component report is a name for compiled code; its source, if the studio may edit it, is a separate file.
   const isSource = path => path.startsWith('~components/');
   const isComponent = path => /\.razor$/i.test(path) && !isSource(path);
-  const fileFor = report => isComponent(report) ? sources[report] : report;
+  const formatOf = path => reports.find(r => r.relativePath === path)?.format ?? 'html';
+  const isExcel = path => formatOf(path) === 'excel';
+  // A workbook is designed in Excel: it has no text source to open here.
+  const fileFor = report => isExcel(report) ? undefined : isComponent(report) ? sources[report] : report;
   const folderLabel = folder => folder.replace(/^~components/, 'Component source').replace(/\/$/, '');
   const isDirty = tab => tab.model.getValue() !== tab.saved;
 
   // Small line icons for the tree; built from path data, never from markup.
   const ICONS = {
     file: ['M6 3h9l4 4v14H6z', 'M14 3v5h5'],
+    sheet: ['M4 4h16v16H4z', 'M4 10h16M4 15h16M10 4v16'],
     style: ['M5 4h14v16H5z', 'M9 9h6M9 13h6'],
     component: ['M8 8 4 12l4 4M16 8l4 4-4 4M13 6l-2 12'],
     chevron: ['m6 9 6 6 6-6'],
@@ -556,7 +607,7 @@
     }
     return svg;
   }
-  const iconFor = path => /\.css$/i.test(path) ? 'style' : /\.razor$/i.test(path) ? 'component' : 'file';
+  const iconFor = path => /\.xlsx$/i.test(path) ? 'sheet' : /\.css$/i.test(path) ? 'style' : /\.razor$/i.test(path) ? 'component' : 'file';
   const collapsed = new Set();       // folders the user folded away (a search shows everything)
 
   // Editing shows every editable file; otherwise just the reports.
@@ -566,12 +617,14 @@
         // Component reports are listed under their report names too.
         .concat(reports.filter(r => isComponent(r.relativePath))
           .map(r => ({ path: r.relativePath, label: nameOf(r.relativePath), report: r })))
+        .concat(reports.filter(r => r.format === 'excel')
+          .map(r => ({ path: r.relativePath, label: nameOf(r.relativePath), report: r })))
       : reports.map(r => ({ path: r.relativePath, label: r.displayName, report: r }));
   }
 
   async function openEntry(entry) {
     if (entry.report) await select(entry.path);
-    if (editing) await openSource(entry.path);
+    if (editing && !isExcel(entry.path)) await openSource(entry.path);
   }
 
   function drawTree() {
@@ -598,7 +651,7 @@
         }
       }
       if (folded) continue;
-      const selected = editing && !isComponent(entry.path) ? entry.path === active
+      const selected = editing && !isComponent(entry.path) && !isExcel(entry.path) ? entry.path === active
         : entry.path === current;
       const button = element('button', 'report' + (selected ? ' on' : ''));
       button.dataset.path = entry.path;
@@ -620,6 +673,7 @@
     if (refocus) tree.querySelector(`[data-folder="${CSS.escape(refocus)}"]`)?.focus();
     $('empty').hidden = !!current;
     $('searchClear').hidden = !query;
+    applyKind();
   }
 
   // Arrow keys move through the list.
@@ -792,6 +846,7 @@
 
   async function render() {
     if (!current || shown !== current) return;
+    if (isExcel(current)) return renderExcel();
     running?.abort();
     const controller = running = new AbortController();
     const format = mode;
@@ -822,13 +877,268 @@
     }
   }
 
+
+  // ---- Excel reports -------------------------------------------------------------------------------------------------
+  // The server answers with the sheets as encoded HTML, and what the template reads. The preview is a picture: it cannot run
+  // anything (the frame has no scripts), and everything this page builds from the answer is set as text.
+  let xl = null, xlSheet = null, xlStamp = 0, xlShownStamp = -1, xlShownSheet = null, strict = null, xlGoto = null;
+  const xlScroll = new Map();
+
+  function applyKind() {
+    const excel = !!current && isExcel(current);
+    document.body.classList.toggle('excel', excel);
+    $('xlView').hidden = !excel;
+    $('contract').hidden = !excel;
+    $('sheet').hidden = excel || mode !== 'html';
+    $('pdf').hidden = excel || mode !== 'pdf';
+    const label = excel ? 'Download .xlsx' : 'Download PDF';
+    $('download').querySelector('.lbl').textContent = label;
+    $('download').setAttribute('aria-label', label);
+    $('download').title = label;
+    if (!excel) $('xlChoice').hidden = true;
+  }
+
+  const letters = n => { let s = ''; for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s; return s; };
+  const columnNumber = text => [...text].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0);
+  function parseAddress(address) {
+    const bang = address.lastIndexOf('!');
+    const match = /^([A-Z]+)(\d+)$/.exec(address.slice(bang + 1));
+    return match ? { sheet: address.slice(0, bang), column: columnNumber(match[1]), row: Number(match[2]) } : null;
+  }
+
+  async function renderExcel() {
+    running?.abort();
+    const controller = running = new AbortController();
+    $('status').textContent = 'Rendering…';
+    const started = performance.now();
+    try {
+      const response = await api('api/render',
+        { report: current, json: $('json').value, format: 'html', enableJavaScript: false, tenant: $('tenant').value || null }, controller.signal);
+      const payload = await response.json();
+      if (controller !== running) return;
+      xl = payload;
+      xlStamp++;
+      strict = null;
+      if (!xl.sheets.some(s => s.name === xlSheet)) xlSheet = (xl.sheets.find(s => !s.hidden) ?? xl.sheets[0])?.name ?? null;
+      drawExcel();
+      $('error').hidden = true;
+      setDiagnostics([]);
+      $('status').textContent = `Rendered in ${Math.round(performance.now() - started)} ms`;
+    } catch (error) {
+      // A newer preview of the same report replaced this one: its answer is on the way.
+      if (error.name === 'AbortError' || controller !== running || error.details?.type === 'superseded') return;
+      showError(error);
+      $('status').textContent = 'Failed';
+    }
+  }
+
+  function drawExcel() {
+    const tabs = $('xlTabs');
+    tabs.replaceChildren(...xl.sheets.map(sheet => {
+      const tab = element('button', sheet.hidden ? 'hiddenSheet' : '', sheet.name + (sheet.hidden ? ' (hidden)' : ''));
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-selected', String(sheet.name === xlSheet));
+      if (sheet.hidden) tab.title = 'Hidden sheet. It is not shown here, but it is in the file.';
+      tab.onclick = () => { xlSheet = sheet.name; drawExcel(); };
+      return tab;
+    }));
+    showSheet();
+    drawContract();
+  }
+
+  function frameDocument(sheet) {
+    // The server's css and html are built from encoded text and fixed properties; the policy below blocks everything else.
+    const own = 'body{margin:8px;background:#fff}td.hl{outline:3px solid #f59e0b;outline-offset:-2px}td{cursor:default}';
+    const body = sheet.hidden
+      ? '<p style="font:13px sans-serif;color:#666">This sheet is hidden. It is not shown here, but it is in the file.</p>'
+      : sheet.html;
+    return '<!DOCTYPE html><html><head><meta charset="utf-8">'
+      + '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">'
+      // No closing body or html tags: this page must not contain them (see the end of the file), and HTML does not need them.
+      + `<style>${xl.css}${own}</style></head><body>${body}`;
+  }
+
+  function showSheet() {
+    const sheet = xl.sheets.find(s => s.name === xlSheet);
+    const frame = $('xl');
+    if (!sheet) { frame.srcdoc = ''; $('xlNote').textContent = ''; return Promise.resolve(); }
+    const notes = ['Approximate preview. Download to see it in Excel.'];
+    if (sheet.truncated) notes.push(`Showing ${sheet.shownRows.toLocaleString()} of ${sheet.rows.toLocaleString()} rows.`);
+    notes.push(...(sheet.notes ?? []));
+    notes.push('Charts, images, conditional formatting and data validation are not shown.');
+    $('xlNote').textContent = notes.join(' ');
+
+    if (xlShownStamp === xlStamp && xlShownSheet === xlSheet) return Promise.resolve();
+    if (xlShownSheet) xlScroll.set(xlShownSheet, frame.contentWindow?.scrollY || 0);
+    xlShownStamp = xlStamp;
+    xlShownSheet = xlSheet;
+    return new Promise(resolve => {
+      frame.onload = () => {
+        frame.contentWindow.scrollTo(0, xlScroll.get(sheet.name) || 0);
+        frame.contentDocument.addEventListener('click', event => {
+          const cell = event.target.closest?.('td');
+          if (cell) selectCell(`${sheet.name}!${letters(Number(cell.dataset.c))}${cell.parentElement.dataset.r}`);
+        });
+        resolve();
+      };
+      frame.srcdoc = frameDocument(sheet);
+    });
+  }
+
+  // From the contract to the cell: switch to its sheet, outline the cell and bring it into view.
+  async function goTo(target) {
+    const at = target && parseAddress(target);
+    if (!at) return;
+    if (xlSheet !== at.sheet) { xlSheet = at.sheet; drawExcel(); }
+    await showSheet();
+    const doc = $('xl').contentDocument;
+    doc.querySelectorAll('td.hl').forEach(td => td.classList.remove('hl'));
+    const row = doc.querySelector(`tr[data-r="${at.row}"]`);
+    // A cell inside a merged range is drawn by the range's first cell.
+    const cell = row && [...row.children].filter(td => Number(td.dataset.c) <= at.column).pop();
+    cell?.classList.add('hl');
+    cell?.scrollIntoView({ block: 'center', inline: 'center' });
+    markContract(target);
+  }
+
+  // From the cell to the contract: the placeholders that put a value there.
+  function selectCell(address) {
+    $('xl').contentDocument.querySelectorAll('td.hl').forEach(td => td.classList.remove('hl'));
+    const at = parseAddress(address);
+    $('xl').contentDocument.querySelector(`tr[data-r="${at.row}"] td[data-c="${at.column}"]`)?.classList.add('hl');
+    const found = markContract(address);
+    $('status').textContent = found.length ? `${address.slice(address.lastIndexOf('!') + 1)}: ${found.join(', ')}` : '';
+  }
+
+  function markContract(target) {
+    const names = [];
+    for (const li of $('cPlaceholders').children) {
+      const on = li.dataset.target === target;
+      li.classList.toggle('on', on);
+      if (on) { names.push(li.dataset.path); li.scrollIntoView({ block: 'nearest' }); }
+    }
+    return names;
+  }
+
+  function list(id, items, build) {
+    const ul = $(id);
+    ul.replaceChildren(...(items.length ? items.map(build) : [element('li', '', 'None')]));
+    if (!items.length) ul.firstChild.style.opacity = .6;
+  }
+
+  function drawContract() {
+    const contract = xl.contract;
+    const unresolved = contract.placeholders.filter(p => !p.resolved).length;
+    $('contractSummary').textContent =
+      `${contract.placeholders.length} placeholders, ${unresolved} without a value, ${contract.unusedJsonMembers.length} unused members`;
+
+    list('cPlaceholders', contract.placeholders, p => {
+      const li = element('li', p.resolved ? '' : 'bad');
+      li.dataset.path = p.path;
+      li.append(p.path + ' ', element('small', '', p.cell));
+      if (p.target) { li.dataset.target = p.target; li.onclick = () => goTo(p.target); }
+      return li;
+    });
+    list('cUnused', contract.unusedJsonMembers, name => element('li', 'warn', name));
+    list('cRegions', contract.regions, r => {
+      const li = element('li', r.items ? '' : 'warn', `${r.name}: ${r.items.toLocaleString()} item${r.items === 1 ? '' : 's'} `);
+      li.append(element('small', '', `${r.sheet} rows ${r.rows}`));
+      return li;
+    });
+    drawProblems('cProblems', xl.problems);
+    drawStrict();
+  }
+
+  function drawProblems(id, problems) {
+    list(id, problems, problem => {
+      const li = element('li', problem.severity, (problem.cell ? problem.cell + ' ' : '') + problem.message);
+      // Problems name the template's cell; the placeholder knows where its value landed.
+      const placed = xl.contract.placeholders.find(p => p.cell === problem.cell && p.target);
+      if (placed) { li.dataset.cell = problem.cell; li.onclick = () => goTo(placed.target); }
+      return li;
+    });
+  }
+
+  function drawStrict() {
+    $('strictHeading').hidden = !strict;
+    $('cStrict').replaceChildren();
+    if (!strict) return;
+    $('strictHeading').textContent = strict.ok ? 'Strict: passed' : 'Strict: failed';
+    if (strict.findings.length) drawProblems('cStrict', strict.findings);
+    else $('cStrict').append(element('li', 'ok', 'No findings'));
+  }
+
+  $('xlCheck').onclick = async () => {
+    if (!current || shown !== current) return;
+    const path = current;
+    $('status').textContent = 'Checking…';
+    try {
+      const result = await (await api('api/excel/check',
+        { report: path, json: $('json').value, format: 'html', enableJavaScript: false, tenant: $('tenant').value || null })).json();
+      if (path !== current || !xl) return;
+      strict = result;
+      drawStrict();
+      $('contract').open = true;
+      $('status').textContent = result.ok ? 'Strict check passed' : `Strict check found ${result.findings.filter(f => f.severity === 'error').length} error(s)`;
+    } catch (error) {
+      if (path !== current) return;
+      showError(error);
+      $('status').textContent = 'Failed';
+    }
+  };
+
+  async function generateSample(merge) {
+    $('xlChoice').hidden = true;
+    const path = current;
+    try {
+      const result = await (await api('api/excel/sample',
+        { report: path, json: merge ? $('json').value : null, format: 'html', enableJavaScript: false, tenant: $('tenant').value || null })).json();
+      if (path !== current) return;
+      $('json').value = result.json;
+      $('json').oninput();            // an unsaved edit, like any other: saving is the user's choice
+      toast('Sample generated. Save it to keep it.');
+    } catch (error) {
+      if (path !== current) return;
+      showError(error);
+    }
+  }
+  $('xlSample').onclick = () => {
+    if (!current || shown !== current) return;
+    const text = $('json').value.trim();
+    if (!text || text === '{}') generateSample(false);
+    else $('xlChoice').hidden = false;
+  };
+  $('xlMerge').onclick = () => generateSample(true);
+  $('xlReplace').onclick = () => generateSample(false);
+  $('xlCancel').onclick = () => { $('xlChoice').hidden = true; };
+
+  async function downloadExcel(path) {
+    $('status').textContent = 'Creating workbook…';
+    try {
+      const response = await api('api/excel/download',
+        { report: path, json: $('json').value, format: 'html', enableJavaScript: false, tenant: $('tenant').value || null });
+      const url = URL.createObjectURL(await response.blob());
+      const link = element('a');
+      link.href = url;
+      link.download = nameOf(path).replace(/\.xlsx$/i, '') + '.xlsx';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      $('status').textContent = 'Workbook downloaded';
+    } catch (error) {
+      if (path !== current) return;
+      showError(error);
+      $('status').textContent = 'Failed';
+    }
+  }
+
   function showError(error) {
     const box = $('error');
-    const titles = { compile: 'Template error', model: 'Model error', runtime: 'Error while rendering', pdf: 'PDF error' };
+    const titles = { compile: 'Template error', template: 'Template error', model: 'Model error', runtime: 'Error while rendering', pdf: 'PDF error',
+      limit: 'Limit reached', busy: 'Server busy', excel: 'Excel error' };
     box.replaceChildren(element('h2', '', titles[error.details?.type] ?? 'Request failed'), element('pre', '', error.message));
     setDiagnostics(error.details?.diagnostics ?? []);
     for (const d of error.details?.diagnostics ?? []) {
-      box.append(element('pre', '', `${d.file ?? ''} (line ${d.line}, column ${d.column})\n${d.message}`));
+      box.append(element('pre', '', d.line ? `${d.file ?? ''} (line ${d.line}, column ${d.column})\n${d.message}` : d.message));
       if (editing && files.includes(d.file)) {
         const open = element('button', '', `Open ${nameOf(d.file)} at line ${d.line}`);
         open.onclick = () => openFile(d.file, d.line);
@@ -974,6 +1284,7 @@
   async function download() {
     if (!current || shown !== current) return;
     const path = current;
+    if (isExcel(path)) return downloadExcel(path);
     $('status').textContent = 'Creating PDF…';
     try {
       const response = await api('api/render',

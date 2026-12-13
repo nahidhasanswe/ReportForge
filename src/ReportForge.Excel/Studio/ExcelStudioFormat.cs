@@ -85,7 +85,7 @@ internal sealed class ExcelStudioFormat(ExcelReportEngine engine, ILoggerFactory
                 sheets,
                 contract = new
                 {
-                    placeholders = built.Report.Placeholders.Select(p => new { path = p.Path, cell = p.Cell, kind = p.Kind, region = p.Region, resolved = p.Resolved }),
+                    placeholders = built.Report.Placeholders.Select(p => new { path = p.Path, cell = p.Cell, target = p.Target, kind = p.Kind, region = p.Region, resolved = p.Resolved }),
                     unusedJsonMembers = built.Report.UnusedMembers,
                     regions = built.Report.Regions.Select(r => new { name = r.Name, sheet = r.Sheet, rows = r.Rows, items = r.Items }),
                 },

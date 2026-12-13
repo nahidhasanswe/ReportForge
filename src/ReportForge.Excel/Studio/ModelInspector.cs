@@ -2,7 +2,13 @@ using System.Text.Json;
 
 namespace AspNet.Core.ReportForge.Excel;
 
-internal sealed record PlaceholderStatus(string Path, string Cell, string Kind, string? Region, bool Resolved);
+/// <param name="Path">The name as the template writes it.</param>
+/// <param name="Cell">Where the placeholder is in the template.</param>
+/// <param name="Target">Where its first value lands in the built workbook, since lists move the rows below them. Null when nothing is written.</param>
+/// <param name="Kind">scalar, field or item.</param>
+/// <param name="Region">The list it is in, if any.</param>
+/// <param name="Resolved">Whether the model has a value for it.</param>
+internal sealed record PlaceholderStatus(string Path, string Cell, string? Target, string Kind, string? Region, bool Resolved);
 internal sealed record RegionStatus(string Name, string Sheet, string Rows, int Items);
 internal sealed record Finding(string Severity, string Code, string? Cell, string Message);
 
@@ -22,16 +28,23 @@ internal static class ModelInspector
 
         foreach (var sheet in template.Plan.Sheets)
         {
-            foreach (var cell in sheet.Scalars) Check(report, cell, model.Root, null, null);
+            // Each list adds its items' rows and takes away its marker rows and template rows.
+            var added = sheet.Regions.Select(r => model.ItemsOf(r).Count * r.ItemRows - (r.ItemRows + 2)).ToArray();
+            int Shifted(int row) => row + Enumerable.Range(0, added.Length).Where(j => sheet.Regions[j].EndRow < row).Sum(j => added[j]);
 
-            foreach (var region in sheet.Regions)
+            foreach (var cell in sheet.Scalars) Check(report, cell, model.Root, null, null, Shifted(cell.Row));
+
+            for (var j = 0; j < sheet.Regions.Count; j++)
             {
+                var region = sheet.Regions[j];
                 var items = model.ItemsOf(region);
+                var first = region.StartRow + Enumerable.Range(0, j).Sum(i => added[i]);
                 report.Regions.Add(new RegionStatus(region.Name, region.Sheet, $"{region.StartRow + 1}:{region.EndRow - 1}", items.Count));
                 if (items.Count == 0)
                     Add(report, new Finding("warning", "empty-region", $"{region.Sheet}!A{region.StartRow}", $"The list '{region.Name}' has no items."));
 
-                foreach (var cell in region.Cells) Check(report, cell, model.Root, items, region);
+                foreach (var cell in region.Cells)
+                    Check(report, cell, model.Root, items, region, items.Count == 0 ? null : first + (cell.Row - region.StartRow - 1));
             }
         }
 
@@ -42,7 +55,7 @@ internal static class ModelInspector
         return report;
     }
 
-    private static void Check(ModelReport report, CellPlan cell, object? root, IReadOnlyList<object?>? items, RegionPlan? region)
+    private static void Check(ModelReport report, CellPlan cell, object? root, IReadOnlyList<object?>? items, RegionPlan? region, int? renderedRow)
     {
         foreach (var hole in cell.Parts.OfType<HolePart>())
         {
@@ -60,10 +73,18 @@ internal static class ModelInspector
                 resolved = ModelAccessor.TryGet(root, hole.Path, out var value, out _) && value is not null;
             }
 
-            report.Placeholders.Add(new PlaceholderStatus(path, cell.Address, kind, region?.Name, resolved));
+            report.Placeholders.Add(new PlaceholderStatus(path, cell.Address, renderedRow is { } row ? Target(cell, row) : null, kind, region?.Name, resolved));
             if (!resolved)
                 Add(report, new Finding("error", "unresolved-placeholder", cell.Address, $"No value for '{path}'."));
         }
+    }
+
+    // "Sheet!B4" with the row it has in the built workbook.
+    private static string Target(CellPlan cell, int row)
+    {
+        var bang = cell.Address.LastIndexOf('!');
+        var column = new string(cell.Address[(bang + 1)..].TakeWhile(char.IsLetter).ToArray());
+        return cell.Address[..(bang + 1)] + column + row;
     }
 
     private static void Add(ModelReport report, Finding finding)

@@ -12,7 +12,7 @@ namespace AspNet.Core.ReportForge.Excel;
 /// style assigned (copying ranges was several times slower); then formula ranges that covered the template rows are
 /// widened and conditional formats re-pointed at the whole block.
 /// </summary>
-internal sealed class ClosedXmlTemplateEngine : IExcelTemplateEngine
+internal sealed partial class ClosedXmlTemplateEngine : IExcelTemplateEngine
 {
     private const int CheckEvery = 512;
     private const string GeneratedBy = "ReportForge";
@@ -264,6 +264,8 @@ internal sealed class ClosedXmlTemplateEngine : IExcelTemplateEngine
         if (plan.WholeCell)
         {
             var value = Resolve((HolePart)plan.Parts[0], plan, root, item, lenient);
+            // JSON has no dates, so one arrives as text. In a cell the designer formatted as a date it is meant as one.
+            if (plan.Hint == SampleHint.Date && value is string iso && TryIsoDate(iso, out var date)) value = date;
             _writer.Write(cell, value);
             if (plan.Format is not null && value is not null) cell.Style.NumberFormat.Format = plan.Format;
             return;
@@ -276,6 +278,27 @@ internal sealed class ClosedXmlTemplateEngine : IExcelTemplateEngine
             else text.Append(TextOf(Resolve((HolePart)part, plan, root, item, lenient), plan));
         }
         _writer.Write(cell, text.ToString());
+    }
+
+    [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?<zone>Z|[+-]\d{2}:\d{2})?)?$",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
+    private static partial Regex IsoDate();
+
+    // Only ISO 8601 (2026-12-13, 2026-12-13T14:30:00, with Z or an offset): a text such as 03/05/2026 is never guessed at.
+    private static bool TryIsoDate(string text, out object date)
+    {
+        date = text;
+        var match = IsoDate().Match(text);
+        if (!match.Success) return false;
+        if (match.Groups["zone"].Success)
+        {
+            if (!DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var withOffset)) return false;
+            date = withOffset;        // the writer applies the DateTimeOffset policy
+            return true;
+        }
+        if (!DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var local)) return false;
+        date = local;
+        return true;
     }
 
     private static object? Resolve(HolePart hole, CellPlan plan, object? root, object? item, bool lenient)

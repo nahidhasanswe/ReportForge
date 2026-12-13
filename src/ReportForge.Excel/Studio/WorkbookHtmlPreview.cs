@@ -91,12 +91,12 @@ internal static class WorkbookHtmlPreview
         for (var r = 1; r <= rows; r++)
         {
             var height = Px(sheet.Row(r).Height * 4.0 / 3.0);
-            html.Append("<tr style=\"height:").Append(height).Append("px\">");
+            html.Append("<tr data-r=\"").Append(r).Append("\" style=\"height:").Append(height).Append("px\">");
             for (var c = 1; c <= columns; c++)
             {
                 if (covered.Contains((r, c))) continue;
                 var cell = sheet.Cell(r, c);
-                html.Append("<td");
+                html.Append("<td data-c=\"").Append(c).Append('"');
                 if (spans.TryGetValue((r, c), out var span))
                 {
                     if (span.Rows > 1) html.Append(" rowspan=\"").Append(span.Rows).Append('"');

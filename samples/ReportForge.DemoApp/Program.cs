@@ -23,6 +23,8 @@ var reportForge = builder.Services.AddReportForge(options =>
 })
 // A compiled component, rendered and listed like the .cshtml templates.
 .AddRazorReport<MonthlySummaryReport>("Monthly/Summary.razor")
+// Excel templates (.xlsx) in the same Reports directory, filled from the same kind of sample JSON.
+.AddExcelReports()
 // Reports produced in the background; PDFs are kept for an hour under App_Data/.
 .AddBackgroundReportQueue();
 

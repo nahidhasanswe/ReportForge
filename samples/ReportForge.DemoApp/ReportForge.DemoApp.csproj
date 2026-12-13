@@ -3,6 +3,7 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.*" />
     <ProjectReference Include="../../src/ReportForge.EntityFrameworkCore/ReportForge.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../src/ReportForge/ReportForge.csproj" />
+    <ProjectReference Include="../../src/ReportForge.Excel/ReportForge.Excel.csproj" />
     <ProjectReference Include="../../src/ReportForge.Playwright/ReportForge.Playwright.csproj" />
     <ProjectReference Include="../../src/ReportForge.Gotenberg/ReportForge.Gotenberg.csproj" />
     <ProjectReference Include="../../src/ReportForge.Mcp/ReportForge.Mcp.csproj" />

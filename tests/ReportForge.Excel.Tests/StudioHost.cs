@@ -30,6 +30,7 @@ internal sealed class StudioHost : IAsyncDisposable
     private WebApplication _app = null!;
 
     public HttpClient Client { get; private set; } = null!;
+    public string Url { get; private set; } = "";
     public string Root => Path.Combine(_temp.FullName, "Reports");
     public IExcelReportEngine Engine => _app.Services.GetRequiredService<IExcelReportEngine>();
 
@@ -59,9 +60,12 @@ internal sealed class StudioHost : IAsyncDisposable
         await app.StartAsync();
 
         var url = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+        host.Url = url;
         host.Client = new HttpClient { BaseAddress = new Uri($"{url}/report-studio/") };
         return host;
     }
+
+    public void WriteText(string relativePath, string text) => Write(relativePath, System.Text.Encoding.UTF8.GetBytes(text));
 
     public string Write(string relativePath, byte[] bytes)
     {

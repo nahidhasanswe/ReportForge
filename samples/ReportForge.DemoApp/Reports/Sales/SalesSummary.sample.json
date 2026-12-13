@@ -1,0 +1,17 @@
+{
+  "company": "Northwind Traders",
+  "period": "Q4 2026",
+  "generated": "2026-12-13",
+  "analyst": "J. Rivera",
+  "sales": [
+    { "region": "North", "product": "Widget",        "units": 120, "unitPrice": 4.50 },
+    { "region": "North", "product": "Gadget",        "units": 45,  "unitPrice": 12.25 },
+    { "region": "South", "product": "Widget",        "units": 210, "unitPrice": 4.50 },
+    { "region": "South", "product": "Sprocket",      "units": 64,  "unitPrice": 8.00 },
+    { "region": "East",  "product": "Gadget",        "units": 98,  "unitPrice": 12.25 },
+    { "region": "East",  "product": "Gizmo <Pro>",   "units": 17,  "unitPrice": 99.99 },
+    { "region": "West",  "product": "Widget",        "units": 305, "unitPrice": 4.50 },
+    { "region": "West",  "product": "=1+1",          "units": 3,   "unitPrice": 1.00 },
+    { "region": "West",  "product": "=1+1",          "units": 3,   "unitPrice": 1.00 }
+  ]
+}
